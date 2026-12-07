@@ -5371,29 +5371,59 @@ button.picker-room:hover .picker-go svg {
   font-size: 12px;
 }
 
-/* Each row's dots: drag inside its priority, or arrow keys. The row being dragged lifts off the list. */
-.notepad-grip {
+/* A row's dots (shared/DragItem): drag it into a new order, or arrow keys. Only the dots start a drag, so they never
+   scroll a phone's sheet; their hit area reaches past the drawn dots, further for a finger. */
+.drag-grip {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
   width: 22px;
   height: 40px;
-  margin-left: -10px;
   border: 0;
   background: transparent;
   color: var(--muted);
   cursor: grab;
   opacity: 0.55;
   touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
   transition: opacity 0.2s var(--ease);
 }
 
-.notepad-row:hover .notepad-grip,
-.notepad-grip:focus-visible,
-.notepad-row[data-lifted] .notepad-grip {
+.drag-grip::before {
+  content: "";
+  position: absolute;
+  inset: 0 -6px;
+}
+
+@media (pointer: coarse) {
+  .drag-grip::before {
+    inset: -2px -12px;
+  }
+}
+
+.drag-grip:focus-visible,
+[data-lifted] .drag-grip {
   opacity: 1;
 }
 
+@media (hover: hover) {
+  :is(.notepad-row, .queue-row, .up-next-row):hover .drag-grip {
+    opacity: 1;
+  }
+}
+
+[data-lifted] .drag-grip,
+body:has([data-lifted]) {
+  cursor: grabbing;
+}
+
+.notepad-row .drag-grip {
+  margin-left: -10px;
+}
+
+/* The row being dragged lifts off the list (Reorder.dc.html) and follows the pointer; the others slide out of its way. */
 .notepad-row[data-lifted] {
   position: relative;
   z-index: 2;
@@ -5403,10 +5433,6 @@ button.picker-room:hover .picker-go svg {
   box-shadow:
     0 12px 30px -10px rgb(0 0 0 / 55%),
     0 0 0 1px var(--line-strong);
-}
-
-.notepad-row[data-lifted] .notepad-grip {
-  cursor: grabbing;
 }
 
 .notepad-plan {
@@ -5661,11 +5687,34 @@ button.picker-room:hover .picker-go svg {
 }
 
 .queue-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   min-height: 50px;
   font-size: 14px;
+}
+
+/* The dots sit in the row's left edge, so the names move over only a little. */
+:is(.queue-row, .up-next-row) .drag-grip {
+  margin: 0 -6px 0 -12px;
+}
+
+/* A task being dragged lifts off the list on a card a little wider than its row (the row itself has no padding). */
+.queue-row[data-lifted] {
+  isolation: isolate;
+}
+
+.queue-row[data-lifted]::before {
+  content: "";
+  position: absolute;
+  inset: 2px -14px;
+  z-index: -1;
+  border-radius: 14px;
+  background: var(--sunken);
+  box-shadow:
+    0 12px 30px -10px rgb(0 0 0 / 55%),
+    0 0 0 1px var(--line-strong);
 }
 
 .queue-n {
@@ -5687,7 +5736,7 @@ button.picker-room:hover .picker-go svg {
 
 /* A break between two tasks: its length between two dashed lines, a menu when clicked. */
 .queue-break-row {
-  padding-left: 26px;
+  padding-left: 40px;
 }
 
 .break-line {
@@ -6346,7 +6395,7 @@ button.picker-room:hover .picker-go svg {
 }
 
 .up-next .queue-break-row {
-  padding: 0 14px 0 31px;
+  padding: 0 14px 0 45px;
 }
 
 .up-next .break-line,
@@ -6355,6 +6404,7 @@ button.picker-room:hover .picker-go svg {
 }
 
 .up-next-row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -6365,8 +6415,10 @@ button.picker-room:hover .picker-go svg {
   transition: background-color 0.2s ease;
 }
 
-.up-next-row:hover {
-  background: var(--sunken);
+@media (hover: hover) {
+  .up-next-row:hover {
+    background: var(--sunken);
+  }
 }
 
 .up-next-row[data-next] {
@@ -6386,6 +6438,28 @@ button.picker-room:hover .picker-go svg {
   padding: 0 14px;
   color: var(--muted);
   font-size: 13px;
+}
+
+.up-next-row[data-lifted] {
+  background: var(--sunken);
+  box-shadow:
+    0 12px 30px -10px rgb(0 0 0 / 55%),
+    0 0 0 1px var(--line-strong);
+}
+
+/* "then 4 more" opens the rest of the queue, to drag any of it up; "Show fewer" folds it again. */
+button.up-next-more {
+  display: block;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-ui);
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.2s var(--ease);
+}
+
+button.up-next-more:hover {
+  color: var(--ink);
 }
 
 /* A break: the drain in ink, a disc breathing 5 s in and 5 s out, and the words with it. */

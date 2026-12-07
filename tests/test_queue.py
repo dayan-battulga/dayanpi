@@ -51,6 +51,7 @@ def test_a_queue_runs_a_task_a_break_and_the_next_then_sums_up(tmp_path):
     queue.close(NOON + 6001)
     assert look(queue, NOON + 6002) == {
         "phase": "off", "task_id": None, "elapsed_s": None, "paused": False, "started_at": None, "ended_at": None, "break_s": 0, "finished": [],
+        "order": [],
     }
 
 
@@ -126,6 +127,27 @@ def test_ending_early_keeps_what_got_done_and_leaves_the_task_open(tmp_path):
     ended = look(queue, NOON + 800)
     assert (ended["phase"], ended["break_s"], [entry["text"] for entry in ended["finished"]]) == ("done", 300, ["one"])
     assert [item["text"] for item in queue._todos.snapshot(NOON + 800)["open"]] == ["two"]
+
+
+def test_a_dragged_order_keeps_open_to_dos_once_and_lasts_until_the_summary_is_put_away(tmp_path):
+    queue = make_queue(tmp_path)
+    first, second, third = add_tasks(queue, ("one", 10, 0), ("two", 10, 5), ("three", 10, 5))
+    queue._todos.change(second, NOON, done=True)
+    queue.set_order([third, "gone", second, third, first], NOON)
+    assert look(queue, NOON)["order"] == [third, first], "only open to-dos, each once"
+    assert look(make_queue(tmp_path), NOON)["order"] == [third, first], "kept in queue.json"
+    queue.start(third, NOON)
+    assert look(queue, NOON)["order"] == [third, first], "the order set while setting up carries on into the queue"
+    queue.end(NOON + 60)
+    assert look(queue, NOON + 60)["order"] == [third, first], "ending with nothing done goes back to setting up in it"
+    queue.start(third, NOON + 100)
+    queue.finish_task(None, NOON + 200)
+    assert look(queue, NOON + 200)["order"] == [third, first], "the summary still has it"
+    queue.close(NOON + 300)
+    assert look(queue, NOON + 300)["order"] == [], "put away: the next queue starts in the notepad's order"
+    queue.set_order([first], NOON + 400)
+    queue.set_order([], NOON + 401)
+    assert look(queue, NOON + 401)["order"] == [], "an empty order is the notepad's again"
 
 
 def test_a_queue_survives_a_restart_and_a_summary_goes_away_the_next_day(tmp_path):

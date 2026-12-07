@@ -62,6 +62,7 @@ export interface FocusQueue {
   ended_at: number | null;
   break_s: number; // breaks taken, not counting one that's running
   finished: QueueFinished[];
+  order: string[]; // to-do ids in the order you dragged the queue into, whatever their priorities; empty = the notepad's
 }
 
 export interface Todos {

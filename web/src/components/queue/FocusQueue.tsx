@@ -1,9 +1,12 @@
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { useReducedMotionConfig } from "motion/react";
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { Reorder } from "motion/react-m";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { StateTimer } from "@/components/focus/FocusNow";
 import { BreakDial, DIAL_C, DoneDial, MiniRing, PlanRing, QueueIcon, StartRing, SummaryDial, TaskDial, type DialMotion } from "@/components/queue/Dial";
 import { BreakPill, PlanPill, TimeField } from "@/components/queue/TimeField";
+import { DragItem } from "@/components/shared/DragItem";
+import { useDragOrder } from "@/hooks/useDragOrder";
 import type { QueueControl } from "@/hooks/useFocusQueue";
 import { formatClock, formatDuration, formatTimeOfDay } from "@/lib/format";
 import {
@@ -24,6 +27,7 @@ export { QueueIcon };
 
 const SETUP_C = 2 * Math.PI * 24;
 const DONE_MS = 1450; // how long Done's closing dial stays before the break or the summary
+const RISE_S = 0.5; // .queue-rise
 const UP_NEXT_SHOWN = 3;
 const TWO_DIGITS = { minimumIntegerDigits: 2 };
 const SIXTY = { 1: { max: 5 } };
@@ -43,7 +47,24 @@ function useTimeDrafts() {
 
 const dot = (item: { priority?: string }) => <span className="priority-dot queue-dot" data-priority={item.priority ?? "none"} aria-hidden="true" />;
 const countTasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`;
+const describeMove = (item: TodoItem) => `Move ${item.text}: drag, or use the up and down arrows`;
 const stagger = (index: number, start: number, step: number) => ({ animationDelay: `${(start + index * step).toFixed(2)}s` }) as CSSProperties;
+
+// The rows of a list you can drag rise once as the view opens (.queue-rise). React puts a row it moves back into the
+// page, which replays a CSS animation from its start, so the list drops the class once the last rise is over, or as
+// soon as a drag starts.
+function useRiseOnce(lastDelayS: number, dragging: boolean): string {
+  const [rising, setRising] = useState(true);
+  const [lastS] = useState(lastDelayS + RISE_S);
+  if (rising && dragging) {
+    setRising(false);
+  }
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRising(false), lastS * 1000);
+    return () => window.clearTimeout(timer);
+  }, [lastS]);
+  return rising ? " queue-rise" : "";
+}
 
 // "9:58 pm" with its numbers rolling when the end time moves; screen readers get the plain time.
 function EndTime({ at }: { at: number }) {
@@ -84,7 +105,7 @@ function QueueStart({ count, onBegin }: { count: number; onBegin: () => void }) 
       <div className="queue-start">
         <StartRing />
         <p className="queue-start-title">Work through your list</p>
-        <p className="queue-start-text">One task at a time, in your notepad’s order. Each one gets a dial that fills against its time.</p>
+        <p className="queue-start-text">One task at a time, starting in your notepad’s order. Each one gets a dial that fills against its time.</p>
         <button type="button" className="button button-ink button-block" disabled={count === 0} onClick={onBegin}>
           Start focus queue
         </button>
@@ -103,40 +124,50 @@ interface QueueSetupProps {
 }
 
 // Step one: a time for every to-do, typed or picked, with a break pill between each two, and a little ring of the
-// evening that rebalances as times go in. Start unlocks, with one glow, once they all have one.
+// evening that rebalances as times go in. Start unlocks, with one glow, once they all have one. Each task's dots drag it
+// anywhere in the queue, whatever its priority: the queue keeps that order as its own (the notepad keeps its own).
 function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProps) {
   const { draft, planOf } = useTimeDrafts();
-  const plans = order.map(planOf);
+  const byId = new Map(order.map((item) => [item.id, item]));
+  const drag = useDragOrder(order.map((item) => item.id), (ids) => void control.act({ action: "order", order: ids }));
+  const tasks = drag.ids.flatMap((id) => byId.get(id) ?? []);
+  const rise = useRiseOnce(0.03 + tasks.length * 0.07, drag.lifted != null);
+  const plans = tasks.map(planOf);
   const missing = plans.filter((minutes) => minutes === 0).length;
-  const ready = order.length > 0 && missing === 0;
-  const minutes = order.reduce((sum, item, index) => sum + plans[index] + (index > 0 ? readBreak(item) : 0), 0);
+  const ready = tasks.length > 0 && missing === 0;
+  const minutes = tasks.reduce((sum, item, index) => sum + plans[index] + (index > 0 ? readBreak(item) : 0), 0);
   const start = async () => {
-    if (await control.act({ action: "start", id: order[0].id })) {
+    if (await control.act({ action: "start", id: tasks[0].id })) {
       onStarted();
     }
   };
   return (
     <>
-      <QueueSub left="Setting up" right={`${order.length - missing} of ${order.length} set`} ready={ready} />
+      <QueueSub left="Setting up" right={`${tasks.length - missing} of ${tasks.length} set`} ready={ready} />
       <p className="queue-heading">How long for each?</p>
-      <p className="queue-heading-sub">Type a time, or pick one from the list.</p>
-      <ol className="queue-setup" aria-label="Your queue">
-        {order.map((item, index) => (
-          <Fragment key={item.id}>
-            {index > 0 && (
-              <li className="queue-break-row queue-rise" style={stagger(index, 0.06, 0.07)}>
-                <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => control.setTimes(item.id, { break_minutes: picked })} />
-              </li>
-            )}
-            <li className="queue-row queue-rise" style={stagger(index, 0.03, 0.07)}>
-              <span className="queue-n">{index + 1}</span>
-              {dot(item)}
-              <span className="queue-name">{item.text}</span>
-              <TimeField name={item.text} minutes={readPlan(item)} onDraft={draft(item.id)} onSave={(picked) => control.setTimes(item.id, { plan_minutes: picked })} />
+      <p className="queue-heading-sub">Type a time or pick one. Drag the dots to change the order.</p>
+      <Reorder.Group as="ol" axis="y" className="queue-setup" aria-label="Your queue" values={drag.values} onReorder={drag.onReorder}>
+        {tasks.flatMap((item, index) => [
+          // Each break stays where it is while the tasks trade places, showing the break before whichever task is
+          // after it, so a dragged task never changes height under the pointer.
+          index > 0 && (
+            <li key={`break-${index}`} className={`queue-break-row${rise}`} style={stagger(index, 0.06, 0.07)}>
+              <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => control.setTimes(item.id, { break_minutes: picked })} />
             </li>
-          </Fragment>
-        ))}
-      </ol>
+          ),
+          <DragItem key={item.id} id={item.id} order={drag} label={describeMove(item)} className={`queue-row${rise}`} style={stagger(index, 0.03, 0.07)}>
+            {(grip) => (
+              <>
+                {grip}
+                <span className="queue-n">{index + 1}</span>
+                {dot(item)}
+                <span className="queue-name">{item.text}</span>
+                <TimeField name={item.text} minutes={readPlan(item)} onDraft={draft(item.id)} onSave={(picked) => control.setTimes(item.id, { plan_minutes: picked })} />
+              </>
+            )}
+          </DragItem>,
+        ])}
+      </Reorder.Group>
       <div className="queue-plan queue-rise" data-ready={ready || undefined}>
         <PlanRing parts={layoutPlanRing(plans, SETUP_C, 4)} />
         <div className="queue-plan-text">
@@ -167,33 +198,41 @@ function EndChip({ plan, now }: { plan: QueuePlan; now: number }) {
 }
 
 type SetTimes = QueueControl["setTimes"];
+type SetOrder = (ids: string[]) => void;
 
 interface UpNextProps {
   rest: TodoItem[];
   untimed: number;
   setTimes: SetTimes; // the same function every render, so the list can skip the stopwatch's ticks
+  setOrder: SetOrder; // the same, for a drag: the tasks left in their new order
 }
 
 // Everything Up next draws from the tasks left: a new snapshot every second brings new objects with the same values.
 const readUpNextKey = (rest: TodoItem[]) => rest.map((item) => [item.id, item.text, item.priority ?? "none", readPlan(item), readBreak(item)].join("\u0001")).join("\u0002");
 const isSameUpNext = (before: UpNextProps, after: UpNextProps) =>
-  before.untimed === after.untimed && before.setTimes === after.setTimes && readUpNextKey(before.rest) === readUpNextKey(after.rest);
+  before.untimed === after.untimed && before.setTimes === after.setTimes && before.setOrder === after.setOrder && readUpNextKey(before.rest) === readUpNextKey(after.rest);
 
-// control.setTimes is made fresh each render; this hands out one function that always calls the newest.
-function useSteadySetTimes(setTimes: SetTimes) {
-  const latest = useRef(setTimes);
+// A function made fresh each render, handed out as one function that always calls the newest, so memo'd Up next keeps
+// skipping the stopwatch's ticks.
+function useSteady<Args extends unknown[]>(latestFn: (...args: Args) => void) {
+  const latest = useRef(latestFn);
   useLayoutEffect(() => {
-    latest.current = setTimes;
+    latest.current = latestFn;
   });
-  const steady = useCallback<SetTimes>((id, change) => latest.current(id, change), []);
+  const steady = useCallback((...args: Args) => latest.current(...args), []);
   return steady;
 }
 
-// The next few tasks, each with the break before it, their times and breaks changeable where they are. It redraws only
-// when they change: seven time menus redrawn every second cost the page a second of script a minute.
-const UpNext = memo(function UpNext({ rest, untimed, setTimes }: UpNextProps) {
-  const shown = rest.slice(0, UP_NEXT_SHOWN);
+// The next few tasks, each with the break before it, their times and breaks changeable where they are, and "then N
+// more" opening the rest. Each one's dots drag it anywhere among them, whatever its priority. It redraws only when they
+// change: seven time menus redrawn every second cost the page a second of script a minute.
+const UpNext = memo(function UpNext({ rest, untimed, setTimes, setOrder }: UpNextProps) {
+  const [everything, setEverything] = useState(false);
+  const shown = everything ? rest : rest.slice(0, UP_NEXT_SHOWN);
+  const byId = new Map(shown.map((item) => [item.id, item]));
   const later = rest.length - shown.length;
+  const drag = useDragOrder(shown.map((item) => item.id), (ids) => setOrder([...ids, ...rest.slice(shown.length).map((item) => item.id)]));
+  const rise = useRiseOnce(0.54 + UP_NEXT_SHOWN * 0.08, drag.lifted != null);
   const minutesLeft = rest.reduce((sum, item) => sum + readPlan(item) + readBreak(item), 0);
   const note = [minutesLeft > 0 ? `${formatMinutes(minutesLeft)} after this` : "", untimed > 0 ? `${untimed} without a time` : ""].filter((part) => part !== "").join(" · ");
   return (
@@ -203,26 +242,48 @@ const UpNext = memo(function UpNext({ rest, untimed, setTimes }: UpNextProps) {
         <span>{note}</span>
       </p>
       {shown.length > 0 ? (
-        <ol className="up-next-list" aria-label="Up next">
-          {shown.map((item, index) => (
-            <Fragment key={item.id}>
-              <li className="queue-break-row queue-rise" style={stagger(index, 0.5, 0.08)}>
+        <Reorder.Group as="ol" axis="y" className="up-next-list" aria-label="Up next" values={drag.values} onReorder={drag.onReorder}>
+          {drag.ids
+            .flatMap((id) => byId.get(id) ?? [])
+            .flatMap((item, index) => [
+              <li key={`break-${index}`} className={`queue-break-row${rise}`} style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.5, 0.08)}>
                 <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => setTimes(item.id, { break_minutes: picked })} />
-              </li>
-              <li className="up-next-row queue-rise" data-next={index === 0 || undefined} style={stagger(index, 0.54, 0.08)}>
-                {dot(item)}
-                <span className="up-next-name">{item.text}</span>
-                <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
-              </li>
-            </Fragment>
-          ))}
-        </ol>
+              </li>,
+              <DragItem
+                key={item.id}
+                id={item.id}
+                order={drag}
+                label={describeMove(item)}
+                className={`up-next-row${rise}`}
+                data-next={index === 0 || undefined}
+                style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.54, 0.08)}
+              >
+                {(grip) => (
+                  <>
+                    {grip}
+                    {dot(item)}
+                    <span className="up-next-name">{item.text}</span>
+                    <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
+                  </>
+                )}
+              </DragItem>,
+            ])}
+        </Reorder.Group>
       ) : (
         <p className="up-next-last queue-rise" style={stagger(0, 0.5, 0)}>
           Last one on your list
         </p>
       )}
-      {later > 0 && <p className="up-next-more">then {later} more</p>}
+      {later > 0 && (
+        <button type="button" className="up-next-more" aria-expanded="false" onClick={() => setEverything(true)}>
+          then {later} more
+        </button>
+      )}
+      {everything && rest.length > UP_NEXT_SHOWN && (
+        <button type="button" className="up-next-more" aria-expanded="true" onClick={() => setEverything(false)}>
+          Show fewer
+        </button>
+      )}
     </div>
   );
 }, isSameUpNext);
@@ -241,7 +302,8 @@ const describeDone = (queue: FocusQueue, plan: QueuePlan) => `${queue.finished.l
 // Step two: the task on the dial, its stopwatch in the middle, Done and Pause under it, then what's up next.
 function QueueTask({ queue, plan, control, now, motion }: StepProps) {
   const { running, rest } = plan;
-  const steadySetTimes = useSteadySetTimes(control.setTimes);
+  const steadySetTimes = useSteady(control.setTimes);
+  const steadySetOrder = useSteady((ids: string[]) => void control.act({ action: "order", order: ids }));
   const planMinutes = running == null ? 0 : readPlan(running);
   const dial = readDial(control.elapsed, planMinutes * 60);
   const over = dial.overS > 0;
@@ -295,7 +357,7 @@ function QueueTask({ queue, plan, control, now, motion }: StepProps) {
           {queue.paused ? "Resume" : "Pause"}
         </button>
       </div>
-      <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} setTimes={steadySetTimes} />
+      <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} setTimes={steadySetTimes} setOrder={steadySetOrder} />
       <button type="button" className="queue-quiet" onClick={() => void control.act({ action: "end" })}>
         End the queue
       </button>
@@ -501,7 +563,7 @@ export interface QueueSetup {
 
 interface QueueContentsProps {
   control: QueueControl;
-  order: TodoItem[]; // the notepad's order (lib/focusQueue listQueueOrder)
+  order: TodoItem[]; // the queue's order (lib/focusQueue listQueueOrder)
   now: number;
   setup: QueueSetup;
   motion?: DialMotion; // the panel opening from its strip, or folding into it

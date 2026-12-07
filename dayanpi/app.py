@@ -1003,9 +1003,11 @@ class TodoMove(BaseModel):
 class QueueAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["start", "done", "pause", "resume", "end", "close"]
+    action: Literal["start", "done", "pause", "resume", "end", "close", "order"]
     id: Annotated[str, StringConstraints(max_length=64)] | None = None  # start: the to-do to put on the stopwatch
     next: Annotated[str, StringConstraints(max_length=64)] | None = None  # done: the to-do after it; null ends the queue
+    # order: the queue's to-dos in the order you dragged them into; empty goes back to the notepad's
+    order: Annotated[list[Annotated[str, StringConstraints(max_length=64)]], Field(max_length=TODOS_MAX)] | None = None
 
 
 def build_today_page(desk: Desk, now: float) -> str:
@@ -1117,6 +1119,7 @@ def act_on_queue(request: Request, act: QueueAction):
         "resume": lambda: desk.queue.resume(now),
         "end": lambda: desk.queue.end(now),
         "close": lambda: desk.queue.close(now),
+        "order": lambda: desk.queue.set_order(act.order or [], now),
     }
     try:
         actions[act.action]()

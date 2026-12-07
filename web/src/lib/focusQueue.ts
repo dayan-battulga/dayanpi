@@ -7,7 +7,7 @@ export const PLAN_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 120,
 export const BREAK_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 45, 60];
 export const PLAN_MAX_MINUTES = 12 * 60; // focus/todos.py's PLAN_MAX_MINUTES: a typed time can go past the list
 
-export const OFF_QUEUE: FocusQueue = { phase: "off", task_id: null, elapsed_s: null, paused: false, started_at: null, ended_at: null, break_s: 0, finished: [] };
+export const OFF_QUEUE: FocusQueue = { phase: "off", task_id: null, elapsed_s: null, paused: false, started_at: null, ended_at: null, break_s: 0, finished: [], order: [] };
 
 export const readPlan = (item: TodoItem) => item.plan_minutes ?? 0;
 export const readBreak = (item: TodoItem) => item.break_minutes ?? 5;
@@ -36,11 +36,23 @@ export function readPlanText(text: string): number | null {
   return plan;
 }
 
-// The queue's order: the notepad's, top to bottom (what you're working on, then high to none), plus the task on the
-// stopwatch if the notepad doesn't show its priority.
-export function listQueueOrder(todos: Todos, shown: Record<Priority, boolean>, kept: string[], taskId: string | null): TodoItem[] {
+// The queue's own order (FocusQueue.order, once you've dragged a task somewhere else in it) over the notepad's: the
+// to-dos it has in that order, whatever their priorities, and each one it doesn't (added since, or shown again) right
+// after the one before it on the notepad.
+export function applyQueueOrder(notepad: TodoItem[], saved: string[]): TodoItem[] {
+  const kept = saved.flatMap((id) => notepad.filter((item) => item.id === id));
+  const placed = notepad.reduce<TodoItem[]>((list, item, index) => {
+    const at = index === 0 ? 0 : list.indexOf(notepad[index - 1]) + 1; // everything before it on the notepad is placed
+    return list.includes(item) ? list : [...list.slice(0, at), item, ...list.slice(at)];
+  }, kept);
+  return placed;
+}
+
+// The queue's order: the notepad's, top to bottom (what you're working on, then high to none), or the one you dragged
+// it into (saved), plus the task on the stopwatch if the notepad doesn't show its priority.
+export function listQueueOrder(todos: Todos, shown: Record<Priority, boolean>, kept: string[], taskId: string | null, saved: string[]): TodoItem[] {
   const { current, rows } = listNotepad(todos, shown, kept);
-  const listed = current != null ? [current, ...rows] : rows;
+  const listed = applyQueueOrder(current != null ? [current, ...rows] : rows, saved);
   const running = todos.open.find((item) => item.id === taskId);
   const order = running != null && !listed.includes(running) ? [running, ...listed] : listed;
   return order;
@@ -55,8 +67,8 @@ export interface QueuePlan {
   slipMinutes: number; // how long the queue's tasks ran over their times so far
 }
 
-// Where the queue is against the clock. order is every open to-do in the notepad's order (lib/todos listNotepad's
-// current and rows); elapsed is the stopwatch as it is now.
+// Where the queue is against the clock. order is every open to-do in the queue's order (listQueueOrder); elapsed is the
+// stopwatch as it is now.
 export function planQueue(queue: FocusQueue, order: TodoItem[], elapsed: number, now: number): QueuePlan {
   const running = queue.phase === "task" ? (order.find((item) => item.id === queue.task_id) ?? null) : null;
   const rest = order.filter((item) => item.id !== queue.task_id);

@@ -126,6 +126,62 @@ it("picks a time from the list, sets a break, and starts at the top once every t
   expect(await within(panel).findByRole("timer", { name: "00:00 on Problem set 3" })).toBeInTheDocument();
 });
 
+it("moves a task anywhere in the queue while setting up, whatever its priority, and keeps that order as the queue's own", async () => {
+  const keepOrder = (body: unknown) => answer({ queue: { ...OFF_QUEUE, order: (body as { order?: string[] }).order ?? [] }, todos: TIMED })(body);
+  const { sent, user } = openQueue({ todos: TIMED }, { "POST /api/queue": keepOrder });
+  const panel = await panelOf();
+  expect(within(panel).getByText("One task at a time, starting in your notepad’s order.", { exact: false })).toBeInTheDocument();
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+  const names = () => [...panel.querySelectorAll(".queue-setup .queue-name")].map((name) => name.textContent);
+  expect(names()).toEqual(["Problem set 3", "CS 571 project demo", "Email TA about lab grade", "Lab report outline"]);
+
+  const grip = within(panel).getByRole("button", { name: "Move Lab report outline: drag, or use the up and down arrows" });
+  grip.focus();
+  await user.keyboard("{ArrowDown}"); // already last
+  expect(sent.some((request) => request.path === "/api/queue")).toBe(false);
+  await user.keyboard("{ArrowUp}");
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "order", order: ["t2", "t4", "t1", "t3"] });
+  expect(names()).toEqual(["Problem set 3", "CS 571 project demo", "Lab report outline", "Email TA about lab grade"]); // at once
+  expect(grip).toHaveFocus();
+  await user.keyboard("{ArrowUp}{ArrowUp}");
+  expect(sent.filter((request) => request.path === "/api/queue").at(-1)?.body).toEqual({ action: "order", order: ["t1", "t2", "t4", "t3"] });
+  await waitFor(() => expect(names()).toEqual(["Lab report outline", "Problem set 3", "CS 571 project demo", "Email TA about lab grade"]));
+  expect(within(panel).getByRole("button", { name: "Break before Problem set 3: 5m break" })).toBeInTheDocument(); // the breaks stay put
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+  expect(sent.filter((request) => request.path === "/api/queue").at(-1)?.body).toEqual({ action: "start", id: "t1" });
+});
+
+it("opens the rest of Up next, and moves any task left in it, whatever its priority", async () => {
+  const quiz = item("t5", "Quiz review", "none", 20);
+  const todos = { ...TIMED, current: "t2", open: [...TIMED.open, quiz] };
+  const keepOrder = (body: unknown) => answer({ queue: running({ elapsed_s: 61, order: (body as { order: string[] }).order }), todos })(body);
+  const { sent, user } = openQueue({ todos, queue: running({ elapsed_s: 60 }) }, { "POST /api/queue": keepOrder });
+  const panel = await panelOf();
+  const names = () => [...panel.querySelectorAll(".up-next-name")].map((name) => name.textContent);
+  expect(names()).toEqual(["CS 571 project demo", "Email TA about lab grade", "Lab report outline"]);
+  within(panel).getByRole("button", { name: /^Move Lab report outline/ }).focus();
+  await user.keyboard("{ArrowUp}");
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "order", order: ["t4", "t1", "t3", "t5"] }); // the ones not shown follow
+
+  await user.click(within(panel).getByRole("button", { name: "then 1 more" }));
+  expect(names()).toEqual(["CS 571 project demo", "Lab report outline", "Email TA about lab grade", "Quiz review"]);
+  const quizGrip = within(panel).getByRole("button", { name: /^Move Quiz review/ });
+  quizGrip.focus();
+  await user.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+  expect(sent.filter((request) => request.path === "/api/queue").at(-1)?.body).toEqual({ action: "order", order: ["t5", "t4", "t1", "t3"] });
+  expect(names()[0]).toBe("Quiz review");
+  expect(panel.querySelector(".up-next-row[data-next]")).toHaveTextContent("Quiz review");
+  await user.click(within(panel).getByRole("button", { name: "Show fewer" }));
+  expect(names()).toHaveLength(3);
+});
+
+it("copes with a Pi that doesn't send the queue's order yet (the page is pulled before the restart)", async () => {
+  const { order: _missing, ...older } = running({ elapsed_s: 60 });
+  openQueue({ todos: { ...TIMED, current: "t2" }, queue: older as FocusQueue });
+  const panel = await panelOf();
+  expect([...panel.querySelectorAll(".up-next-name")].map((name) => name.textContent)).toEqual(["CS 571 project demo", "Email TA about lab grade", "Lab report outline"]);
+});
+
 it("runs a task on the dial against its time, and Done closes the dial before the break", async () => {
   const finished = { id: "t2", text: "Problem set 3", priority: "high" as const, plan_minutes: 30, spent_s: 18 * 60 + 5 };
   const onBreak = { ...running({}), phase: "break" as const, task_id: null, elapsed_s: 0, finished: [finished] };

@@ -99,7 +99,7 @@ interface RoomPanelProps {
 export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCollapse, width, onResize, queueSetup }: RoomPanelProps) {
   const [kept, setKept] = useState<string[]>([]);
   const control = useFocusQueue(focus, now, receivedAt);
-  const order = listQueueOrder(control.todos, focus?.notepad ?? SHOW_EVERY_PRIORITY, kept, control.queue.task_id);
+  const order = listQueueOrder(control.todos, focus?.notepad ?? SHOW_EVERY_PRIORITY, kept, control.queue.task_id, control.queue.order);
   const count = countShown(focus, kept);
   const reduced = useReducedMotionConfig();
   const [motion, setMotion] = useState<DialMotion>(null);

@@ -128,7 +128,8 @@
             "plan_minutes": 30,
             "spent_s": 2100
           }
-        ]
+        ],
+        "order": []
       },
       "picture_live": false,
       "room": 1,

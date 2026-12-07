@@ -3070,6 +3070,12 @@ def test_a_member_reorders_times_and_runs_their_own_focus_queue():
     app.write_allowances.clear()  # the write limit has its own tests
     assert member.post("/api/queue", json={"action": "start"}).status_code == 409, "start needs a to-do"
     assert member.post("/api/queue", json={"action": "skip"}).status_code == 422
+    for wrong in ([1], "abc", [first] * 101, ["x" * 65]):
+        assert member.post("/api/queue", json={"action": "order", "order": wrong}).status_code == 422, wrong
+    ordered = member.post("/api/queue", json={"action": "order", "order": [first, "gone", second]}).json()
+    assert (ordered["queue"]["phase"], ordered["queue"]["order"]) == ("off", [first, second]), "the queue's own order, open to-dos only"
+    assert [item["text"] for item in ordered["todos"]["open"]] == ["demo", "problem set"], "the to-do list's own order stays"
+    app.write_allowances.clear()
     started = member.post("/api/queue", json={"action": "start", "id": second}).json()
     assert (started["queue"]["phase"], started["queue"]["task_id"], started["todos"]["current"]) == ("task", second, second)
     assert member.get("/api/focus").json()["queue"]["task_id"] == second

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFF_QUEUE, PLAN_OPTIONS, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
+import { OFF_QUEUE, PLAN_OPTIONS, applyQueueOrder, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
 import { SHOW_EVERY_PRIORITY } from "@/lib/todos";
 import type { FocusQueue, TodoItem, Todos } from "@/lib/types";
 
@@ -75,12 +75,32 @@ describe("listQueueOrder", () => {
   const todos: Todos = { current: "c", open: [task("a", 0, 5, "low"), task("b", 0, 5, "high"), task("c", 0, 5, "none"), task("d", 0, 5, "high")], done: [] };
 
   it("goes in the notepad's order: what you're working on, then high to none in the list's order", () => {
-    expect(listQueueOrder(todos, SHOW_EVERY_PRIORITY, [], null).map((item) => item.id)).toEqual(["c", "b", "d", "a"]);
+    expect(listQueueOrder(todos, SHOW_EVERY_PRIORITY, [], null, []).map((item) => item.id)).toEqual(["c", "b", "d", "a"]);
+  });
+
+  it("goes in the order you dragged it into once you have, whatever the priorities", () => {
+    expect(listQueueOrder(todos, SHOW_EVERY_PRIORITY, [], null, ["a", "c", "d", "b"]).map((item) => item.id)).toEqual(["a", "c", "d", "b"]);
   });
 
   it("leaves out what the notepad hides, but never the task on the stopwatch", () => {
     const onlyHigh = { high: true, medium: false, low: false, none: false };
-    expect(listQueueOrder({ ...todos, current: null }, onlyHigh, [], "a").map((item) => item.id)).toEqual(["a", "b", "d"]);
+    expect(listQueueOrder({ ...todos, current: null }, onlyHigh, [], "a", []).map((item) => item.id)).toEqual(["a", "b", "d"]);
+    expect(listQueueOrder({ ...todos, current: null }, onlyHigh, [], "a", ["d", "a", "c", "b"]).map((item) => item.id)).toEqual(["a", "d", "b"]);
+  });
+});
+
+describe("applyQueueOrder", () => {
+  const notepad = ["c", "b", "d", "a"].map((id) => task(id, 0));
+  const ids = (items: TodoItem[]) => items.map((item) => item.id);
+
+  it("is the notepad's order until you've dragged it", () => {
+    expect(ids(applyQueueOrder(notepad, []))).toEqual(["c", "b", "d", "a"]);
+  });
+
+  it("drops what's no longer on the notepad and fits what's new in after the one before it there", () => {
+    expect(ids(applyQueueOrder(notepad, ["a", "gone", "b"]))).toEqual(["c", "a", "b", "d"]);
+    expect(ids(applyQueueOrder(notepad, ["d", "c"]))).toEqual(["d", "a", "c", "b"]);
+    expect(ids(applyQueueOrder([task("new", 0), ...notepad], ["a", "d", "b", "c"]))).toEqual(["new", "a", "d", "b", "c"]);
   });
 });
 

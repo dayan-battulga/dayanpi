@@ -1,10 +1,13 @@
 """The focus queue: your open to-dos one at a time, each with a stopwatch against the time you planned for it.
 
-The queue keeps no list of its own. What's left is your open to-dos in the notepad's order (the page works that out),
-and each to-do carries its planned time and the break before it (focus/todos.py's plan_minutes and break_minutes), so
-adding, checking off, reordering or re-timing a to-do changes the queue at once. What's kept here is where the queue
-is: the task or break that's running, since when, how long it's been paused, and what it finished, for the summary.
-It's all timestamps, so nothing ticks here and a restart picks up where it was. Saved whole in the desk's queue.json.
+What's left is your open to-dos (the page works that out), and each to-do carries its planned time and the break
+before it (focus/todos.py's plan_minutes and break_minutes), so adding, checking off or re-timing a to-do changes the
+queue at once. The queue runs them in the notepad's order (high to none) until you drag one somewhere else in the
+queue: then it keeps that order of to-do ids as its own, whatever their priorities, and the page fits a to-do that
+isn't in it in after the one before it on the notepad. That order lasts until the summary is put away. The rest kept
+here is where the queue is: the task or break that's running, since when, how long it's been paused, and what it
+finished, for the summary. It's all timestamps, so nothing ticks here and a restart picks up where it was. Saved whole
+in the desk's queue.json.
 """
 
 import json
@@ -13,7 +16,7 @@ import threading
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from dayanpi.focus.todos import TodoList
+from dayanpi.focus.todos import TODOS_MAX, TodoList
 from dayanpi.focus.tracker import format_day
 from dayanpi.utils.files import write_atomically
 
@@ -38,6 +41,7 @@ class QueueState:
     ended_at: float | None = None
     break_s: float = 0.0  # breaks taken, the one running not counted yet
     finished: list[dict] = field(default_factory=list)  # {id, text, priority, plan_minutes, spent_s} per task done
+    order: list[str] = field(default_factory=list)  # to-do ids in the order you dragged them into; empty = the notepad's
 
 
 def count_elapsed(state: QueueState, now: float) -> float:
@@ -62,8 +66,8 @@ class FocusQueue:
             if self._find_open(item_id, now) is None:
                 raise QueueRefused
             state = self._state
-            if state.phase in ("off", "done"):
-                self._state = state = QueueState(started_at=now)
+            if state.phase in ("off", "done"):  # an order dragged in while setting up carries on; a summary's doesn't
+                self._state = state = QueueState(started_at=now, order=state.order if state.phase == "off" else [])
             elif state.phase == "break":
                 state.break_s += count_elapsed(state, now)
             if state.phase != "task" or state.task_id != item_id:  # the same one again keeps its stopwatch
@@ -118,6 +122,14 @@ class FocusQueue:
             self._end_locked(now)
             self._save_locked()
 
+    def set_order(self, ids: list[str], now: float) -> None:
+        """The order you dragged the queue's to-dos into, whatever their priorities. Only open to-dos are kept, each
+        once; an empty list goes back to the notepad's order."""
+        with self._lock:
+            open_ids = {item["id"] for item in self._todos.snapshot(now)["open"]}
+            self._state.order = [item_id for item_id in dict.fromkeys(ids) if item_id in open_ids][:TODOS_MAX]
+            self._save_locked()
+
     def close(self, now: float) -> None:
         """Puts the summary away."""
         with self._lock:
@@ -151,6 +163,7 @@ class FocusQueue:
                 "ended_at": state.ended_at,
                 "break_s": round(state.break_s),
                 "finished": [dict(entry) for entry in state.finished],
+                "order": list(state.order),
             }
         return described
 
@@ -175,8 +188,8 @@ class FocusQueue:
         if state.finished:
             self._begin_locked("done", None, now)
             state.ended_at = now
-        else:
-            self._state = QueueState()
+        else:  # nothing got done: back to setting up, in the order you'd dragged it into
+            self._state = QueueState(order=state.order)
 
     def _save_locked(self) -> None:
         try:

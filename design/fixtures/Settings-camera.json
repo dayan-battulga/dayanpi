@@ -116,7 +116,8 @@
         "started_at": null,
         "ended_at": null,
         "break_s": 0,
-        "finished": []
+        "finished": [],
+        "order": []
       },
       "picture_live": false,
       "room": 1,

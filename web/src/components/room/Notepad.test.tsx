@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
@@ -121,7 +121,7 @@ it("keeps a to-do you add from the notepad on it until you give it a priority", 
   await user.type(within(panel).getByRole("textbox", { name: "New to-do" }), "Quiz review{Enter}");
   expect(sent.find((request) => request.method === "POST")?.body).toEqual({ text: "Quiz review" }); // no priority
   await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Quiz review"]));
-  expect(within(panel).getByText(/^New to-dos start with no priority\./)).toHaveTextContent("top to bottom is your focus queue’s order");
+  expect(within(panel).getByText(/^New to-dos start with no priority\./)).toHaveTextContent("the focus queue starts in this order");
 
   await user.click(within(panel).getByRole("button", { name: "Priority of Quiz review: No priority" }));
   await user.click(screen.getByRole("menuitemradio", { name: "Low" }));
@@ -192,35 +192,14 @@ it("moves a to-do inside its priority with its dots' arrow keys, and never past 
   expect(sent.find((request) => request.path === "/api/todos/t6/move")?.body).toEqual({ before: "t9" });
 });
 
-it("drags a to-do by its dots: the rows trade places as it passes them, and it lands where you let go", async () => {
+it("lets only a row's dots start a drag, so a finger anywhere else on it still scrolls", async () => {
   sizeWindow(WIDE_QUERY);
-  const prototype = HTMLElement.prototype as unknown as Record<string, unknown>;
-  const captured = new Set<number>();
-  prototype.setPointerCapture = (id: number) => captured.add(id);
-  prototype.hasPointerCapture = (id: number) => captured.has(id);
-  prototype.releasePointerCapture = (id: number) => captured.delete(id);
-  const { sent } = openRoom({}, { "POST /api/todos/t6/move": answer({ todos: NOTES }) });
+  openRoom();
   const panel = await screen.findByRole("complementary", { name: "Notepad" });
-  // Each row 48 px tall, top to bottom, wherever it's drawn now.
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-    const rows = [...panel.querySelectorAll("[data-row]")];
-    const index = rows.indexOf(this);
-    return { top: index * 48, bottom: index * 48 + 48, left: 0, right: 300, width: 300, height: 48, x: 0, y: index * 48, toJSON: () => null } as DOMRect;
-  });
-  const grip = within(panel).getByRole("button", { name: /^Move CS 571 project demo/ });
-  fireEvent.pointerDown(grip, { pointerId: 1, clientY: 10 });
-  expect(grip.closest("li")).toHaveAttribute("data-lifted");
-  fireEvent.pointerMove(grip, { pointerId: 1, clientY: 200 }); // over Buy a gift: another priority, so it stays put
-  expect(rowNames(panel)[0]).toBe("CS 571 project demo");
-  fireEvent.pointerMove(grip, { pointerId: 1, clientY: 60 }); // over Email the TA
-  expect(rowNames(panel).slice(0, 2)).toEqual(["Email the TA", "CS 571 project demo"]);
-  fireEvent.pointerUp(grip, { pointerId: 1, clientY: 60 });
-  // Last of its priority: in front of nothing, which is the end of the list (and still last of the high ones).
-  expect(sent.find((request) => request.path === "/api/todos/t6/move")?.body).toEqual({ before: null });
-  vi.restoreAllMocks();
-  delete prototype.setPointerCapture;
-  delete prototype.hasPointerCapture;
-  delete prototype.releasePointerCapture;
+  const row = panel.querySelector<HTMLElement>('[data-row="t6"]');
+  expect(row?.style.touchAction ?? "").toBe(""); // Motion only sets it on a row that drags from anywhere
+  expect(row).not.toHaveAttribute("tabindex"); // no extra tab stop besides the row's own controls
+  expect(within(row as HTMLElement).getByRole("button", { name: /^Move CS 571 project demo/ })).toHaveClass("drag-grip");
 });
 
 it("shows each to-do's planned time from the focus queue", async () => {
