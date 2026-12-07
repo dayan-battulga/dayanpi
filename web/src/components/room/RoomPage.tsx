@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { ViewTransition, startTransition, useRef, useState } from "react";
 import { useFrame } from "@/components/frame/Frame";
 import { NotepadSheet, QueueSheet } from "@/components/room/Notepad";
 import { TalkControl } from "@/components/room/TalkControl";
@@ -23,7 +23,16 @@ import type { Seat } from "@/lib/types";
 // Nudge when it's time.
 export function RoomPage() {
   const { snapshot, roomSeat } = useFrame();
-  return snapshot?.room != null && (roomSeat.room == null ? <RoomPicker /> : <SeatedRoom />);
+  const seated = roomSeat.room != null;
+  // Sitting down or leaving (both in a transition) swaps the picker and the room: the picker's other names slide away,
+  // the room rises in, and the picked name turns into the switcher's (RoomPicker, RoomSwitcher).
+  return (
+    snapshot?.room != null && (
+      <ViewTransition key={seated ? "room" : "picker"} enter="page" exit={seated ? "page" : "picker-leave"} default="none">
+        {seated ? <SeatedRoom /> : <RoomPicker />}
+      </ViewTransition>
+    )
+  );
 }
 
 function SeatedRoom() {
@@ -76,7 +85,7 @@ function SeatedRoom() {
       <div className="room">
         <section className="room-head rise" aria-labelledby="room-total">
           <div className="room-head-main">
-            {current != null && <RoomSwitcher rooms={rooms} current={current} onSit={(id) => void roomSeat.sit(id)} onLeave={() => void roomSeat.leave()} />}
+            {current != null && <RoomSwitcher rooms={rooms} current={current} onSit={(id) => void roomSeat.sit(id)} onLeave={() => startTransition(() => void roomSeat.leave())} />}
             <div className="room-total-row">
               <h1 id="room-total" className="room-total">
                 {formatDuration(summary.focusSeconds)}

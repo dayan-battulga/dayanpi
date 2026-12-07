@@ -1,8 +1,9 @@
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
+import { ViewTransition } from "react";
 import { Link } from "react-router";
 import { ROOM_SIZE } from "@/lib/account";
-import type { RoomCard } from "@/lib/room";
+import { type RoomCard, readRoomTransitionName } from "@/lib/room";
 
 interface RoomSwitcherProps {
   rooms: RoomCard[];
@@ -40,7 +41,10 @@ export function RoomSwitcher({ rooms, current, onSit, onLeave }: RoomSwitcherPro
             <span key={room.id} data-on={room.mine || undefined} />
           ))}
         </span>
-        {current.name}
+        {/* The picked name from the picker shrinks into this one as the room comes in (RoomPicker). */}
+        <ViewTransition name={readRoomTransitionName(current.id)} share="room-name" default="none">
+          <span>{current.name}</span>
+        </ViewTransition>
         <ChevronDown size={12} strokeWidth={2.4} aria-hidden="true" />
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>

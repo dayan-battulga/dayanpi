@@ -151,10 +151,16 @@ it("shows the picker while you're in no room, and Take a seat sits you down at o
   expect(screen.queryByRole("region", { name: "Seats" })).toBeNull();
   const cafe = screen.getByRole("button", { name: "Café, 1 of 6 here" });
   expect(within(cafe).getByText("Last time")).toBeInTheDocument();
+  // The line that slides in on hover: who's there, today's total and the way in.
   expect(within(cafe).getByText("Kai")).toBeInTheDocument();
-  // A full room is no button at all.
+  expect(within(cafe).getByText("30m today")).toBeInTheDocument();
+  expect(within(cafe).getByText("Take a seat")).toBeInTheDocument();
+  // A full room is no button at all, and has no way in.
   expect(screen.queryByRole("button", { name: /^Studio/ })).toBeNull();
-  expect(screen.getByRole("group", { name: "Studio, 6 of 6 here, full" })).toHaveAttribute("aria-disabled", "true");
+  const studio = screen.getByRole("group", { name: "Studio, 6 of 6 here, full" });
+  expect(studio).toHaveAttribute("aria-disabled", "true");
+  expect(within(studio).getByText("Full")).toBeInTheDocument();
+  expect(within(studio).queryByText("Take a seat")).toBeNull();
   expect(within(screen.getByRole("button", { name: "Late night, 0 of 6 here" })).getByText("Nobody yet. Be the first.")).toBeInTheDocument();
 
   await user.click(cafe);
@@ -212,7 +218,7 @@ it("lights the Talking chip on a room where someone's talking to everyone", asyn
   );
   FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus()), room: makeRoom([ME, KAI], [ROOM_LIST[0], { ...ROOM_LIST[1], talking: true }, ROOM_LIST[2], ROOM_LIST[3]]) });
   const cafe = await screen.findByRole("button", { name: "Café, 1 of 6 here" });
-  expect(within(cafe).getByText("Talking")).toHaveClass("picker-chip", "is-talking");
+  expect(within(cafe).getByText("Talking")).toHaveClass("picker-talking");
   expect(within(screen.getByRole("button", { name: /^Library/ })).queryByText("Talking")).toBeNull();
 });
 

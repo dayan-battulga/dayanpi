@@ -3048,7 +3048,7 @@ button.todo-pill:active,
 /* ---------- the room (components/room): Room.dc.html's layout with SeatsInfo.dc.html's seats ---------- */
 
 /* A state's color, for everything that shows one: seats, the faces up top and Settings' preview. */
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile) {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face) {
   --lamp: var(--muted);
 }
 
@@ -3078,15 +3078,15 @@ button.todo-pill:active,
   --focus-lamp: var(--lamp-white);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="working"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="working"] {
   --lamp: var(--focus-lamp, var(--work));
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="phone"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="phone"] {
   --lamp: var(--phone);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="away"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="away"] {
   --lamp: var(--away);
 }
 
@@ -3298,118 +3298,155 @@ button.todo-pill:active,
   color: var(--muted);
 }
 
-/* Pick a room: two cards a row from 760 px, each with who's in it on the left and the room in miniature on the right;
-   one column on a phone, without the miniature or the foot. */
+/* Pick a room (Picker.dc.html): the four names big, like the Desk's state word, each with a small line of who's in it.
+   Hovering one fades the others and slides in the names, today's total and the way in. On a phone the names are
+   smaller and the line under each always shows who's there. */
+.shell:has(> .picker) {
+  padding-bottom: 0;
+}
+
 .picker {
-  margin-top: 28px;
-  padding-bottom: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(100dvh - 100px);
+  padding-bottom: 60px;
 }
 
 .picker-title {
-  font-size: 56px;
-  font-weight: 600;
-  letter-spacing: -0.05em;
-  line-height: 1;
-}
-
-.picker-caption {
-  margin-top: 10px;
+  margin-bottom: 20px;
   color: var(--muted);
   font-size: 15px;
-  animation-delay: 50ms;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  animation: rise 0.6s var(--ease) backwards;
 }
 
 .picker-rooms {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  margin-top: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .picker-room {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 22px;
-  min-height: 220px;
-  padding: 22px;
+  --rise-y: 14px;
+  --rise-blur: 6px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 28px;
+  row-gap: 8px;
+  max-width: 100%;
+  padding: 0;
   border: 0;
-  border-radius: 28px;
-  background: var(--surface);
+  background: transparent;
   color: var(--ink);
   font: inherit;
   text-align: left;
-  box-shadow: 0 0 0 1px var(--line);
-  animation: rise 0.9s var(--ease) both;
-  transition:
-    box-shadow 0.3s var(--ease),
-    transform 0.3s var(--ease);
+  animation: rise 0.8s var(--ease) backwards;
+  animation-delay: 60ms;
+  transition: opacity 0.4s var(--ease);
 }
 
 .picker-room:nth-child(2) {
-  animation-delay: 70ms;
+  animation-delay: 130ms;
 }
 
 .picker-room:nth-child(3) {
-  animation-delay: 140ms;
+  animation-delay: 200ms;
 }
 
 .picker-room:nth-child(4) {
-  animation-delay: 210ms;
+  animation-delay: 270ms;
 }
 
 button.picker-room {
   cursor: pointer;
 }
 
-button.picker-room:hover {
-  box-shadow:
-    0 0 0 1px var(--line-strong),
-    0 30px 60px -42px rgb(0 0 0 / 55%);
-  transform: translateY(-2px);
+button.picker-room:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 6px;
+  border-radius: 16px;
 }
 
-.picker-room-info {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+/* Hovering (or tabbing to) a room fades the other three. */
+.picker-rooms:has(button.picker-room:focus-visible) .picker-room:not(:focus-visible) {
+  opacity: 0.26;
 }
 
-.picker-room-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
+@media (hover: hover) {
+  .picker-rooms:has(button.picker-room:hover) .picker-room:not(:hover) {
+    opacity: 0.26;
+  }
 }
 
-.picker-room-name {
-  font-size: 24px;
+/* A long name (the owner can type 32 characters) wraps instead of running off the page. */
+.picker-name {
+  max-width: 100%;
+  font-size: clamp(48px, 8vw, 96px);
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  transform-origin: left center;
+  transition: transform 0.2s var(--ease);
 }
 
-.picker-room[aria-disabled] .picker-room-name {
+button.picker-room:active .picker-name {
+  transform: scale(0.98);
+}
+
+.picker-room[aria-disabled] .picker-name {
   color: var(--muted);
 }
 
-.picker-chip {
+.picker-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.picker-faces {
+  display: flex;
+  padding-left: 6px;
+}
+
+/* A face in its state's color, overlapping the next; away is only a hairline. */
+.picker-face {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-left: -6px;
+  border: 1.5px solid var(--lamp);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--lamp) 18%, var(--bg));
+  color: var(--ink);
+  font-size: 10px;
+  font-weight: 600;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.picker-faces .picker-face[data-state="away"] {
+  --lamp: var(--line-strong);
+  background: var(--bg);
+  color: var(--muted);
+}
+
+.picker-count {
+  font-family: var(--font-mono);
+}
+
+.picker-talking {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 24px;
-  padding: 0 9px;
-  border-radius: 999px;
-  background: var(--sunken);
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.picker-chip.is-full {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-.picker-chip.is-talking {
-  background: color-mix(in srgb, var(--work) 12%, transparent);
   color: var(--work);
   font-weight: 500;
 }
@@ -3437,169 +3474,149 @@ button.picker-room:hover {
   animation-delay: -0.6s;
 }
 
-.picker-room-count {
-  margin-left: auto;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 13px;
-}
-
-.picker-room-people {
-  display: flex;
+.picker-tag {
+  display: inline-flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 18px;
-}
-
-.picker-room[aria-disabled] .picker-room-people {
-  opacity: 0.6;
-}
-
-.picker-faces {
-  display: flex;
-  padding-left: 4px;
-}
-
-/* A face ringed in its state's color; away is only a hairline here, like the miniature's away tile. */
-.picker-face {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-left: -6px;
+  min-height: 24px;
+  padding: 0 9px;
   border-radius: 999px;
-  background: var(--sunken);
-  font-size: 12px;
-  font-weight: 600;
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 3.5px var(--lamp);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
-.picker-faces .picker-face[data-state="away"] {
-  --lamp: var(--line-strong);
-}
-
-.picker-names {
-  min-width: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.picker-room-foot {
-  display: flex;
+/* The way in, hidden until the room is hovered: who's there, today's total, then Take a seat. */
+.picker-more {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
-  padding-top: 18px;
-  color: var(--muted);
-  font-size: 13px;
+  color: var(--ink);
+  opacity: 0;
+  transform: translateX(-10px);
+  transition:
+    opacity 0.3s ease,
+    transform 0.45s var(--ease);
+}
+
+.picker-more > * + *::before {
+  content: "·";
+  margin: 0 4px;
 }
 
 .picker-go {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: var(--sunken);
-  color: var(--ink);
+}
+
+.picker-go svg {
+  margin-left: 8px;
+  transition: transform 0.35s var(--ease);
+}
+
+button.picker-room:is(:hover, :focus-visible) .picker-more {
+  opacity: 1;
+  transform: none;
+}
+
+button.picker-room:hover .picker-go svg {
+  transform: translateX(3px);
+}
+
+/* No hover on a touch screen, so the way in always shows. */
+@media (hover: none) {
+  .picker-more {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.picker-caption {
+  margin-top: 36px;
+  color: var(--muted);
   font-size: 14px;
-  font-weight: 600;
-  transition:
-    background-color 0.3s var(--ease),
-    color 0.3s var(--ease);
+  animation: rise 0.6s 0.3s var(--ease) backwards;
 }
 
-button.picker-room:hover .picker-go {
-  background: var(--ink);
-  color: var(--bg);
+/* Picking a room: the other names slide away while the picked one shrinks into the room's switcher, and back on Leave
+   (RoomPage, RoomPicker, RoomSwitcher). */
+::view-transition-group(.room-name),
+::view-transition-old(.room-name),
+::view-transition-new(.room-name) {
+  animation-duration: 0.6s;
+  animation-timing-function: var(--ease);
 }
 
-.picker-preview {
-  position: relative;
-  width: 260px;
-  height: 172px;
-  overflow: hidden;
-  border-radius: 18px;
-  background: var(--sunken);
+/* The room's own group comes later in the tree, so its switcher pill would paint over the landing name. */
+::view-transition-group(.room-name) {
+  z-index: 1;
 }
 
-.picker-room[aria-disabled] .picker-preview {
-  opacity: 0.55;
+::view-transition-old(.picker-leave) {
+  animation: picker-leave 0.35s ease-in both;
 }
 
-.picker-tile {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #2a2d35, #15161a);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow:
-    inset 0 0 0 1.5px var(--lamp),
-    0 10px 24px -14px var(--lamp);
-}
-
-.picker-tile[data-state="away"] {
-  background: var(--surface);
-  color: var(--muted);
-  box-shadow: inset 0 0 0 1px var(--line);
-}
-
-.picker-tile-empty {
-  position: absolute;
-  inset: 14px;
-  display: grid;
-  place-items: center;
-  border: 1px dashed var(--line-strong);
-  border-radius: 12px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-@media (max-width: 759px) {
-  .picker-rooms {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    margin-top: 20px;
-  }
-
-  .picker-room {
-    display: block;
-    min-height: 0;
-    padding: 16px 18px;
-    border-radius: 22px;
-  }
-
-  .picker-room-name {
-    font-size: 18px;
-  }
-
-  .picker-room-people {
-    margin-top: 12px;
-  }
-
-  .picker-preview,
-  div.picker-room-foot {
-    display: none;
+@keyframes picker-leave {
+  to {
+    opacity: 0;
+    transform: translateX(-24px);
+    filter: blur(6px);
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(.room-name) {
+    animation: none;
+  }
+
+  ::view-transition-old(.picker-leave) {
+    animation: fade-in 0.2s ease-in reverse both;
+  }
+}
+
+/* A phone: smaller names with who's there always underneath. */
 @media (max-width: 639px) {
   .picker {
-    margin-top: 6px;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: 16px 0 120px;
   }
 
   .picker-title {
-    font-size: 34px;
+    margin-bottom: 16px;
+    font-size: 13px;
+  }
+
+  .picker-rooms {
+    gap: 22px;
+  }
+
+  .picker-room {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .picker-meta {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .picker-face {
+    width: 20px;
+    height: 20px;
+  }
+
+  .picker-more {
+    opacity: 1;
+    transform: none;
+    color: var(--muted);
+  }
+
+  .picker-today,
+  .picker-go {
+    display: none;
   }
 
   .picker-caption {
+    margin-top: 28px;
     font-size: 13px;
   }
 }

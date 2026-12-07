@@ -1,92 +1,70 @@
 import { ArrowRight } from "lucide-react";
+import { ViewTransition, startTransition } from "react";
 import { useNavigate } from "react-router";
 import { useFrame } from "@/components/frame/Frame";
 import { ROOM_SIZE } from "@/lib/account";
 import { formatDuration } from "@/lib/format";
-import { type RoomCard, describeRooms, listNames, readInitial } from "@/lib/room";
-import { placeSeats } from "@/lib/roomLayout";
+import { type RoomCard, describeRooms, listNames, readInitial, readRoomTransitionName } from "@/lib/room";
 
-// The small preview's inside, the room's own fill at that size (Picker.dc.html).
-const PREVIEW = { width: 240, height: 152, inset: 10 };
-
-// What the room has done today: everyone in it who shares their focus time.
-function describeToday(card: RoomCard): string {
+// What the room has done today, when anyone in it shares their focus time.
+function describeToday(card: RoomCard): string | null {
   const sharing = card.people.some((seat) => seat.focus_seconds != null);
-  const today = card.people.length === 0 ? "Nobody’s in right now" : sharing ? `${formatDuration(card.focusSeconds)} focused here today` : "Here now";
+  const today = sharing ? `${formatDuration(card.focusSeconds)} today` : null;
   return today;
 }
 
-// The room as it fills, in miniature: a tile per person in layout A's places, lit by their state.
-function RoomPreview({ card }: { card: RoomCard }) {
-  const count = card.people.length;
-  const boxes = placeSeats(count, PREVIEW.width, PREVIEW.height, { gap: 6, narrowest: count === 1 ? 1.7 : 1.25, widest: 1.78 });
-  return (
-    <div className="picker-preview" aria-hidden="true">
-      {boxes.map((box, index) => (
-        <span
-          key={card.people[index].username}
-          className="picker-tile"
-          data-state={card.people[index].state}
-          data-lamp={card.people[index].lamp}
-          style={{ left: box.x + PREVIEW.inset, top: box.y + PREVIEW.inset, width: box.width, height: box.height }}
-        >
-          {readInitial(card.people[index].name)}
-        </span>
-      ))}
-      {count === 0 && <span className="picker-tile-empty">Nobody yet</span>}
-    </div>
-  );
+// The one quiet word after the count: full, where you're sitting, or where you sat last.
+function readTag(card: RoomCard): string | null {
+  const tag = card.full ? "Full" : card.mine ? "You’re here" : card.last ? "Last time" : null;
+  return tag;
 }
 
-// One room's card: its name and chips, how full, who's in it and, from 760 px, today's total and its preview.
+// One room (Picker.dc.html): its name big, then a small line with who's in it, how full it is and its chips. Hovering
+// it fades the other rooms and slides in the names, today's total and the way in; a phone always shows the names.
 function PickerRoom({ card, onPick }: { card: RoomCard; onPick: (card: RoomCard) => void }) {
   const count = card.people.length;
+  const tag = readTag(card);
+  const today = describeToday(card);
   const label = `${card.name}, ${count} of ${ROOM_SIZE} here${card.full ? ", full" : ""}${card.mine ? ", you’re here" : ""}`;
   const body = (
     <>
-      <div className="picker-room-info">
-        <div className="picker-room-head">
-          <span className="picker-room-name">{card.name}</span>
-          {card.full && <span className="picker-chip is-full">Full</span>}
-          {card.mine && <span className="picker-chip">You’re here</span>}
-          {!card.mine && card.last && <span className="picker-chip">Last time</span>}
-          {card.talking && (
-            <span className="picker-chip is-talking">
-              <span className="picker-bars" aria-hidden="true">
-                <span />
-                <span />
-                <span />
+      {/* The name carries into the room: it turns into the switcher's name as the room comes in (RoomSwitcher). */}
+      <ViewTransition name={readRoomTransitionName(card.id)} share="room-name" default="none">
+        <span className="picker-name">{card.name}</span>
+      </ViewTransition>
+      <span className="picker-meta">
+        {count > 0 && (
+          <span className="picker-faces" aria-hidden="true">
+            {card.people.map((seat) => (
+              <span key={seat.username} className="picker-face" data-state={seat.state} data-lamp={seat.lamp}>
+                {readInitial(seat.name)}
               </span>
-              Talking
+            ))}
+          </span>
+        )}
+        <span className="picker-count">{`${count} of ${ROOM_SIZE}`}</span>
+        {card.talking && (
+          <span className="picker-talking">
+            <span className="picker-bars" aria-hidden="true">
+              <span />
+              <span />
+              <span />
             </span>
-          )}
-          <span className="picker-room-count">{`${count} of ${ROOM_SIZE}`}</span>
-        </div>
-        <div className="picker-room-people">
-          {count > 0 && (
-            <span className="picker-faces" aria-hidden="true">
-              {card.people.map((seat) => (
-                <span key={seat.username} className="picker-face" data-state={seat.state} data-lamp={seat.lamp}>
-                  {readInitial(seat.name)}
-                </span>
-              ))}
-            </span>
-          )}
-          <span className="picker-names">{card.full ? "" : listNames(card.people)}</span>
-        </div>
-        {card.full ? (
-          <p className="picker-room-foot">A seat opens when someone leaves.</p>
-        ) : (
-          <div className="picker-room-foot">
-            <span>{describeToday(card)}</span>
+            Talking
+          </span>
+        )}
+        {tag != null && <span className="picker-tag">{tag}</span>}
+        {!card.full && (
+          <span className="picker-more">
+            <span className="picker-names">{listNames(card.people)}</span>
+            {today != null && <span className="picker-today">{today}</span>}
             <span className="picker-go">
               {card.mine ? "Back to it" : "Take a seat"}
               <ArrowRight size={14} strokeWidth={2} aria-hidden="true" />
             </span>
-          </div>
+          </span>
         )}
-      </div>
-      <RoomPreview card={card} />
+      </span>
     </>
   );
   return card.full ? (
@@ -107,20 +85,27 @@ export function RoomPicker() {
   const navigate = useNavigate();
   const cards = describeRooms(snapshot?.room, roomSeat.room, roomSeat.last_room);
   const pick = async (card: RoomCard) => {
-    const seated = card.mine || (await roomSeat.sit(card.id));
-    if (seated) {
+    // Only the guess goes in the transition (sit() sets it before it waits for the Pi), so the room comes in at once
+    // and the picked name has something to turn into. A whole async transition would hold the guess until the reply.
+    let seated: Promise<boolean> = Promise.resolve(true);
+    startTransition(() => {
+      if (!card.mine) {
+        seated = roomSeat.sit(card.id);
+      }
+    });
+    if (await seated) {
       navigate("/");
     }
   };
   return (
     <div className="picker">
-      <h1 className="picker-title rise">Pick a room</h1>
-      <p className="picker-caption rise">Six seats in each. Your desk comes with you wherever you sit.</p>
+      <h1 className="picker-title">Pick a room</h1>
       <section className="picker-rooms" aria-label="Rooms">
         {cards.map((card) => (
           <PickerRoom key={card.id} card={card} onPick={(picked) => void pick(picked)} />
         ))}
       </section>
+      <p className="picker-caption">Six seats in each. Your desk comes with you.</p>
     </div>
   );
 }

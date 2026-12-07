@@ -56,6 +56,12 @@ export function describeRooms(room: Room | null | undefined, picked: number | nu
   return cards;
 }
 
+// The view transition name a room's name carries from the picker into the room's switcher, and back on Leave.
+export function readRoomTransitionName(id: number): string {
+  const name = `room-name-${id}`;
+  return name;
+}
+
 // "Sam, Alex and Jordan", or the empty room's invitation.
 export function listNames(people: Seat[]): string {
   const names = people.length === 0 ? "Nobody yet. Be the first." : new Intl.ListFormat("en-GB", { type: "conjunction" }).format(people.map((seat) => seat.name));

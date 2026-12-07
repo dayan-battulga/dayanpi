@@ -1,5 +1,5 @@
 // Layout A, "Fill the screen" (Room.dc.html): every seat as big as the space allows, each between 5:4 and 16:9, rows
-// filled from the top and each row centered, so 1 / 2 / 2+1 / 2x2 / 3+2 / 3x2. The picker's small previews use it too.
+// filled from the top and each row centered, so 1 / 2 / 2+1 / 2x2 / 3+2 / 3x2.
 
 export interface SeatBox {
   x: number;
