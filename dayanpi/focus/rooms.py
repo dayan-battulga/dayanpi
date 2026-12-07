@@ -9,6 +9,7 @@ once a second, first come first served by when each sat down.
 The rooms' names are the owner's, in data/rooms.json (RoomNames), Library, Café, Studio and Late night until renamed.
 """
 
+import unicodedata
 from pathlib import Path
 
 from dayanpi.utils.files import JsonSetting
@@ -25,6 +26,22 @@ def is_room(value: object) -> bool:
     # JSON's true is Python's 1, so the type is checked before the value.
     room = type(value) is int and value in ROOM_IDS
     return room
+
+
+def check_room_name(value: str) -> str:
+    """A room's name with the spaces around it gone: 1 to ROOM_NAME_MAX characters, no control characters."""
+    name = value.strip()
+    if not 1 <= len(name) <= ROOM_NAME_MAX or any(unicodedata.category(char) == "Cc" for char in name):
+        raise ValueError(f"a room's name is 1 to {ROOM_NAME_MAX} characters, with no control characters")
+    return name
+
+
+def is_room_name(value: object) -> bool:
+    try:
+        named = isinstance(value, str) and check_room_name(value) == value
+    except ValueError:
+        named = False
+    return named
 
 
 class RoomSetting(JsonSetting):
@@ -44,4 +61,4 @@ class RoomNames(JsonSetting):
         super().__init__(path, dict(DEFAULT_ROOM_NAMES))
 
     def accepts(self, key: str, value: object) -> bool:
-        return isinstance(value, str) and 0 < len(value.strip()) <= ROOM_NAME_MAX
+        return is_room_name(value)

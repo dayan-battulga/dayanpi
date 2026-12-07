@@ -1,6 +1,5 @@
 import { Mic } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { Link } from "react-router";
 import { NudgeButton } from "@/components/room/NudgeButton";
 import { SeatPicture, SeatVideo, SharedPicture } from "@/components/room/SeatPicture";
 import { SoundBars } from "@/components/room/TalkControl";
@@ -10,6 +9,7 @@ import type { Camera } from "@/hooks/useCamera";
 import type { Nudger } from "@/hooks/useNudge";
 import { formatClock, formatDuration } from "@/lib/format";
 import { SEAT_WORDS, describeSeatLine, findDoneShare, readInitial } from "@/lib/room";
+import { type SeatBox, readSeatSize } from "@/lib/roomLayout";
 import { MY_VOICE } from "@/lib/talkLevel";
 import type { Seat } from "@/lib/types";
 
@@ -28,6 +28,7 @@ interface SeatCardProps {
   goal?: { seconds: number; minutes: number }; // your own seat, with your daily goal: only you ever see it
   talk?: SeatTalk;
   video?: MediaStream; // someone else's smooth video, while it's connected
+  box?: SeatBox; // where layout A puts it on the room's stage
 }
 
 // Who hears whom, on a seat (RoomV2.dc.html): the chip with sound bars while they talk, or while you do on your own seat
@@ -66,7 +67,7 @@ function LiveVideo({ stream }: { stream: MediaStream }) {
 // One person's seat (SeatsInfo.dc.html): the lamp in their state color, their once-a-second picture (or their initial
 // when there's none), today's total, their name and timer, the current to-do and app, and the to-dos-done bar. Each
 // detail only if they share it.
-export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, camera, goal, talk, video }: SeatCardProps) {
+export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, camera, goal, talk, video, box }: SeatCardProps) {
   const line = describeSeatLine(seat);
   const done = findDoneShare(seat);
   const seconds = seat.seconds_in_state == null ? null : seat.seconds_in_state + elapsed;
@@ -75,7 +76,15 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, c
   const nudgedAgo = seat.nudge?.age_s == null ? null : seat.nudge.age_s + elapsed;
   const live = camera?.step === "on" ? camera.preview : null;
   return (
-    <article className="seat" data-state={seat.state} data-lamp={seat.lamp} data-talk={talk?.ring} aria-label={`${seat.name}, ${mine ? "you" : SEAT_WORDS[seat.state]}`}>
+    <article
+      className="seat"
+      data-state={seat.state}
+      data-lamp={seat.lamp}
+      data-talk={talk?.ring}
+      data-size={box == null ? undefined : readSeatSize(box)}
+      style={box == null ? undefined : { left: box.x, top: box.y, width: box.width, height: box.height }}
+      aria-label={`${seat.name}, ${mine ? "you" : SEAT_WORDS[seat.state]}`}
+    >
       <div className="seat-clip">
       {!mine && <button type="button" className="seat-peek" aria-label={`Peek at ${seat.name}`} aria-haspopup="dialog" onClick={onPeek} />}
       <span className="seat-initial" aria-hidden="true">
@@ -153,21 +162,6 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, c
         </div>
       )}
       </div>
-    </article>
-  );
-}
-
-// Room's "just you" moment: nobody else is sitting in your room.
-export function AloneSeat({ owner }: { owner: boolean }) {
-  return (
-    <article className="seat seat-empty seat-alone" aria-label="Nobody else here">
-      <p className="seat-alone-title">Just you for now</p>
-      <p className="seat-alone-text">Others show up here when they sit down.</p>
-      {owner && (
-        <Link className="button button-line" to="/settings" state={{ section: "room" }}>
-          Invite someone
-        </Link>
-      )}
     </article>
   );
 }

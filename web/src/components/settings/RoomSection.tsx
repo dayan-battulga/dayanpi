@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { CopyField } from "@/components/settings/CopyField";
+import { RoomNames } from "@/components/settings/RoomNames";
 import { Field } from "@/components/shared/Field";
 import { FormNote, buildErrorNote, type Note } from "@/components/shared/FormNote";
 import { ACCOUNTS_MAX, NAME_MAX } from "@/lib/account";
 import { formatShortDate } from "@/lib/format";
 import { fetchJson, request } from "@/lib/http";
-import type { Account, Invite, RecordId, ResetLink } from "@/lib/types";
+import type { Account, Invite, RecordId, ResetLink, Room } from "@/lib/types";
 
 const DAY_S = 86400;
 
@@ -31,10 +32,11 @@ interface FreshReset {
   username: string;
 }
 
-// The owner's people (People.dc.html): invites, each for one named person (their join page says hi and fills in the
-// name; it works once, within a week, and its link shows only right after it's made), and everyone with an account,
-// with a reset link for a forgotten password (there's no email, so the owner sends it) and a two-step remove.
-export function RoomSection() {
+// The owner's rooms and people (People.dc.html): invites, each for one named person (their join page says hi and fills
+// in the name; it works once, within a week, and its link shows only right after it's made), everyone with an account,
+// with a reset link for a forgotten password (there's no email, so the owner sends it) and a two-step remove, and the
+// four rooms' names.
+export function RoomSection({ room, now }: { room: Room | null | undefined; now: number }) {
   const [invites, setInvites] = useState<Invite[] | null>(null);
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [label, setLabel] = useState("");
@@ -100,7 +102,7 @@ export function RoomSection() {
   };
 
   return (
-    <section aria-label="People and invites">
+    <section aria-label="Rooms and people">
       <section aria-labelledby="settings-invites">
         <h2 id="settings-invites" className="settings-title">
           Invites
@@ -230,6 +232,7 @@ export function RoomSection() {
           ))}
         </ul>
       </section>
+      <RoomNames room={room} now={now} />
     </section>
   );
 }

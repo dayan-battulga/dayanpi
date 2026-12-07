@@ -196,3 +196,5 @@ def test_a_room_is_one_of_four_and_a_name_is_short_text(tmp_path):
     assert names.read() == DEFAULT_ROOM_NAMES == {"1": "Library", "2": "Café", "3": "Studio", "4": "Late night"}
     (tmp_path / "rooms.json").write_text('{"1": "Quiet", "2": "  ", "3": "' + "x" * 33 + '", "4": 7}')
     assert RoomNames(tmp_path / "rooms.json").read() == DEFAULT_ROOM_NAMES | {"1": "Quiet"}
+    (tmp_path / "rooms.json").write_text('{"1": " Quiet ", "2": "a\\u0007b"}')
+    assert RoomNames(tmp_path / "rooms.json").read() == DEFAULT_ROOM_NAMES, "spaces around it or a control character"

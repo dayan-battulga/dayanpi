@@ -1,0 +1,352 @@
+{
+  "about": "Room.json with six in the Library, for layout A's 3x2 (RoomFill with people=6): Maya, Kofi and Priya added without pictures.",
+  "now": "2026-11-16T19:12:18-06:00",
+  "timezone": "America/Chicago",
+  "mockupOptions": {
+    "people": "6"
+  },
+  "stream": {
+    "temperature_celsius": 51.3,
+    "uptime_seconds": 351000,
+    "memory": {
+      "total_mb": 8000,
+      "available_mb": 5100,
+      "percent_used": 36.3
+    },
+    "throttle": {
+      "is_undervoltage": false
+    },
+    "rates": {
+      "cpu_percent": 21.5
+    },
+    "focus": {
+      "state": "working",
+      "since": 1794875400,
+      "seconds_in_state": 2538,
+      "today": {
+        "working_seconds": 11538,
+        "phone_seconds": 1440,
+        "pickups": 2,
+        "longest_streak_seconds": 4800,
+        "first_seen": 1794844800
+      },
+      "app": "Code",
+      "site": null,
+      "mac_tracking": true,
+      "camera_source": "browser",
+      "picture_source": "browser",
+      "pi_camera": "front",
+      "camera_paused": false,
+      "bedtime": "00:00",
+      "voice_output": "pi",
+      "camera_ok": true,
+      "last_check": {
+        "person": 0.93,
+        "phone": 0.02,
+        "elapsed_ms": 190
+      },
+      "enabled": true,
+      "side_camera": true,
+      "side_camera_running": true,
+      "overlay": null,
+      "side_overlay": null,
+      "voice": {
+        "enabled": true,
+        "backend": "piper",
+        "problem": null
+      },
+      "todos": {
+        "current": "t1",
+        "open": [
+          {
+            "id": "t1",
+            "text": "Problem set 3",
+            "seconds": 2280,
+            "done_at": null,
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
+          },
+          {
+            "id": "t2",
+            "text": "Lab report outline",
+            "seconds": 720,
+            "done_at": null,
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
+          },
+          {
+            "id": "t3",
+            "text": "Read chapter 7",
+            "seconds": 0,
+            "done_at": null,
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
+          }
+        ],
+        "done": [
+          {
+            "id": "t4",
+            "text": "Review lecture 18 notes",
+            "seconds": 1500,
+            "done_at": 1794868800,
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
+          }
+        ]
+      },
+      "gesture": null,
+      "spoken": null,
+      "sharing": {
+        "focus": true,
+        "todos": true,
+        "history": true,
+        "apps": true,
+        "sites": false,
+        "video": true,
+        "nudges": true,
+        "lamp": "pink",
+        "hear_room": true,
+        "direct_talk": true
+      },
+      "queue": {
+        "phase": "off",
+        "task_id": null,
+        "elapsed_s": null,
+        "paused": false,
+        "started_at": null,
+        "ended_at": null,
+        "break_s": 0,
+        "finished": []
+      },
+      "picture_live": false,
+      "room": 1,
+      "last_room": 1
+    },
+    "room": {
+      "seats": [
+        {
+          "username": "dayan",
+          "name": "Dayan",
+          "here": true,
+          "state": "working",
+          "seconds_in_state": 2538,
+          "shares": [
+            "focus",
+            "todos",
+            "apps",
+            "video",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "pink",
+          "focus_seconds": 11538,
+          "todos": {
+            "current": "Problem set 3",
+            "current_seconds": 2280,
+            "done": 1,
+            "total": 4
+          },
+          "app": "Code",
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "picture": {
+            "at": 1794877937.6,
+            "live": false
+          },
+          "talk": true
+        },
+        {
+          "username": "sam",
+          "name": "Sam",
+          "here": true,
+          "state": "phone",
+          "seconds_in_state": 365,
+          "shares": [
+            "focus",
+            "todos",
+            "apps",
+            "video",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "teal",
+          "focus_seconds": 6480,
+          "todos": {
+            "current": "Read chapter 7",
+            "current_seconds": 1440,
+            "done": 1,
+            "total": 4
+          },
+          "app": "Chrome",
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "picture": {
+            "at": 1794877937.6,
+            "live": false
+          },
+          "talk": true
+        },
+        {
+          "username": "alex",
+          "name": "Alex",
+          "here": true,
+          "state": "away",
+          "seconds_in_state": 760,
+          "shares": [
+            "focus",
+            "todos",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "teal",
+          "focus_seconds": 7500,
+          "todos": {
+            "current": "Flashcards, unit 4",
+            "current_seconds": 900,
+            "done": 3,
+            "total": 5
+          },
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "talk": true
+        },
+        {
+          "username": "maya",
+          "name": "Maya",
+          "here": true,
+          "state": "working",
+          "seconds_in_state": 3922,
+          "shares": [
+            "focus",
+            "todos",
+            "apps",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "pink",
+          "focus_seconds": 11400,
+          "todos": {
+            "current": "Thesis draft, chapter 2",
+            "current_seconds": 900,
+            "done": 3,
+            "total": 6
+          },
+          "app": "Word",
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "picture": null,
+          "talk": true
+        },
+        {
+          "username": "kofi",
+          "name": "Kofi",
+          "here": true,
+          "state": "working",
+          "seconds_in_state": 524,
+          "shares": [
+            "focus",
+            "todos",
+            "apps",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "yellow",
+          "focus_seconds": 3120,
+          "todos": {
+            "current": "Lab report outline",
+            "current_seconds": 900,
+            "done": 1,
+            "total": 2
+          },
+          "app": "Notion",
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "picture": null,
+          "talk": true
+        },
+        {
+          "username": "priya",
+          "name": "Priya",
+          "here": true,
+          "state": "working",
+          "seconds_in_state": 1862,
+          "shares": [
+            "focus",
+            "todos",
+            "apps",
+            "history"
+          ],
+          "room": 1,
+          "lamp": "teal",
+          "focus_seconds": 6600,
+          "todos": {
+            "current": "Essay intro",
+            "current_seconds": 900,
+            "done": 1,
+            "total": 3
+          },
+          "app": "Google Docs",
+          "nudge": {
+            "wait_s": 0.0,
+            "age_s": null
+          },
+          "picture": null,
+          "talk": true
+        }
+      ],
+      "rooms": [
+        {
+          "id": 1,
+          "name": "Library",
+          "talking": false
+        },
+        {
+          "id": 2,
+          "name": "Café",
+          "talking": false
+        },
+        {
+          "id": 3,
+          "name": "Studio",
+          "talking": false
+        },
+        {
+          "id": 4,
+          "name": "Late night",
+          "talking": false
+        }
+      ],
+      "seats_per_room": 6
+    }
+  },
+  "routes": {
+    "/api/me": {
+      "user": {
+        "id": 1,
+        "username": "dayan",
+        "display_name": "Dayan",
+        "role": "owner"
+      }
+    },
+    "/api/people/dayan/picture": {
+      "$file": "design/fixtures/pictures/dayan.jpg"
+    },
+    "/api/people/sam/picture": {
+      "$file": "design/fixtures/pictures/sam.jpg"
+    }
+  }
+}

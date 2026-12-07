@@ -32,7 +32,7 @@ Always use the **`main`** branch on both machines.
 | `/forgot` | Forgot your password: ask the owner for a reset link |
 | `/join/<code>` | Make an account from an invite link |
 | `/reset/<code>` | Pick a new password from a reset link |
-| `/settings` | Profile (your name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from), Voice and bedtime (your bedtime, where your peace sign speaks), Mac helper (the tracking switch and its tokens), and People and invites for the owner |
+| `/settings` | Profile (your name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from), Voice and bedtime (your bedtime, where your peace sign speaks), Mac helper (the tracking switch and its tokens), and Rooms and people for the owner (invites, reset links, room names) |
 | `/track` | Goes to the Room: the camera that used to live here is in the site now (see [A friend's camera](#a-friends-camera)) |
 | `/track/test` | The camera test: is this laptop fast enough for the tracker (nothing goes to the Pi) |
 | `/api/login`, `/api/logout`, `/api/join`, `/api/join/check` | Sign in, sign out, join with an invite, see who an invite is for (JSON only) |
@@ -49,6 +49,7 @@ Always use the **`main`** branch on both machines.
 | `/api/people/<username>/picture` | Their seat's small picture as a JPEG, only while they share video, are at the desk and it's under 3 s old (404 otherwise) |
 | `/api/nudge` | Nudge someone on their phone 5+ minutes: POST `{"username": ...}` (once per person every 10 minutes; 409 when they can't be nudged, 429 too soon) |
 | `/api/room/sit`, `/api/room/leave` | Take a seat in a room (POST `{"room": 1}` to `4`; 409 when it's full) or get up (POST `{}`). Both answer `{"room", "last_room"}` |
+| `/api/rooms/<1-4>` | Owner only: rename a room (PATCH `{"name": "Quiet"}`, 1 to 32 characters). Answers `{"rooms": [{"id", "name"}, ...]}` |
 | `/rooms` | Pick a room: the four rooms and who's in each (also what `/` shows while you're in none) |
 | `/api/health` | Health check (open, no sign-in) |
 | `/video` | MJPEG camera (owner only; with the camera lock on, only from your own Tailscale devices; 404 otherwise) |
@@ -281,7 +282,7 @@ Open the site signed out and you land on the welcome page; **Sign in** takes you
 - **Changing your password:** Settings → Profile. Type a new one (at least 10 characters) and it asks for the current one too, then **Save**. A wrong current one counts as a sign-in miss, and after 5 wrong ones in a row it says **too many tries, wait a bit** (30 seconds, doubling each time up to 15 minutes). It signs you out on every other device and keeps this one signed in. It also deletes your Mac helper tokens (so one made with a stolen sign-in stops working too), so make the helper a new one in Settings → Mac helper afterwards. After that, the password in `/etc/dayanpi.env` doesn't work any more. It only comes back if `data/accounts.db` is gone (see [Forgot your password?](#forgot-your-password)).
 - **Your name:** Settings → Profile → Name, then **Save**. That's what the header shows.
 
-Settings has a list of sections on the left (a row of pills at the top on a phone): **Profile**, **Sharing** (what the room sees of you), **Camera** (where your desk's checks come from), **Voice and bedtime**, **Mac helper** (the **Track apps and sites** switch, the same one as the Mac line's Pause/Resume, plus the helper's tokens), and for you **People and invites**.
+Settings has a list of sections on the left (a row of pills at the top on a phone): **Profile**, **Sharing** (what the room sees of you), **Camera** (where your desk's checks come from), **Voice and bedtime**, **Mac helper** (the **Track apps and sites** switch, the same one as the Mac line's Pause/Resume, plus the helper's tokens), and for you **Rooms and people** (invites, reset links and the rooms' names).
 
 All of it lives in `data/accounts.db` on the Pi (or in `DAYANPI_DATA_DIR`): accounts, sign-ins, invites and Mac helper tokens. Passwords are stored scrambled (scrypt with a salt), and sign-ins, invites and tokens only as a fingerprint (sha256), so the file holds nothing you could sign in with. None of them ever show up in the journal either.
 
@@ -289,7 +290,7 @@ All of it lives in `data/accounts.db` on the Pi (or in `DAYANPI_DATA_DIR`): acco
 
 Up to 24 accounts in all: you (the owner) plus 23 members, enough for all four rooms of six. Each person picks a room once they're in ([Rooms](focus-tracker.md#rooms)).
 
-1. Settings → People and invites. Type who it's for under **Who's it for?** (say "Maya") and press **Make invite**.
+1. Settings → Rooms and people. Type who it's for under **Who's it for?** (say "Maya") and press **Make invite**.
 2. Copy the link it shows (`https://dayoon.tail279594.ts.net/join/...`) and send it to them somewhere private, because anyone with the link can use it. You only see it this once (the Pi only keeps a fingerprint of it). Lost it? **Cancel** that invite and make a new one.
 3. They open it and it says **Hi, Maya**, with "Dayan invited you" over it and Maya already in the name box. They pick a username and a password (at least 10 characters) and they're signed in. The name and "invited you" only show for a link that works; a made-up or used-up one says nothing about anyone. Usernames are 2 to 32 characters: lowercase letters, digits, dots, dashes and underscores, starting with a letter or digit (capitals just turn lowercase).
 
@@ -299,7 +300,7 @@ A link works once, for 7 days. Once it's used it stays in the list as **Used by 
 
 **What a member can't do:** see or change anything of yours (every desk route only ever answers with their own desk), open the Pi page (the camera, temps, memory, power), or touch invites and accounts.
 
-**Removing someone:** Settings → People and invites, **Remove** next to their name, then **Yes, remove**. Their account, sign-ins and Mac tokens are gone right away, and a tab they still have open stops getting live updates on the spot. Their desk isn't deleted: its folder moves to `data/users/removed/<username>-<date>/` (with `-2`, `-3` if that day already has one) and stays there until you delete it yourself, so someone who later picks the same username starts with an empty desk. The owner can't be removed.
+**Removing someone:** Settings → Rooms and people, **Remove** next to their name, then **Yes, remove**. Their account, sign-ins and Mac tokens are gone right away, and a tab they still have open stops getting live updates on the spot. Their desk isn't deleted: its folder moves to `data/users/removed/<username>-<date>/` (with `-2`, `-3` if that day already has one) and stays there until you delete it yourself, so someone who later picks the same username starts with an empty desk. The owner can't be removed.
 
 **Hiding a seat:** an offline seat (not here: no dayanpi tab open and no camera check in the last 2 minutes) gets a small × in its corner. It shows when you hover over the seat or tab to it, and on a phone or tablet it's always there, just dim. Anyone can press it, you or a member, and the seat leaves the Room for everyone, with **Undo** in the toast. It's only tidying: their account, desk, to-dos and history stay exactly as they are, their seat still counts as one of the 4 (so it never turns into an Invite seat), and their desk at `/people/<username>` still opens from a link. The seat comes back by itself the moment they're here again, so they never see themselves hidden. It's kept in their folder as `data/users/<username>/seat.json`, so a restart doesn't bring it back early, and the journal says who did it (`sam hid dayoon's seat`, `sam showed dayoon's seat`). To actually take someone out of the room, that's **Removing someone** above.
 
@@ -447,7 +448,7 @@ The first command asks for your password (so it stays out of your shell history)
 
 ### Forgot your password?
 
-**A member:** there's no email, so you make them a reset link. Settings → People and invites, **Reset link** next to their name, and send them the link it shows (`https://dayoon.tail279594.ts.net/reset/...`), again somewhere private. It works once, for 24 hours, and a new one replaces the old one. They open it, see **Reset link for sam**, type a new password twice and they're signed in. Using it signs them out everywhere else and deletes their Mac helper tokens, so their helper needs a new token. Until they use it, their old password and tokens keep working. If they land on `/forgot` ("Forgot password?" on the sign-in page), it just tells them to ask you. Reset codes never show up in the journal, same as invite codes.
+**A member:** there's no email, so you make them a reset link. Settings → Rooms and people, **Reset link** next to their name, and send them the link it shows (`https://dayoon.tail279594.ts.net/reset/...`), again somewhere private. It works once, for 24 hours, and a new one replaces the old one. They open it, see **Reset link for sam**, type a new password twice and they're signed in. Using it signs them out everywhere else and deletes their Mac helper tokens, so their helper needs a new token. Until they use it, their old password and tokens keep working. If they land on `/forgot` ("Forgot password?" on the sign-in page), it just tells them to ask you. Reset codes never show up in the journal, same as invite codes.
 
 **You, the owner:** the only way back is a fresh `accounts.db`. That deletes every account, sign-in, invite and Mac token, so everyone else needs a new invite afterwards:
 

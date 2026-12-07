@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dayanpi · room (layout A)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+button { font-family: inherit; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(0.98); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes lamp { 0%, 100% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--lamp) 24%, transparent), 0 26px 60px -44px color-mix(in srgb, var(--lamp) 50%, transparent); } 50% { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--lamp) 48%, transparent), 0 30px 80px -38px color-mix(in srgb, var(--lamp) 80%, transparent); } }
+@keyframes bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+@keyframes slide { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes blink { 50% { opacity: 0.35; } }
+.rm-seat { transition: left 0.55s cubic-bezier(0.16, 1, 0.3, 1), top 0.55s cubic-bezier(0.16, 1, 0.3, 1), width 0.55s cubic-bezier(0.16, 1, 0.3, 1), height 0.55s cubic-bezier(0.16, 1, 0.3, 1), border-radius 0.55s; }
+.rm-seat .rm-mic { opacity: 0; transition: opacity 0.2s; }
+.rm-seat:hover .rm-mic { opacity: 1; }
+.rm-quiet:hover { background: var(--sunken) !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</helmet>
+<div style="position: relative; display: flex; width: 100%; height: {{rootH}}; overflow: hidden; background: var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --ink2: {{t.ink2}}; --muted: {{t.muted}}; --work: {{t.work}}; --phone: {{t.phone}}; --away: {{t.away}}; --warm: {{t.warm}}; --glass: {{t.glass}};">
+
+  <!-- The room: top bar, head, and the seats filling what's left -->
+  <div style="position: relative; flex: 1; min-width: 0; height: 100%;">
+
+    <header style="height: {{topH}}; box-sizing: border-box; max-width: 1180px; margin: 0 auto; padding: 0 {{sidePad}}; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+      <span role="img" aria-label="dayanpi" style="font-size: {{markSize}}; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="var(--work)"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+      <sc-if value="{{desk}}" hint-placeholder-val="{{true}}">
+        <nav aria-label="Pages" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+          <a href="#" aria-current="page" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);">Room</a>
+          <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Desk</a>
+          <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Pi</a>
+        </nav>
+      </sc-if>
+      <div style="display: flex; gap: 10px;">
+        <sc-if value="{{desk}}" hint-placeholder-val="{{true}}"><button type="button" aria-label="{{themeLabel}}" onClick="{{toggleTheme}}" style="display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg></button></sc-if>
+        <a href="People.dc.html" aria-label="Your account" style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none;">D</a>
+      </div>
+    </header>
+
+    <!-- Head: which room, the total, talking -->
+    <div style="position: relative; z-index: 3; width: {{headW}}; height: {{headH}}; box-sizing: border-box; margin: 0 auto; display: flex; flex-direction: column; justify-content: flex-end;">
+      <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;">
+        <div style="position: relative; min-width: 0;">
+          <button type="button" onClick="{{toggleMenu}}" aria-haspopup="menu" aria-expanded="{{menuOpen}}" style="display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 12px 0 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--sunken); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer;">
+            <span aria-hidden="true" style="display: grid; grid-template-columns: repeat(2, 6px); gap: 2px;"><sc-for list="{{roomDots}}" as="d" hint-placeholder-count="4"><span style="{{d}}"></span></sc-for></span>
+            {{roomTitle}}
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--muted);"><path d="m6 9 6 6 6-6"></path></svg>
+          </button>
+          <div style="display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; margin-top: {{totalTop}};">
+            <span style="font-size: {{totalSize}}; font-weight: 600; letter-spacing: -0.055em; line-height: 0.95; font-variant-numeric: tabular-nums;">{{total}}</span>
+            <span style="font-size: {{capSize}}; color: var(--muted);">{{caption}}</span>
+          </div>
+
+          <!-- Room switcher -->
+          <sc-if value="{{menuOpen}}" hint-placeholder-val="{{false}}">
+            <div role="menu" aria-label="Rooms" style="position: absolute; top: 44px; left: 0; width: 300px; box-sizing: border-box; padding: 6px; border-radius: 18px; background: var(--surface); box-shadow: 0 0 0 1px var(--line2), 0 24px 60px -24px rgba(0, 0, 0, 0.6); animation: rise 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;">
+              <sc-for list="{{menuRooms}}" as="m" hint-placeholder-count="4">
+                <button type="button" role="menuitemradio" aria-checked="{{m.here}}" aria-disabled="{{m.full}}" onClick="{{m.pick}}" style="{{m.style}}">
+                  <span style="display: flex; flex-direction: column; align-items: flex-start; gap: 2px;"><span style="font-size: 14px; font-weight: {{m.weight}};">{{m.title}}</span><span style="font-size: 12px; color: var(--muted);">{{m.note}}</span></span>
+                  <span aria-hidden="true" style="display: flex; gap: 3px;"><sc-for list="{{m.dots}}" as="dd" hint-placeholder-count="6"><span style="{{dd}}"></span></sc-for></span>
+                </button>
+              </sc-for>
+              <div style="height: 1px; margin: 6px 8px; background: var(--line);"></div>
+              <a class="rm-quiet" href="Picker.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; color: var(--ink); font-size: 14px; text-decoration: none;">All rooms</a>
+              <a class="rm-quiet" href="Picker.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Leave {{roomTitle}}</a>
+            </div>
+          </sc-if>
+        </div>
+
+        <sc-if value="{{desk}}" hint-placeholder-val="{{true}}">
+          <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none;">
+            <button type="button" onClick="{{toggleTalk}}" aria-pressed="{{talkOn}}" style="{{talkStyle}}">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path><sc-if value="{{talkOff}}" hint-placeholder-val="{{true}}"><path d="M3 3l18 18"></path></sc-if></svg>
+              <sc-if value="{{talkOn}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="display: inline-flex; align-items: center; gap: 2.5px; height: 14px;"><sc-for list="{{bars}}" as="b" hint-placeholder-count="5"><span style="width: 2.5px; height: 14px; border-radius: 2px; background: currentColor; transform-origin: center; animation: bar 0.9s ease-in-out infinite; animation-delay: {{b}};"></span></sc-for></span></sc-if>
+              {{talkLabel}}
+            </button>
+            <span style="font-size: 12px; color: var(--muted);">For one person, use their seat</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{phone}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; gap: 8px; flex: none; align-self: flex-start;">
+            <button type="button" aria-label="Open the notepad" style="display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11"></path><path d="M9 12h11"></path><path d="M9 18h11"></path><path d="m3 6 1 1 2-2"></path><path d="m3 12 1 1 2-2"></path><path d="m3 18 1 1 2-2"></path></svg></button>
+            <button type="button" onClick="{{toggleTalk}}" aria-pressed="{{talkOn}}" aria-label="Talk to everyone" style="{{talkIconStyle}}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path><sc-if value="{{talkOff}}" hint-placeholder-val="{{true}}"><path d="M3 3l18 18"></path></sc-if></svg></button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+
+    <!-- The stage: every seat is placed from the window's size, so nothing ever scrolls -->
+    <section aria-label="Seats" style="position: absolute; left: {{stageX}}; top: {{stageY}}; width: {{stageW}}; height: {{stageH}};">
+
+      <!-- A and B: video seats -->
+      <sc-for list="{{seats}}" as="s" hint-placeholder-count="4">
+        <article class="rm-seat" aria-label="{{s.aria}}" style="{{s.style}}">
+          <sc-if value="{{s.video}}" hint-placeholder-val="{{true}}">
+            <svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><circle cx="200" cy="104" r="38" fill="#4a505c"></circle><path d="M112 250 C120 186 156 160 200 160 C244 160 280 186 288 250 Z" fill="#363b46"></path></svg>
+            <span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 62%; background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);"></span>
+          </sc-if>
+          <sc-if value="{{s.noVideo}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="{{s.initialStyle}}">{{s.initial}}</span></sc-if>
+          <sc-if value="{{s.showChip}}" hint-placeholder-val="{{true}}">
+            <span style="{{s.chipStyle}}">
+              <sc-if value="{{s.goal}}" hint-placeholder-val="{{false}}"><svg width="18" height="18" viewBox="0 0 36 36" aria-hidden="true" style="transform: rotate(-90deg);"><circle cx="18" cy="18" r="14" fill="none" stroke="rgba(255, 255, 255, 0.22)" stroke-width="5"></circle><circle cx="18" cy="18" r="14" fill="none" stroke="#34d3b9" stroke-width="5" stroke-linecap="round" stroke-dasharray="58.9 88"></circle></svg></sc-if>
+              {{s.today}}
+            </span>
+          </sc-if>
+          <sc-if value="{{s.talking}}" hint-placeholder-val="{{false}}">
+            <span style="{{s.talkStyle}}"><span aria-hidden="true" style="display: inline-flex; align-items: center; gap: 2px; height: 11px;"><sc-for list="{{bars}}" as="b" hint-placeholder-count="5"><span style="width: 2px; height: 11px; border-radius: 2px; background: currentColor; transform-origin: center; animation: bar 0.9s ease-in-out infinite; animation-delay: {{b}};"></span></sc-for></span>{{s.talkWord}}</span>
+          </sc-if>
+          <sc-if value="{{s.nudge}}" hint-placeholder-val="{{false}}">
+            <button type="button" aria-label="Nudge {{s.label}}" style="{{s.bellStyle}}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"></path></svg></button>
+          </sc-if>
+          <sc-if value="{{s.mic}}" hint-placeholder-val="{{false}}">
+            <span class="rm-mic" style="position: absolute; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 7px; min-height: 32px; padding: 0 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.45); color: #ffffff; font-size: 12px; font-weight: 500; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path></svg>Talk to {{s.label}}</span>
+          </sc-if>
+          <div style="{{s.textStyle}}">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;"><p style="margin: 0; font-size: {{s.nameSize}}; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{s.label}}</p><span style="display: inline-flex; align-items: center; gap: 7px; flex: none; font-family: 'Geist Mono', monospace; font-size: {{s.timerSize}}; font-variant-numeric: tabular-nums;"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{s.color}};"></span>{{s.timer}}</span></div>
+            <sc-if value="{{s.showTask}}" hint-placeholder-val="{{true}}"><p style="margin: 3px 0 0; font-size: {{s.taskSize}}; opacity: 0.86; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{s.task}}</p></sc-if>
+            <sc-if value="{{s.showApp}}" hint-placeholder-val="{{false}}"><p style="margin: 2px 0 0; font-size: 12px; opacity: 0.66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{s.app}}</p></sc-if>
+          </div>
+          <span aria-hidden="true" style="{{s.barStyle}}"></span>
+        </article>
+      </sc-for>
+
+      <!-- B: the open seats -->
+      <sc-for list="{{empties}}" as="e" hint-placeholder-count="2">
+        <div class="rm-seat" style="{{e.style}}"><span style="font-size: {{e.size}}; color: var(--muted);">Open seat</span></div>
+      </sc-for>
+
+      <!-- C: desk cards -->
+      <sc-for list="{{cards}}" as="c" hint-placeholder-count="0">
+        <article class="rm-seat" aria-label="{{c.aria}}" style="{{c.style}}">
+          <div style="display: flex; align-items: center; gap: {{c.gap}};">
+            <span aria-hidden="true" style="{{c.avatarStyle}}">
+              <sc-if value="{{c.video}}" hint-placeholder-val="{{true}}"><svg viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice" style="position: absolute; inset: 0; width: 100%; height: 100%;"><circle cx="200" cy="160" r="70" fill="#4a505c"></circle><path d="M70 400 C80 290 140 250 200 250 C260 250 320 290 330 400 Z" fill="#363b46"></path></svg></sc-if>
+              <sc-if value="{{c.noVideo}}" hint-placeholder-val="{{false}}">{{c.initial}}</sc-if>
+            </span>
+            <div style="flex: 1; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 8px; min-width: 0;"><p style="margin: 0; font-size: {{c.nameSize}}; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{c.label}}</p><sc-if value="{{c.talking}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; flex: none; min-height: 22px; padding: 0 8px; border-radius: 999px; background: color-mix(in srgb, var(--work) 14%, transparent); color: var(--work); font-size: 11px; font-weight: 600;">{{c.talkWord}}</span></sc-if></div>
+              <p style="margin: 1px 0 0; font-size: {{c.stateSize}}; font-weight: 500; color: {{c.color}};">{{c.stateWord}}</p>
+            </div>
+            <span style="flex: none; font-family: 'Geist Mono', monospace; font-size: {{c.timerSize}}; font-variant-numeric: tabular-nums; letter-spacing: -0.03em;">{{c.timer}}</span>
+          </div>
+          <sc-if value="{{c.showTask}}" hint-placeholder-val="{{true}}"><p style="margin: {{c.taskTop}} 0 0; font-size: {{c.taskSize}}; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">{{c.task}}</p></sc-if>
+          <sc-if value="{{c.showApp}}" hint-placeholder-val="{{false}}"><p style="margin: 4px 0 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{c.app}}</p></sc-if>
+          <div style="display: flex; align-items: center; gap: 10px; margin-top: auto; padding-top: 12px;">
+            <span aria-hidden="true" style="position: relative; flex: 1; height: 4px; border-radius: 999px; background: var(--sunken); overflow: hidden;"><span style="{{c.fillStyle}}"></span></span>
+            <span style="font-size: 12px; color: var(--muted); white-space: nowrap;">{{c.doneLabel}}</span>
+          </div>
+        </article>
+      </sc-for>
+
+      <sc-if value="{{alone}}" hint-placeholder-val="{{false}}">
+        <p style="{{aloneStyle}}">Just you for now. Others show up here when they sit down.</p>
+      </sc-if>
+    </section>
+
+    <!-- Phone dock -->
+    <sc-if value="{{phone}}" hint-placeholder-val="{{false}}">
+      <nav aria-label="Pages" style="position: absolute; z-index: 4; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.45);">
+        <a href="#" aria-current="page" aria-label="Room" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg></a>
+        <a href="#" aria-label="Desk" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></a>
+        <button type="button" aria-label="New to-do" style="display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); cursor: pointer;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></button>
+        <a href="People.dc.html" aria-label="Settings" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"></path><path d="M14 17H5"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></svg></a>
+      </nav>
+    </sc-if>
+  </div>
+
+  <!-- Right edge, folded: To-dos and the focus queue -->
+  <sc-if value="{{stripFolded}}" hint-placeholder-val="{{true}}">
+    <aside aria-label="Side panels, folded" style="flex: none; width: 92px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 22px 0; border-left: 1px solid var(--line);">
+      <button type="button" onClick="{{openNotepad}}" aria-label="Open the notepad: 5 to-dos" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 12px 0 10px; border: 0; border-radius: 20px; background: transparent; color: var(--ink); cursor: pointer;">
+        <span style="position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--sunken);"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><rect x="5" y="3.5" width="14" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M9 9h6M9 13h6M9 17h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><span style="position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 11px; font-weight: 600;">5</span></span>
+        <span style="font-size: 12px; font-weight: 500; color: var(--muted);">To-dos</span>
+      </button>
+      <span aria-hidden="true" style="width: 40px; height: 1px; background: var(--line);"></span>
+      <button type="button" onClick="{{openQueue}}" aria-label="Open the focus queue: {{queueMin}} on Problem set 3" style="display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 12px 0 10px; border: 0; border-radius: 20px; background: transparent; color: var(--work); cursor: pointer;">
+        <span style="display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--sunken);"><svg viewBox="0 0 36 36" aria-hidden="true" style="width: 36px; height: 36px; transform: rotate(-90deg);"><circle cx="18" cy="18" r="14" fill="none" stroke="var(--line2)" stroke-width="3"></circle><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="{{miniDash}}"></circle></svg></span>
+        <span style="font-family: 'Geist Mono', monospace; font-size: 12px; font-variant-numeric: tabular-nums;">{{queueMin}}</span>
+      </button>
+    </aside>
+  </sc-if>
+
+  <!-- Right edge, open: the notepad or the focus queue -->
+  <sc-if value="{{stripOpen}}" hint-placeholder-val="{{false}}">
+    <aside aria-label="Side panel" style="position: relative; flex: none; width: 340px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; padding: 22px 24px; border-left: 1px solid var(--line); overflow: hidden; animation: slide 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;">
+      <span aria-hidden="true" title="Drag to resize" style="position: absolute; left: -3px; top: 50%; width: 6px; height: 44px; margin-top: -22px; border-radius: 3px; background: var(--line2);"></span>
+      <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+        <div role="tablist" aria-label="Side panel" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+          <button type="button" role="tab" aria-selected="{{isNotepad}}" onClick="{{openNotepad}}" style="{{tabPad}}">To-dos</button>
+          <button type="button" role="tab" aria-selected="{{isQueue}}" onClick="{{openQueue}}" style="{{tabQueue}}">Focus queue</button>
+        </div>
+        <button type="button" aria-label="Fold the side panel" onClick="{{fold}}" style="display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M15 3v18"></path><path d="m8 9 3 3-3 3"></path></svg></button>
+      </div>
+
+      <sc-if value="{{isNotepad}}" hint-placeholder-val="{{true}}">
+        <p style="margin: 14px 0 0; font-size: 12px; color: var(--muted);">All to-dos · only you see this</p>
+        <div style="display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--work) 10%, transparent);">
+          <span style="flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line2);"></span>
+          <span style="flex: 1; min-width: 0; font-size: 14px; font-weight: 600;">Problem set 3</span>
+          <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--work);"><span style="width: 6px; height: 6px; border-radius: 999px; background: currentColor; animation: blink 1.6s ease-in-out infinite;"></span>Working</span>
+        </div>
+        <ul style="list-style: none; margin: 6px 0 0; padding: 0;">
+          <sc-for list="{{pad}}" as="p" hint-placeholder-count="4">
+            <li style="display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 6px 0 12px; border-bottom: 1px solid var(--line);">
+              <span style="flex: none; width: 16px; height: 16px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--line2);"></span>
+              <span style="flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{p.name}}</span>
+              <span style="{{p.chip}}"><span style="width: 7px; height: 7px; border-radius: 999px; background: {{p.color}};"></span>{{p.short}}</span>
+            </li>
+          </sc-for>
+        </ul>
+        <div style="display: flex; align-items: center; min-height: 46px; margin-top: 16px; padding: 0 14px; border-radius: 14px; background: var(--sunken);"><span style="flex: 1; font-size: 14px; color: var(--muted);">Add a to-do</span><span style="font-size: 12px; color: var(--muted);">↵</span></div>
+      </sc-if>
+
+      <sc-if value="{{isQueue}}" hint-placeholder-val="{{false}}">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 24px;">
+          <span style="font-size: 13px; color: var(--muted);">Working on</span>
+          <span style="display: inline-flex; align-items: center; min-height: 32px; padding: 0 11px; border-radius: 999px; background: var(--sunken); color: var(--ink2); font-family: 'Geist Mono', monospace; font-size: 12px;">30m ▾</span>
+        </div>
+        <p style="margin: 4px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -0.03em;">Problem set 3</p>
+        <p style="margin: 10px 0 0; font-family: 'Geist Mono', monospace; font-size: 56px; font-weight: 500; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--work);">{{queueClock}}</p>
+        <p style="margin: 6px 0 0; font-size: 12px; color: var(--muted);">of 30m planned</p>
+        <span aria-hidden="true" style="position: relative; display: block; height: 10px; margin-top: 14px; border-radius: 999px; background: var(--sunken); overflow: hidden;"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{queueFill}}; border-radius: 999px; background: var(--work);"></span></span>
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 16px; padding: 12px 16px; border-radius: 16px; background: color-mix(in srgb, var(--work) 8%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--work) 22%, transparent);"><span style="font-size: 12px; color: var(--muted);">All done around</span><span style="font-family: 'Geist Mono', monospace; font-size: 24px; font-weight: 500; letter-spacing: -0.04em;">9:12 pm</span></div>
+        <div style="display: flex; gap: 8px; margin-top: 20px;">
+          <button type="button" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer;">Done</button>
+          <button type="button" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer;">Pause</button>
+        </div>
+        <p style="margin: 22px 0 8px; font-size: 13px; color: var(--muted);">Next</p>
+        <div style="display: flex; align-items: center; justify-content: space-between; min-height: 56px; padding: 0 16px; border-radius: 16px; background: var(--sunken);"><span style="font-size: 14px; font-weight: 500;">CS 571 project demo</span><span style="font-family: 'Geist Mono', monospace; font-size: 12px; color: var(--muted);">45m</span></div>
+      </sc-if>
+    </aside>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Preview"},"layout":{"editor":"enum","options":["A · Fill","B · Six fixed seats","C · Desk cards"],"default":"A · Fill","section":"Preview"},"people":{"editor":"enum","options":["1","2","3","4","5","6","joining"],"default":"4","section":"Preview"},"panel":{"editor":"enum","options":["folded","notepad","focus queue"],"default":"folded","section":"Preview"},"frameW":{"editor":null},"frameH":{"editor":null},"still":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    if (!this.props.frameW) {
+      this.onResize = () => this.setState({ vw: window.innerWidth, vh: window.innerHeight });
+      window.addEventListener('resize', this.onResize);
+      this.onResize();
+    }
+    if (!this.props.still) {
+      this.ticker = setInterval(() => this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 }), 1000);
+      this.stepper = setInterval(() => this.setState({ step: ((this.state && this.state.step) || 0) + 1 }), 2600);
+    }
+  }
+  componentWillUnmount() {
+    if (this.onResize) window.removeEventListener('resize', this.onResize);
+    clearInterval(this.ticker);
+    clearInterval(this.stepper);
+  }
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', ink2: '#c4c4ca', muted: '#8e8e96', work: '#34d3b9', phone: '#ff8a4c', away: '#a99bff', warm: '#f5b83d', glass: 'rgba(24, 24, 28, 0.76)', sky: '#5cb8ff', pink: '#ff7ac6', green: '#7dd65a', yellow: '#f0e04a', high: '#ff6b6b', med: '#f2c94c', low: '#8e8e96', onWork: '#06231f' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', ink2: '#3a3a40', muted: '#696970', work: '#0e6e63', phone: '#c2410c', away: '#6d5bd0', warm: '#8f5a06', glass: 'rgba(255, 255, 255, 0.78)', sky: '#1f74c4', pink: '#c4307f', green: '#3a8a1f', yellow: '#8a7400', high: '#c7362f', med: '#9a6b00', low: '#8a8a92', onWork: '#ffffff' }
+    };
+    const st = this.state || {};
+    const themeName = st.theme || this.props.theme || 'dark';
+    const t = themes[themeName] || themes.dark;
+    const tick = st.tick || 0;
+    const still = !!this.props.still;
+    const layout = String(this.props.layout || 'A').charAt(0);
+
+    // The window: an artboard's own size, or the real window when opened full screen.
+    const vw = Number(this.props.frameW) || st.vw || 1440;
+    const vh = Number(this.props.frameH) || st.vh || 900;
+    const phone = vw < 640;
+    const panel = st.panel || this.props.panel || 'folded';
+    const panelW = phone ? 0 : (panel === 'folded' ? 92 : 340);
+    const mainW = vw - panelW;
+    const topH = phone ? 64 : 88;
+    const headH = phone ? 104 : 112;
+    const side = phone ? 16 : 32;
+    const stageW = Math.min(mainW - side * 2, 1560);
+    const stageTop = topH + headH + (phone ? 10 : 20);
+    const stageBottom = phone ? 100 : 28;
+    const stageH = Math.max(120, vh - stageTop - stageBottom);
+    const gap = phone ? 10 : 14;
+
+    // Who's here.
+    const P = {
+      you: { label: 'You', initial: 'D', state: 'working', lamp: 'work', secs: 2538, mins: 160, today: '2h 40m of 4h', goal: true, task: 'Problem set 3', app: 'VS Code', video: true, glow: 'rgba(159, 183, 255, 0.2)', done: 2, of: 5 },
+      sam: { label: 'Sam', initial: 'S', state: 'working', lamp: 'sky', secs: 1450, mins: 168, today: '2h 48m today', task: 'Read chapter 7', app: 'Chrome · docs.google.com', video: true, glow: 'rgba(92, 184, 255, 0.18)', done: 2, of: 5 },
+      alex: { label: 'Alex', initial: 'A', state: 'phone', lamp: 'work', secs: 365, mins: 97, today: '1h 37m today', task: 'Flashcards, unit 4', app: 'Anki', video: true, glow: 'rgba(255, 200, 160, 0.16)', done: 1, of: 4 },
+      jordan: { label: 'Jordan', initial: 'J', state: 'away', lamp: 'work', secs: 760, mins: 45, today: '45m today', task: 'Away', app: '', video: false, done: 0, of: 3 },
+      maya: { label: 'Maya', initial: 'M', state: 'working', lamp: 'pink', secs: 3922, mins: 190, today: '3h 10m today', task: 'Thesis draft, chapter 2', app: 'Word', video: false, done: 3, of: 6 },
+      kofi: { label: 'Kofi', initial: 'K', state: 'working', lamp: 'yellow', secs: 524, mins: 52, today: '52m today', task: 'Lab report outline', app: 'Notion', video: true, glow: 'rgba(240, 224, 74, 0.12)', done: 1, of: 2 },
+      priya: { label: 'Priya', initial: 'P', state: 'working', lamp: 'work', secs: 1862, mins: 110, today: '1h 50m today', task: 'Essay intro', app: 'Google Docs', video: true, glow: 'rgba(52, 211, 185, 0.16)', done: 1, of: 3, talking: true },
+      leo: { label: 'Leo', initial: 'L', state: 'working', lamp: 'green', secs: 735, mins: 75, today: '1h 15m today', task: 'Spanish vocab', app: 'Chrome · duolingo.com', video: false, done: 2, of: 4 }
+    };
+    const ROOMS = [
+      { title: 'Library', pool: ['you', 'sam', 'alex', 'jordan', 'maya', 'kofi'] },
+      { title: 'Café', pool: ['you', 'priya', 'leo'] },
+      { title: 'Studio', full: true },
+      { title: 'Late night', pool: ['you'] }
+    ];
+    const roomIx = st.room || 0;
+    const room = ROOMS[roomIx];
+    const SEQ = [1, 2, 3, 4, 5, 6, 6, 5, 4, 3, 2, 1];
+    const peopleProp = String(this.props.people || '4');
+    let n;
+    if (st.room != null) n = room.pool.length;
+    else if (peopleProp === 'joining') n = SEQ[(st.step || 0) % SEQ.length];
+    else n = Math.max(1, Math.min(6, Number(peopleProp) || 4));
+    const here = room.pool.slice(0, n).map((k) => P[k]);
+
+    const lampHex = { work: t.work, sky: t.sky, pink: t.pink, green: t.green, yellow: t.yellow };
+    const colorOf = (p) => (p.state === 'working' ? lampHex[p.lamp] : (p.state === 'phone' ? t.phone : t.away));
+    const two = (x) => String(x).padStart(2, '0');
+    const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ':' + two(Math.floor(s / 60) % 60) + ':' + two(s % 60) : two(Math.floor(s / 60)) + ':' + two(s % 60));
+    const px = (v) => v.toFixed(1) + 'px';
+
+    // The fit: try every column count and keep the biggest tiles, each between rMin and rMax wide.
+    const fit = (count, W, H, g, rMin, rMax, maxW) => {
+      let best = null;
+      for (let c = 1; c <= count; c++) {
+        const r = Math.ceil(count / c);
+        const cw = (W - (c - 1) * g) / c;
+        const ch = (H - (r - 1) * g) / r;
+        const w = Math.min(cw, ch * rMax, maxW);
+        const h = Math.min(ch, w / rMin);
+        if (!best || w * h > best.w * best.h + 1) best = { c: c, r: r, w: w, h: h };
+      }
+      return best;
+    };
+    // Rows from the top, fuller rows first, each row and the whole block centered.
+    const arrange = (count, f, W, H, g) => {
+      const out = [];
+      const rows = Math.ceil(count / f.c);
+      const top = (H - (rows * f.h + (rows - 1) * g)) / 2;
+      for (let i = 0; i < count; i++) {
+        const row = Math.floor(i / f.c);
+        const inRow = Math.min(f.c, count - row * f.c);
+        const col = i - row * f.c;
+        const left = (W - (inRow * f.w + (inRow - 1) * g)) / 2 + col * (f.w + g);
+        out.push({ x: left, y: top + row * (f.h + g), w: f.w, h: f.h });
+      }
+      return out;
+    };
+    const rMin = phone ? 0.8 : 1.25;
+    const rMax = phone ? 2.0 : 1.78;
+    const maxW = phone ? 9999 : 980;
+
+    let slots = [];
+    let openSlots = [];
+    let cardSlots = [];
+    if (layout === 'A') {
+      const f = n === 1 ? fit(1, stageW, stageH, gap, phone ? 1.2 : 1.7, rMax, phone ? 9999 : 880) : fit(n, stageW, stageH, gap, rMin, rMax, maxW);
+      slots = arrange(n, f, stageW, stageH, gap);
+    } else if (layout === 'B') {
+      const f = fit(6, stageW, stageH, gap, rMin, rMax, maxW);
+      const all = arrange(6, f, stageW, stageH, gap);
+      slots = all.slice(0, n);
+      openSlots = all.slice(n);
+    } else {
+      const c = phone ? (n <= 2 ? 1 : 2) : (n <= 3 ? n : (n === 4 ? 2 : 3));
+      const r = Math.ceil(n / c);
+      const ratio = phone ? (c === 1 ? 1.9 : 0.95) : 1.55;
+      const cw = (stageW - (c - 1) * gap) / c;
+      const ch = (stageH - (r - 1) * gap) / r;
+      const w = Math.min(cw, ch * ratio, phone ? 9999 : (n === 1 ? 520 : 440));
+      cardSlots = arrange(n, { c: c, r: r, w: w, h: w / ratio }, stageW, stageH, gap);
+    }
+
+    const bars = ['0s', '-0.15s', '-0.3s', '-0.6s', '-0.45s'];
+    const talkOn = !!st.talk;
+
+    const seats = slots.map((s, i) => {
+      const p = here[i];
+      const col = colorOf(p);
+      const dens = (s.w < 220 || s.h < 160) ? 'sm' : ((s.h >= 280 && s.w >= 400) ? 'lg' : 'md');
+      const lit = p.state !== 'away';
+      const radius = dens === 'sm' ? 18 : (s.h >= 260 ? 26 : 22);
+      const bg = p.video ? 'radial-gradient(480px 260px at 70% 28%, ' + p.glow + ', transparent 70%), linear-gradient(180deg, #23262d, #121317)' : 'var(--surface)';
+      const anim = 'rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both' + (lit && !still ? ', lamp ' + (p.state === 'phone' ? '2.4s' : '6s') + ' ease-in-out infinite' : '');
+      const shadow = lit ? '0 0 0 1px color-mix(in srgb, ' + col + ' 28%, transparent), 0 28px 70px -46px color-mix(in srgb, ' + col + ' 60%, transparent)' : '0 0 0 1px var(--line)';
+      const ink = p.video ? '#ffffff' : 'var(--ink)';
+      const inset = dens === 'lg' ? [20, 18] : (dens === 'md' ? [16, 14] : [12, 10]);
+      const isYou = p.label === 'You';
+      const talking = (isYou && talkOn) || !!p.talking;
+      const initialSize = Math.round(Math.min(84, Math.max(40, s.h * 0.3)));
+      const chipOnVideo = p.video;
+      return {
+        aria: p.label + ', ' + (p.state === 'working' ? 'focused' : p.state === 'phone' ? 'on the phone' : 'away'),
+        style: 'position: absolute; left: ' + px(s.x) + '; top: ' + px(s.y) + '; width: ' + px(s.w) + '; height: ' + px(s.h) + '; overflow: hidden; box-sizing: border-box; border-radius: ' + radius + 'px; background: ' + bg + '; color: ' + ink + '; --lamp: ' + col + '; box-shadow: ' + shadow + '; animation: ' + anim + ';',
+        video: p.video, noVideo: !p.video,
+        initial: p.initial,
+        initialStyle: 'position: absolute; left: 50%; top: 42%; display: grid; place-items: center; width: ' + initialSize + 'px; height: ' + initialSize + 'px; margin: ' + (-initialSize / 2) + 'px 0 0 ' + (-initialSize / 2) + 'px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: ' + Math.round(initialSize * 0.34) + 'px; font-weight: 600;' + (lit ? ' box-shadow: 0 0 0 3px var(--surface), 0 0 0 4.5px ' + col + ';' : ''),
+        showChip: dens !== 'sm',
+        goal: !!p.goal,
+        today: p.today,
+        chipStyle: 'position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 0 11px 0 ' + (p.goal ? '5px' : '11px') + '; border-radius: 999px; font-size: 12px; ' + (chipOnVideo ? 'background: rgba(0, 0, 0, 0.35); color: #ffffff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);' : 'background: var(--sunken); color: var(--muted);'),
+        talking: talking,
+        talkWord: dens === 'sm' ? '' : (isYou ? 'To everyone' : 'To everyone'),
+        talkStyle: 'position: absolute; top: ' + (dens === 'sm' ? 8 : 12) + 'px; right: ' + (dens === 'sm' ? 8 : 12) + 'px; display: inline-flex; align-items: center; gap: 7px; min-height: ' + (dens === 'sm' ? 24 : 28) + 'px; padding: 0 ' + (dens === 'sm' ? 8 : 11) + 'px; border-radius: 999px; background: color-mix(in srgb, ' + t.work + ' 90%, transparent); color: ' + t.onWork + '; font-size: 12px; font-weight: 600;',
+        nudge: p.state === 'phone' && p.secs >= 300 && !talking,
+        bellStyle: 'position: absolute; top: ' + (dens === 'sm' ? 6 : 10) + 'px; right: ' + (dens === 'sm' ? 6 : 10) + 'px; display: grid; place-items: center; width: ' + (dens === 'sm' ? 32 : 36) + 'px; height: ' + (dens === 'sm' ? 32 : 36) + 'px; border: 0; border-radius: 999px; background: rgba(0, 0, 0, 0.4); color: #ffffff; cursor: pointer; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);',
+        mic: !isYou && !talking && p.state !== 'phone' && dens !== 'sm',
+        label: p.label,
+        color: col,
+        timer: clock(p.secs + tick),
+        task: p.task,
+        app: p.app,
+        showTask: true,
+        showApp: dens === 'lg' && !!p.app,
+        nameSize: dens === 'lg' ? '16px' : (dens === 'md' ? '15px' : '13px'),
+        timerSize: dens === 'lg' ? '15px' : (dens === 'md' ? '14px' : '12px'),
+        taskSize: dens === 'sm' ? '12px' : '13px',
+        textStyle: 'position: absolute; left: ' + inset[0] + 'px; right: ' + inset[0] + 'px; bottom: ' + inset[1] + 'px;',
+        barStyle: 'position: absolute; left: 0; bottom: 0; height: 3px; width: ' + Math.round(p.done / p.of * 100) + '%; background: ' + (lit ? col : 'var(--line2)') + '; transition: width 0.55s;'
+      };
+    });
+
+    const empties = openSlots.map((s) => ({
+      size: (s.w < 220 ? 12 : 13) + 'px',
+      style: 'position: absolute; left: ' + px(s.x) + '; top: ' + px(s.y) + '; width: ' + px(s.w) + '; height: ' + px(s.h) + '; box-sizing: border-box; display: grid; place-items: center; border-radius: ' + (s.w < 220 ? 18 : 26) + 'px; border: 1.5px dashed var(--line2);'
+    }));
+
+    const cards = cardSlots.map((s, i) => {
+      const p = here[i];
+      const col = colorOf(p);
+      const lit = p.state !== 'away';
+      const small = s.w < 240;
+      const av = small ? 40 : (s.w >= 420 ? 64 : 52);
+      const stateWord = p.state === 'working' ? 'Focused' : (p.state === 'phone' ? 'On the phone' : 'Away');
+      const anim = 'rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both' + (lit && !still ? ', lamp ' + (p.state === 'phone' ? '2.4s' : '6s') + ' ease-in-out infinite' : '');
+      return {
+        aria: p.label + ', ' + stateWord,
+        style: 'position: absolute; left: ' + px(s.x) + '; top: ' + px(s.y) + '; width: ' + px(s.w) + '; height: ' + px(s.h) + '; box-sizing: border-box; display: flex; flex-direction: column; padding: ' + (small ? '14px' : '20px 22px') + '; border-radius: ' + (small ? 20 : 26) + 'px; background: var(--surface); --lamp: ' + col + '; box-shadow: ' + (lit ? '0 0 0 1px color-mix(in srgb, ' + col + ' 28%, transparent), 0 28px 70px -46px color-mix(in srgb, ' + col + ' 60%, transparent)' : '0 0 0 1px var(--line)') + '; animation: ' + anim + ';',
+        gap: small ? '10px' : '14px',
+        avatarStyle: 'position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: ' + av + 'px; height: ' + av + 'px; border-radius: ' + Math.round(av * 0.32) + 'px; background: ' + (p.video ? 'linear-gradient(180deg, #23262d, #121317)' : 'var(--sunken)') + '; color: var(--muted); font-size: ' + Math.round(av * 0.36) + 'px; font-weight: 600; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px ' + (lit ? col : 'var(--line2)') + ';',
+        video: p.video, noVideo: !p.video, initial: p.initial,
+        label: p.label,
+        color: col,
+        stateWord: stateWord,
+        timer: clock(p.secs + tick),
+        talking: !!p.talking || (p.label === 'You' && talkOn),
+        talkWord: 'Talking',
+        task: p.task,
+        app: p.app,
+        showTask: p.state !== 'away',
+        showApp: !small && !!p.app,
+        nameSize: small ? '14px' : '16px',
+        stateSize: small ? '12px' : '13px',
+        timerSize: small ? '13px' : (s.w >= 420 ? '22px' : '18px'),
+        taskTop: small ? '10px' : '16px',
+        taskSize: small ? '13px' : '15px',
+        fillStyle: 'position: absolute; left: 0; top: 0; bottom: 0; width: ' + Math.round(p.done / p.of * 100) + '%; border-radius: 999px; background: ' + (lit ? col : 'var(--line2)') + ';',
+        doneLabel: small ? p.done + '/' + p.of : p.done + ' of ' + p.of + ' done'
+      };
+    });
+
+    const totalMin = here.reduce((a, p) => a + p.mins, 0);
+    const total = Math.floor(totalMin / 60) + 'h ' + two(totalMin % 60) + 'm';
+    const alone = n === 1 && layout !== 'B';
+    const lone = slots[0] || cardSlots[0];
+    const aloneStyle = lone ? 'position: absolute; left: 0; right: 0; top: ' + px(Math.min(lone.y + lone.h + 16, stageH - 22)) + '; margin: 0; text-align: center; font-size: 13px; color: var(--muted);' : 'display: none;';
+
+    const counts = [3, 2, 6, 0];
+    const dot = (on) => 'width: 6px; height: 6px; border-radius: 2px; background: ' + (on ? t.ink : t.line2) + ';';
+    const roomDots = ROOMS.map((r, i) => dot(i === roomIx));
+    const menuRooms = ROOMS.map((r, i) => {
+      const isHere = i === roomIx;
+      const c = isHere ? n : (r.full ? 6 : counts[i]);
+      const full = !!r.full;
+      return {
+        title: r.title,
+        here: isHere,
+        full: full,
+        weight: isHere ? 600 : 500,
+        note: isHere ? 'You’re here · ' + c + ' of 6' : (full ? 'Full' : (c === 0 ? 'Empty' : c + ' of 6')),
+        dots: [0, 1, 2, 3, 4, 5].map((k) => 'width: 6px; height: 6px; border-radius: 999px; ' + (k < c ? 'background: ' + (full ? t.muted : t.work) + ';' : 'box-shadow: inset 0 0 0 1px ' + t.line2 + ';')),
+        pick: () => (full || isHere ? this.setState({ menu: false }) : this.setState({ room: i, menu: false })),
+        style: 'display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 6px 12px; border: 0; border-radius: 12px; text-align: left; color: var(--ink); cursor: ' + (full ? 'default' : 'pointer') + '; opacity: ' + (full ? 0.5 : 1) + '; background: ' + (isHere ? 'var(--sunken)' : 'transparent') + ';'
+      };
+    });
+
+    const queueSecs = 1085 + tick;
+    const C = 2 * Math.PI * 14;
+    const tabOn = 'min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; cursor: pointer; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);';
+    const tabOff = 'min-height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; font-weight: 500; cursor: pointer;';
+    const chip = 'display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 28px; padding: 0 10px; border-radius: 999px; font-size: 12px; color: var(--ink);';
+    const pad = [
+      { name: 'CS 571 project demo', short: 'High', color: t.high, chip: chip + ' background: var(--sunken);' },
+      { name: 'Email TA about lab grade', short: 'Medium', color: t.med, chip: chip + ' background: var(--sunken);' },
+      { name: 'Lab report outline', short: 'Low', color: t.low, chip: chip + ' background: var(--sunken);' },
+      { name: 'Return library books', short: 'Priority', color: 'transparent', chip: chip + ' background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--muted);' }
+    ];
+
+    return {
+      t: t,
+      phone: phone,
+      desk: !phone,
+      rootH: vh + 'px',
+      topH: topH + 'px',
+      sidePad: side + 'px',
+      markSize: phone ? '21px' : '24px',
+      headW: px(stageW),
+      headH: headH + 'px',
+      totalTop: phone ? '10px' : '12px',
+      totalSize: phone ? '40px' : '64px',
+      capSize: phone ? '13px' : '15px',
+      stageX: px((mainW - stageW) / 2),
+      stageY: stageTop + 'px',
+      stageW: px(stageW),
+      stageH: px(stageH),
+      roomTitle: room.title,
+      roomDots: roomDots,
+      menuOpen: !!st.menu,
+      toggleMenu: () => this.setState({ menu: !st.menu }),
+      menuRooms: menuRooms,
+      total: total,
+      caption: n === 1 ? 'just you · focused today' : n + ' of 6 here · focused together today',
+      seats: seats,
+      empties: empties,
+      cards: cards,
+      alone: alone,
+      aloneStyle: aloneStyle,
+      bars: bars,
+      talkOn: talkOn,
+      talkOff: !talkOn,
+      talkLabel: talkOn ? 'Mic on · everyone' : 'Talk to everyone',
+      talkStyle: 'display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 20px; border: 0; border-radius: 999px; font-size: 14px; font-weight: 600; cursor: pointer; ' + (talkOn ? 'background: ' + t.work + '; color: ' + t.onWork + '; box-shadow: 0 0 0 4px color-mix(in srgb, ' + t.work + ' 22%, transparent);' : 'background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line2);'),
+      talkIconStyle: 'display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 999px; cursor: pointer; ' + (talkOn ? 'background: ' + t.work + '; color: ' + t.onWork + ';' : 'background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line);'),
+      toggleTalk: () => this.setState({ talk: !talkOn }),
+      stripFolded: !phone && panel === 'folded',
+      stripOpen: !phone && panel !== 'folded',
+      isNotepad: panel !== 'focus queue',
+      isQueue: panel === 'focus queue',
+      tabPad: panel !== 'focus queue' ? tabOn : tabOff,
+      tabQueue: panel === 'focus queue' ? tabOn : tabOff,
+      openNotepad: () => this.setState({ panel: 'notepad' }),
+      openQueue: () => this.setState({ panel: 'focus queue' }),
+      fold: () => this.setState({ panel: 'folded' }),
+      pad: pad,
+      queueClock: clock(queueSecs),
+      queueFill: Math.min(100, queueSecs / 1800 * 100).toFixed(1) + '%',
+      queueMin: Math.floor(queueSecs / 60) + 'm',
+      miniDash: (C * Math.min(1, queueSecs / 1800)).toFixed(1) + ' ' + C.toFixed(1),
+      themeLabel: themeName === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      toggleTheme: () => this.setState({ theme: themeName === 'dark' ? 'light' : 'dark' })
+    };
+  }
+}
+</script>
+</body>
+</html>

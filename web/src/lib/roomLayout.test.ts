@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { placeSeats } from "@/lib/roomLayout";
+import { findSeatFit, placeSeats, readSeatSize } from "@/lib/roomLayout";
 
 const FIT = { gap: 16, narrowest: 1.25, widest: 1.78 };
 
@@ -38,4 +38,19 @@ it("centers each row and keeps every seat inside the room", () => {
 it("stacks seats in a tall, narrow room and never grows one past widestSeat", () => {
   expect(countRows(3, 360, 900)).toEqual([1, 1, 1]);
   expect(placeSeats(1, 3000, 2000, { ...FIT, widestSeat: 900 })[0].width).toBe(900);
+});
+
+// Room.dc.html's numbers: a 1440 x 900 window with the folded strip leaves a 1284 x 652 stage, and a phone 358 x 566.
+it("fits the room like the board: a wide seat alone, a phone stacking three then going two across", () => {
+  const [alone] = placeSeats(1, 1284, 652, findSeatFit(1, false));
+  expect(alone.width).toBe(880);
+  expect(alone.width / alone.height).toBeCloseTo(1.7);
+  expect(readSeatSize(alone)).toBe("large");
+  const phone = (count: number) => {
+    const boxes = placeSeats(count, 358, 566, findSeatFit(count, true));
+    return boxes.filter((box) => box.y === boxes[0].y).length; // seats across the top row
+  };
+  expect([1, 2, 3, 4, 5, 6].map(phone)).toEqual([1, 1, 1, 2, 2, 2]);
+  expect(readSeatSize(placeSeats(6, 358, 566, findSeatFit(6, true))[0])).toBe("small");
+  expect(readSeatSize({ x: 0, y: 0, width: 380, height: 220 })).toBe("medium");
 });

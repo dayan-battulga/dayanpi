@@ -215,7 +215,7 @@ The site is a few pages inside one frame now (the look comes from the mockups in
 | **Their desk** (`/people/<username>`) | everyone | Someone else's desk, read-only, built from what they share. Your own name takes you to your desk. See [Seeing the others](#seeing-the-others-nudges-and-the-group-calendar-study-room-step-6-part-2). |
 | **Desk** (`/me`) | everyone | Your day: the state, timer, timeline and totals with the Mac line at the top, then the to-do list with Apps next to it, and the calendar. |
 | **Pi** (`/pi`) | you | **Cameras**: one feed at a time (the **Side** / **Front** button switches, and only the one showing streams), hidden behind a veil until you press **Peek**, with the boxes over it and the latest readings under it. Off your own Tailscale devices they're locked. Then **The Pi**: temperature, CPU, memory and uptime, rolling to each new number. An amber **Undervoltage** warning shows up there while the power supply sags. Members don't get the tab, and typing the address just lands them on their desk. |
-| **Settings** (`/settings`) | everyone | A list of sections on the left (pills on a phone): Profile (name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from, and for you where your room picture comes from), Voice and bedtime, Mac helper (the **Track apps and sites** switch, just for you, and the helper's tokens), and for you People and invites. |
+| **Settings** (`/settings`) | everyone | A list of sections on the left (pills on a phone): Profile (name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from, and for you where your room picture comes from), Voice and bedtime, Mac helper (the **Track apps and sites** switch, just for you, and the helper's tokens), and for you Rooms and people (invites, reset links and room names). |
 | **Desk sign** (`/sign`) | everyone, signed in | Full screen, no frame: your state, its big timer and your current to-do, with the room's lamps along the bottom. Made for an old iPad standing on the desk. See [The desk sign](#the-desk-sign). |
 | **Sign in**, **Join** (`/login`, `/join/<code>`) | anyone | Just the wordmark and the theme button on top. |
 
@@ -260,7 +260,7 @@ The single keys only work when you're not typing in a box, so typing "n" into a 
 
 ## The room and sharing (study room step 6, part 1)
 
-`/` is your room: a seat for each person sitting in it (up to 6), yours first and called **You**. When nobody else is sitting with you it says **Just you for now** next to your seat, with **Invite someone** for you (the owner). There are four rooms; see [Rooms](#rooms) for picking one.
+`/` is your room: a seat for each person sitting in it (up to 6), yours first and called **You**. When nobody else is sitting with you it says **Just you for now** under your seat (invites are in Settings → Rooms and people). There are four rooms; see [Rooms](#rooms) for picking one.
 
 Each seat has:
 
@@ -278,9 +278,11 @@ There are four rooms, **Library**, **Café**, **Studio** and **Late night**, wit
 - **Picking one.** The first time (and any time you're in no room) `/` shows **Pick a room**: each room with who's in it, how full it is, today's focus there and a small picture of it. **Last time** marks the one you sat in last, **Talking** lights up while someone in there is talking to everyone, and a full room is greyed out with "A seat opens when someone leaves." Click one and you're in.
 - **Switching.** The room's name sits over the big total. Click it for the four rooms (yours checked, a full one greyed out), **All rooms** (the picker again, at `/rooms`) and **Leave**, which takes you back to the picker.
 - **Coming back.** Your room is saved (`data/users/<name>/room.json`), so you land straight back in it. A seat only holds while you're here, though: first come, first served. If your room filled up while you were gone, you get the picker instead.
+- **How the room looks.** Your room fills the window and never scrolls. Everyone's seat is the same size, as big as it can be (between 5:4 and 16:9 on a computer): one alone, two side by side, then 2+1, 2x2, 3+2 and 3x2. When someone sits down or leaves, the seats slide over and resize instead of jumping. A phone stacks up to three in one column, then goes two across. Alone, you get your seat and a quiet "Just you for now" line under it.
+- **Renaming them (owner).** Settings → **Rooms and people** → **Rooms**: type a new name in a room's box and click away (or press Enter). Up to 32 characters. Everyone sees it within a second.
 - **What stays in your room.** The seats, the faces up top, the sidebar and bottom bar, talking, smooth video, nudges and your desk sign are all just your room. Their desk pages still work for anyone (`/people/<name>`), with only what they share, as before.
 
-For changing it: `dayanpi/focus/rooms.py` has the four rooms and their names (`data/rooms.json`, the owner's to rename), `desks.seat_desks` decides who holds a seat every second, and `POST /api/room/sit {"room": 1-4}` / `POST /api/room/leave {}` move you (sitting down in a full room is a 409). Every seat in the stream says its `room` (null when they hold no seat), and the stream's `room` has `rooms` (each with `id`, `name`, `talking`) and `seats_per_room`.
+For changing it: `dayanpi/focus/rooms.py` has the four rooms and their names (`data/rooms.json`, renamed through owner-only `PATCH /api/rooms/<id> {"name"}`), `desks.seat_desks` decides who holds a seat every second, and `POST /api/room/sit {"room": 1-4}` / `POST /api/room/leave {}` move you (sitting down in a full room is a 409). Every seat in the stream says its `room` (null when they hold no seat), and the stream's `room` has `rooms` (each with `id`, `name`, `talking`) and `seats_per_room`.
 
 ### What each person shares
 

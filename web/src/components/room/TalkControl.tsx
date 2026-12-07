@@ -45,7 +45,7 @@ export function TalkControl({ talk, targetName }: { talk: Talk; targetName: stri
             <button type="button" className="talk-button" data-on={on || undefined} aria-pressed={on} onClick={() => (on ? talk.stop() : talk.talkTo(EVERYONE))}>
               {on ? <Mic size={17} strokeWidth={1.9} aria-hidden="true" /> : <MicOff size={17} strokeWidth={1.9} aria-hidden="true" />}
               {on && <SoundBars voice={MY_VOICE} />}
-              {label}
+              <span className="head-button-text">{label}</span>
             </button>
             <span className="talk-hint">{on ? "Click to stop · Esc works too" : "For one person, use their seat"}</span>
           </>

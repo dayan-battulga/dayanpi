@@ -34,6 +34,7 @@ from dayanpi.focus import worker as focus_worker  # noqa: E402
 from dayanpi.focus.camera_source import CAMERA_SOURCE_FILE, CameraSourceSetting  # noqa: E402
 from dayanpi.focus.desks import Desks  # noqa: E402
 from dayanpi.focus.pictures import PICTURE_MAX_BASE64, PICTURE_MAX_BYTES  # noqa: E402
+from dayanpi.focus.rooms import RoomNames  # noqa: E402
 from dayanpi.focus.sharing import DEFAULT_SHARING, LAMP_COLORS  # noqa: E402
 from dayanpi.focus.tracker import format_day  # noqa: E402
 from dayanpi.paths import MODELS_DIR  # noqa: E402
@@ -72,7 +73,7 @@ def fresh_accounts(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def fresh_desks(monkeypatch, tmp_path):
-    """Every test's own data folder for the desks (tmp_path/users), and no owner's desk until a startup or use_owner_desk()."""
+    """Every test's own data folder for the desks (tmp_path/users) and the rooms' names, and no owner's desk until a startup or use_owner_desk()."""
     monkeypatch.setattr(app, "desks", Desks(tmp_path))
     monkeypatch.setattr(app, "owner_desk", None)
     monkeypatch.setattr(app, "llm", None)
@@ -80,6 +81,7 @@ def fresh_desks(monkeypatch, tmp_path):
     monkeypatch.setattr(app, "latest_focus", {})
     monkeypatch.setattr(app, "latest_snapshot", None)
     monkeypatch.setattr(app, "latest_room", None)
+    monkeypatch.setattr(app, "room_names", RoomNames(tmp_path / "rooms.json"))
 
 
 def desk_of(user):
@@ -1496,6 +1498,7 @@ ACCESS = {
     ("POST", "/api/nudge"): ("/api/nudge", {"username": ""}, 401, 422, 422),
     ("POST", "/api/room/sit"): ("/api/room/sit", {"room": 9}, 401, 422, 422),
     ("POST", "/api/room/leave"): ("/api/room/leave", {}, 401, 200, 200),
+    ("PATCH", "/api/rooms/{room_id}"): ("/api/rooms/2", {"name": "Quiet"}, 401, 403, 200),
     ("GET", "/people/{username}"): ("/people/sam", None, 303, 200, 200),  # the voice is off in the tests, so nothing plays
     ("GET", "/api/voice/clip"): ("/api/voice/clip", None, 401, 404, 404),
     ("GET", "/api/stream"): ("/api/stream", None, 401, 200, 200),
@@ -2468,6 +2471,21 @@ def test_the_stream_sends_every_seat_with_its_room_and_the_four_rooms(real_serve
     assert event["room"] == room
     assert [(seat["username"], seat["room"]) for seat in room["seats"]] == [(owner.username, 1), ("sam", None)]
     assert (event["focus"]["room"], event["focus"]["last_room"]) == (4, 4), "sam's own pick waits for them"
+
+
+def test_the_owner_renames_a_room_and_everyone_sees_it(monkeypatch, caplog):
+    owner, sam = find_owner(), add_member("sam")
+    me, member = let_in(stranger(), owner), let_in(stranger(), sam)
+    with caplog.at_level(logging.INFO):
+        renamed = me.patch("/api/rooms/2", json={"name": "  Quiet corner "})
+    assert renamed.status_code == 200 and renamed.json()["rooms"][1] == {"id": 2, "name": "Quiet corner"}
+    assert "room 2 has a new name" in caplog.text and "Quiet corner" not in caplog.text
+    assert [entry["name"] for entry in make_room(monkeypatch, time.time())["rooms"]] == ["Library", "Quiet corner", "Studio", "Late night"]
+    assert member.patch("/api/rooms/2", json={"name": "Mine"}).status_code == 403, "only the owner names rooms"
+    for body in ({"name": "   "}, {"name": "x" * 33}, {"name": "a\nb"}, {"name": 7}, {"name": "Ok", "extra": 1}, {}):
+        assert me.patch("/api/rooms/2", json=body).status_code == 422, body
+    assert [me.patch(f"/api/rooms/{room}", json={"name": "Ok"}).status_code for room in (0, 5)] == [422, 422]
+    assert app.room_names.read()["2"] == "Quiet corner"
 
 
 def write_focus(desk, day, *spans):

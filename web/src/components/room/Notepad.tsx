@@ -230,7 +230,7 @@ export function NotepadSheet({ focus, now }: NotepadProps) {
     <>
       <button type="button" className="button button-line notepad-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <NotepadIcon />
-        Notepad
+        <span className="head-button-text">Notepad</span>
       </button>
       <PopDialog open={open} onOpenChange={setOpen} className="notepad-sheet" hidden={phone ? FROM_BOTTOM : FROM_SIDE}>
         <div className="rail-head">
@@ -255,7 +255,7 @@ export function QueueSheet({ focus, now, receivedAt }: NotepadProps & { received
     <>
       <button type="button" className="button button-line notepad-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <QueueIcon size={18} />
-        Focus queue
+        <span className="head-button-text">Focus queue</span>
       </button>
       <PopDialog open={open} onOpenChange={setOpen} className="notepad-sheet" hidden={phone ? FROM_BOTTOM : FROM_SIDE}>
         <div className="rail-head">

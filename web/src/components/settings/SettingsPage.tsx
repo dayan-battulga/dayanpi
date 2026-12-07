@@ -18,7 +18,7 @@ const SECTIONS = [
   { id: "camera", name: "Camera", ownerOnly: false },
   { id: "voice", name: "Voice and bedtime", ownerOnly: false },
   { id: "mac", name: "Mac helper", ownerOnly: false },
-  { id: "room", name: "People and invites", ownerOnly: true },
+  { id: "room", name: "Rooms and people", ownerOnly: true },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];
@@ -58,7 +58,7 @@ export function SettingsPage() {
             {section === "camera" && <CameraSection focus={snapshot?.focus} owner={owner} now={now} camera={camera} onOpenSharing={() => setSection("sharing")} />}
             {section === "voice" && <VoiceSection focus={snapshot?.focus} owner={owner} now={now} />}
             {section === "mac" && <MacHelperSection macTracking={macTracking} />}
-            {section === "room" && owner && <RoomSection />}
+            {section === "room" && owner && <RoomSection room={snapshot?.room} now={now} />}
           </div>
         </div>
       )}

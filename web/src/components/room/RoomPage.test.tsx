@@ -115,25 +115,25 @@ it("draws each seat with only what that person shares, yours first and called Yo
 
 it("leaves out anyone who isn't sitting in your room", async () => {
   openRoom(OWNER, [ME, { ...ALEX, here: false, state: "offline", seconds_in_state: null, room: null }, KAI]);
-  expect(await screen.findByRole("article", { name: "Nobody else here" })).toBeInTheDocument();
-  expect(seatNames()).toEqual(["Dayan, you", "Nobody else here"]);
+  expect(await screen.findByRole("article", { name: "Dayan, you" })).toBeInTheDocument();
+  expect(seatNames()).toEqual(["Dayan, you"]);
 });
 
+// Room.dc.html: your seat alone, and a quiet line under it. Inviting someone is in Settings.
 it("says it's just you when nobody else is sitting in your room", async () => {
   openRoom(OWNER, [ME, KAI]);
-  const alone = await screen.findByRole("article", { name: "Nobody else here" });
-  expect(within(alone).getByText("Just you for now")).toBeInTheDocument();
-  expect(within(alone).getByText("Others show up here when they sit down.")).toBeInTheDocument();
-  expect(within(alone).getByRole("link", { name: "Invite someone" })).toHaveAttribute("href", "/settings");
+  const seats = await screen.findByRole("region", { name: "Seats" });
+  expect(seatNames()).toEqual(["Dayan, you"]);
+  expect(within(seats).getByText("Just you for now. Others show up here when they sit down.")).toHaveClass("room-alone");
+  expect(within(seats).queryByRole("link")).toBeNull();
   expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("3h 12m");
   expect(screen.getByText("just you · focused today")).toBeInTheDocument();
 });
 
-it("leaves a member's alone seat without Invite, since only the owner can invite", async () => {
-  openRoom(MEMBER, [makeSeat({ username: "sam", name: "Sam" })]);
-  const alone = await screen.findByRole("article", { name: "Nobody else here" });
-  expect(within(alone).queryByRole("link")).toBeNull();
-  expect(seatNames()[0]).toBe("Sam, you");
+it("drops the alone line once someone else sits down", async () => {
+  openRoom(MEMBER, [makeSeat({ username: "sam", name: "Sam" }), makeSeat({ username: "lee", name: "Lee" })]);
+  expect(await screen.findByRole("article", { name: "Sam, you" })).toBeInTheDocument();
+  expect(screen.queryByText(/Just you for now/)).toBeNull();
 });
 
 // ----- the four rooms -----
@@ -183,7 +183,7 @@ it("switches rooms from the room's name, with a full one turned off, and Leave b
   await user.click(items[3]);
   expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/sit", body: { room: 4 } });
   expect(await screen.findByRole("button", { name: "Room: Late night. Switch rooms" })).toBeInTheDocument();
-  expect(seatNames()).toEqual(["Dayan, you", "Nobody else here"]);
+  expect(seatNames()).toEqual(["Dayan, you"]);
 
   await user.click(screen.getByRole("button", { name: "Room: Late night. Switch rooms" }));
   await user.click(await screen.findByRole("menuitem", { name: "Leave Late night" }));

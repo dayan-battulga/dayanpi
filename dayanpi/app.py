@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketClose, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 from typing import Annotated, Literal
 
@@ -38,7 +38,7 @@ from dayanpi.focus.coach import BEDTIME_PATTERN, DEFAULT_BEDTIME, CoachWriter, T
 from dayanpi.focus.smooth_video import read_smooth_video
 from dayanpi.focus.talk import TALK_PATH, Listener, TalkError, TalkRoom, read_frame, read_signal
 from dayanpi.focus.queue import QueueRefused
-from dayanpi.focus.rooms import ROOM_IDS, ROOM_NAMES_FILE, ROOM_SEATS, RoomNames
+from dayanpi.focus.rooms import ROOM_IDS, ROOM_NAMES_FILE, ROOM_SEATS, RoomNames, check_room_name
 from dayanpi.focus.todos import BREAK_MAX_MINUTES, PLAN_MAX_MINUTES, PRIORITIES, TEXT_MAX, TODOS_MAX, TodoListFull, hide_own_fields
 from dayanpi.focus.worker import FocusWorker
 from dayanpi.hardware.llm import OllamaClient, read_llm_model
@@ -1441,6 +1441,23 @@ def leave_room(request: Request):
     if left is not None:
         logger.info("%s left room %s", desk.username, left)
     return {"room": None, "last_room": desk.room.read()["last"]}
+
+
+class RoomRename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, AfterValidator(check_room_name)]
+
+
+@app.patch("/api/rooms/{room_id}")
+def rename_room(rename: RoomRename, room_id: Annotated[int, PathParam(ge=min(ROOM_IDS), le=max(ROOM_IDS))]):
+    """The owner's name for a room (Settings → Rooms and people): everyone sees it in the picker and the switcher
+    within a second, since build_room reads the names every time."""
+    if room_names.update({str(room_id): rename.name}):
+        logger.info("room %s has a new name", room_id)
+    names = room_names.read()
+    renamed = {"rooms": [{"id": room, "name": names[str(room)]} for room in ROOM_IDS]}
+    return renamed
 
 
 class NotepadChange(BaseModel):

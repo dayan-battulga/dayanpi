@@ -7,7 +7,7 @@ import { loadPage } from "@/lib/navigation";
 import type { Account, User } from "@/lib/types";
 import { answer, serveApi, type Route } from "@/test/fakeApi";
 import { FakeEventSource } from "@/test/fakeStream";
-import { MEMBER, OWNER, makeFocus, makeSeat, makeSnapshot } from "@/test/fixtures";
+import { MEMBER, OWNER, makeFocus, makeRoom, makeSeat, makeSnapshot } from "@/test/fixtures";
 
 vi.mock("@/lib/navigation", () => ({ loadPage: vi.fn() }));
 
@@ -61,7 +61,7 @@ it("starts on Profile, and the list picks a section, marked, rising in fresh", a
   serveSettings(OWNER);
   const user = renderSettings();
   expect(await screen.findByRole("region", { name: "Profile" })).toBeInTheDocument();
-  expect(sectionNames()).toEqual(["Profile", "To-dos", "Sharing", "Camera", "Voice and bedtime", "Mac helper", "People and invites"]);
+  expect(sectionNames()).toEqual(["Profile", "To-dos", "Sharing", "Camera", "Voice and bedtime", "Mac helper", "Rooms and people"]);
   expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByLabelText("Name")).toHaveValue("Dayan");
   const before = document.querySelector(".settings-section");
@@ -79,7 +79,7 @@ it("starts on Profile, and the list picks a section, marked, rising in fresh", a
 it("shows the owner the invites and the accounts", async () => {
   serveSettings(OWNER);
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   expect(await room.findByText("Sam")).toBeInTheDocument();
   expect(room.getByText("2 of 24 accounts")).toBeInTheDocument();
   expect(within(room.getByRole("list", { name: "Invites" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["For Kim6 days leftCancel"]);
@@ -269,11 +269,50 @@ it("shows a new token's secret once, and revokes a token with a JSON DELETE", as
   expect(mac.queryByText("MacBook")).toBeNull();
 });
 
+it("renames a room when its box loses focus, and puts the name back when the Pi says no", async () => {
+  const renamed = { rooms: [{ id: 1, name: "Quiet" }, { id: 2, name: "Café" }, { id: 3, name: "Studio" }, { id: 4, name: "Late night" }] };
+  let refuse = false;
+  const sent = serveSettings(OWNER, undefined, { "PATCH /api/rooms/1": (body) => (refuse ? answer({ detail: "only the owner can do that" }, 403) : answer(renamed))(body) });
+  const user = renderSettings();
+  FakeEventSource.latest?.send({ ...makeSnapshot(), room: makeRoom([makeSeat({ username: "dayan", name: "Dayan" })]) });
+  const rooms = (await openSection(user, "Rooms and people")).getByRole("region", { name: "Rooms" });
+  const library = within(rooms).getByLabelText("Room 1");
+  expect(library).toHaveValue("Library");
+  expect(within(rooms).getByText("1 here")).toBeInTheDocument();
+  expect(within(rooms).getAllByText("Empty")).toHaveLength(3);
+
+  await user.clear(library);
+  await user.type(library, "  Quiet {Enter}");
+  expect(sent.at(-1)).toMatchObject({ method: "PATCH", path: "/api/rooms/1", body: { name: "Quiet" } });
+  expect(library).toHaveValue("Quiet");
+
+  refuse = true;
+  await user.clear(library);
+  await user.type(library, "Loud");
+  await user.tab();
+  expect(await screen.findByText("Couldn’t rename the room. Try again.")).toBeInTheDocument();
+  await waitFor(() => expect(library).toHaveValue("Library"));
+});
+
+it("leaves a room's name alone when its box is left blank or unchanged", async () => {
+  const sent = serveSettings(OWNER);
+  const user = renderSettings();
+  FakeEventSource.latest?.send({ ...makeSnapshot(), room: makeRoom([]) });
+  const rooms = (await openSection(user, "Rooms and people")).getByRole("region", { name: "Rooms" });
+  const cafe = within(rooms).getByLabelText("Room 2");
+  await user.clear(cafe);
+  await user.tab();
+  await user.click(cafe);
+  await user.tab();
+  expect(sent.some((request) => request.method === "PATCH")).toBe(false);
+  expect(cafe).toHaveValue("Café");
+});
+
 it("makes an invite for someone by name and shows its whole link once", async () => {
   const made = { id: 4, label: "Noor", created_at: MADE + DAY, expires_at: MADE + 8 * DAY, used_by: null, used_at: null };
   const sent = serveSettings(OWNER, undefined, { "POST /api/invites": answer({ invite: made, code: "abc_DEF-123" }) });
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   expect(room.getByRole("button", { name: "Make invite" })).toBeDisabled(); // a name first
   await user.type(room.getByLabelText("Who’s it for?"), "Noor");
   await user.click(room.getByRole("button", { name: "Make invite" }));
@@ -287,7 +326,7 @@ it("says who used an invite, with nothing left to cancel", async () => {
   const used = { ...INVITE, used_by: "maya", used_at: MADE + DAY };
   serveSettings(OWNER, undefined, { "GET /api/invites": answer({ invites: [used] }) });
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   const [row] = within(await room.findByRole("list", { name: "Invites" })).getAllByRole("listitem");
   expect(row).toHaveTextContent(/^For KimUsed by maya · /);
   expect(within(row).queryByRole("button")).toBeNull();
@@ -296,7 +335,7 @@ it("says who used an invite, with nothing left to cancel", async () => {
 it("makes a member a reset link to send them, and never one for the owner", async () => {
   const sent = serveSettings(OWNER, undefined, { "POST /api/accounts/2/reset": answer({ username: "sam", expires_at: MADE + DAY, code: "R3set_code-x" }) });
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   expect(room.queryByRole("button", { name: /reset link for Dayan/ })).toBeNull();
   await user.click(await room.findByRole("button", { name: "Make a reset link for Sam" }));
   expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/accounts/2/reset", body: {} });
@@ -309,7 +348,7 @@ it("says when every account is taken", async () => {
   const everyone = [OWNER, MEMBER, ...members].map((account) => ({ ...account, created_at: MADE }));
   serveSettings(OWNER, everyone);
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   expect(await room.findByText(/Every account is taken/)).toBeInTheDocument();
   expect(room.getByText("24 of 24 accounts")).toBeInTheDocument();
   expect(room.getByRole("button", { name: "Make invite" })).toBeDisabled();
@@ -318,7 +357,7 @@ it("says when every account is taken", async () => {
 it("removes a member only after a second click", async () => {
   const sent = serveSettings(OWNER, undefined, { "DELETE /api/accounts/2": answer({ status: "ok" }) });
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   await user.click(await room.findByRole("button", { name: "Remove Sam" }));
   expect(sent.some((request) => request.method === "DELETE")).toBe(false);
   expect(room.queryByRole("button", { name: /Remove Dayan/ })).toBeNull();
@@ -332,7 +371,7 @@ it("removes a member only after a second click", async () => {
 it("keeps keyboard focus in the row through both steps of a remove", async () => {
   serveSettings(OWNER);
   const user = renderSettings();
-  const room = await openSection(user, "People and invites");
+  const room = await openSection(user, "Rooms and people");
   (await room.findByRole("button", { name: "Remove Sam" })).focus();
 
   await user.keyboard("{Enter}");

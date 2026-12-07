@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone: 1 to 6</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+</style>
+</helmet>
+<div style="width: 1400px; height: 620px; box-sizing: border-box; padding: 40px; background: {{bg}}; color: {{ink}}; font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased;">
+  <h1 style="margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.03em;">On a phone, layout A</h1>
+  <p style="margin: 6px 0 0; max-width: 1100px; font-size: 14px; color: {{muted}};">One column up to three people, then two columns. The dock stays at the bottom and the seats never scroll.</p>
+  <div style="display: flex; flex-wrap: wrap; column-gap: 24px; row-gap: 28px; margin-top: 24px;">
+    <sc-for list="{{frames}}" as="f" hint-placeholder-count="6">
+      <figure style="margin: 0; width: 195px;">
+        <figcaption style="display: flex; align-items: center; gap: 8px; height: 24px; font-size: 13px; font-weight: 600;"><span style="font-family: 'Geist Mono', monospace;">{{f.n}}</span><span style="font-weight: 400; color: {{muted}};">{{f.note}}</span></figcaption>
+        <div style="position: relative; width: 195px; height: 422px; margin-top: 8px; overflow: hidden; border-radius: 14px; box-shadow: 0 0 0 1px {{line}};">
+          <div style="width: 390px; height: 844px; transform: scale(0.5); transform-origin: 0 0;">
+            <dc-import name="RoomFill" layout="A · Fill" people="{{f.people}}" frame-w="390" frame-h="844" still="1" theme="{{theme}}" hint-size="390px,844px"></dc-import>
+          </div>
+        </div>
+      </figure>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Preview"},"$preview":{"width":1400,"height":620}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const theme = this.props.theme ?? 'dark';
+    const dark = theme === 'dark';
+    const NOTES = ['', '', '', '', '', ''];
+    const frames = [1, 2, 3, 4, 5, 6].map((k) => ({ n: k + ' here', people: String(k), note: NOTES[k - 1] }));
+    return { theme: theme, frames: frames, bg: dark ? '#0a0a0c' : '#f6f6f4', ink: dark ? '#ededef' : '#111113', muted: dark ? '#8e8e96' : '#696970', line: dark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(17, 17, 19, 0.1)' };
+  }
+}
+</script>
+</body>
+</html>
