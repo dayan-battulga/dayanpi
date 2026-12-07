@@ -1,6 +1,7 @@
 // How often the browser's camera checks, so a laptop running it for hours stays cool: once a second while someone's there, every
-// 3 s once nobody's been seen for 10 s, and every 2 s when the laptop struggles or is on a low battery. The tracker's
-// rules cope with gaps that size: they count seconds, and a gap only counts up to 5 s (the Pi's MAX_STEP_S).
+// 3 s once nobody's been seen for 10 s, and every 2 s when the laptop struggles, is on a low battery, or someone has sat
+// working for a minute with nothing changing. The tracker's rules cope with gaps that size: they count seconds, a gap
+// only counts up to 5 s (the Pi's MAX_STEP_S), and a held sign survives the Pi's one frameless tick in between.
 
 export const NORMAL_INTERVAL_MS = 1000;
 export const IDLE_INTERVAL_MS = 3000;
@@ -13,18 +14,30 @@ export const LATE_BY_MS = 250;
 export const BUSY_WINDOW_MS = 60_000;
 export const BUSY_SHARE = 0.5;
 export const LOW_BATTERY = 0.2;
+// Settled: every check for this long saw someone, and no phone or sign. Not while the seat's picture goes along, since
+// that comes once a check and the room would see it slow down.
+export const STEADY_AFTER_MS = 60_000;
+export const STEADY_INTERVAL_MS = 2000;
 
-export type PaceReason = "normal" | "idle" | "busy" | "battery";
+export type PaceReason = "normal" | "idle" | "busy" | "battery" | "steady";
+
+// What a check saw, for the pace: someone, and anything worth catching quickly (a phone that counts, or a sign).
+export interface CheckSeen {
+  person: boolean;
+  stirring: boolean;
+}
 
 export interface Pace {
   intervalMs: number;
   reason: PaceReason;
 }
 
-const INTERVALS: Record<PaceReason, number> = { normal: NORMAL_INTERVAL_MS, idle: IDLE_INTERVAL_MS, busy: BUSY_INTERVAL_MS, battery: BUSY_INTERVAL_MS };
+const INTERVALS: Record<PaceReason, number> = { normal: NORMAL_INTERVAL_MS, idle: IDLE_INTERVAL_MS, busy: BUSY_INTERVAL_MS, battery: BUSY_INTERVAL_MS, steady: STEADY_INTERVAL_MS };
 
 export class CheckPacer {
   private lastSeenAt: number;
+  private lastStirAt: number; // the last check that missed the person, or saw a phone or a sign
+  private sendingPicture = false;
   private lastStartAt: number | null = null;
   private dueGapMs = NORMAL_INTERVAL_MS;
   private windowStart: number;
@@ -35,14 +48,16 @@ export class CheckPacer {
 
   constructor(now: number) {
     this.lastSeenAt = now;
+    this.lastStirAt = now;
     this.windowStart = now;
   }
 
-  // After every check: when it started, how long it took, and whether it saw someone.
-  record(startedAt: number, ms: number, sawPerson: boolean): void {
+  // After every check: when it started, how long it took, and what it saw.
+  record(startedAt: number, ms: number, seen: CheckSeen): void {
     const late = this.lastStartAt !== null && startedAt - this.lastStartAt > this.dueGapMs + LATE_BY_MS;
     this.lastStartAt = startedAt;
-    this.lastSeenAt = sawPerson ? startedAt : this.lastSeenAt;
+    this.lastSeenAt = seen.person ? startedAt : this.lastSeenAt;
+    this.lastStirAt = seen.person && !seen.stirring ? this.lastStirAt : startedAt;
     this.checks += 1;
     this.bad += late || ms > SLOW_CHECK_MS ? 1 : 0;
     if (startedAt - this.windowStart >= BUSY_WINDOW_MS) {
@@ -58,9 +73,15 @@ export class CheckPacer {
     this.lowBattery = low;
   }
 
+  // Whether the Pi wants the seat's picture with each check (its last answer's send_picture).
+  setSendingPicture(sending: boolean): void {
+    this.sendingPicture = sending;
+  }
+
   // The wait before the next check, counted from this one's start.
   pace(now: number): Pace {
-    const reason: PaceReason = now - this.lastSeenAt >= IDLE_AFTER_MS ? "idle" : this.lowBattery ? "battery" : this.busy ? "busy" : "normal";
+    const settled = !this.sendingPicture && now - this.lastStirAt >= STEADY_AFTER_MS;
+    const reason: PaceReason = now - this.lastSeenAt >= IDLE_AFTER_MS ? "idle" : this.lowBattery ? "battery" : this.busy ? "busy" : settled ? "steady" : "normal";
     this.dueGapMs = INTERVALS[reason];
     const pace = { intervalMs: INTERVALS[reason], reason };
     return pace;

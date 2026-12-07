@@ -199,10 +199,12 @@ export function TheirDeskPage() {
               <m.section key="video" aria-label={`${seat.name}’s camera`} className="their-video" layout initial={{ opacity: 0 }} animate={PIECE_SHOWN} exit={PIECE_GONE}>
                 {/* Their once-a-second picture, or their initial while there's none (away, or nothing fresh). */}
                 <div className="their-video-tile">
-                  <span className="seat-initial" aria-hidden="true">
-                    {readInitial(seat.name)}
-                  </span>
-                  {seat.picture != null && <SeatPicture username={seat.username} at={seat.picture.at} />}
+                  <div className="seat-clip">
+                    <span className="seat-initial" aria-hidden="true">
+                      {readInitial(seat.name)}
+                    </span>
+                    {seat.picture != null && <SeatPicture username={seat.username} at={seat.picture.at} />}
+                  </div>
                 </div>
               </m.section>
             )}

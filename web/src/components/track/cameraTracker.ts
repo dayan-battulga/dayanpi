@@ -48,6 +48,7 @@ export interface CameraView {
 // grab).
 export const TEST_CAMERA: CameraSize = { width: 640, height: 480 };
 export const TRACKER_CAMERA: CameraSize = { width: 1280, height: 720 };
+const CHECK_FRAME_RATE = 5;
 const LOCK_NAME = "dayanpi-camera";
 const REMEMBERED = "camera"; // "on" while this browser should bring the camera back
 const MEMORY_EVERY_MS = 60_000;
@@ -274,6 +275,9 @@ export class CameraTracker {
       writeStored(REMEMBERED, "on");
       const [track] = opened.stream.getVideoTracks();
       const copy = track.clone();
+      // The checks' own copy runs slower: they take one frame a second at most, and every frame this copy carries is
+      // handed to the worker. The preview, the picture's source and smooth video keep the camera's own track and rate.
+      await copy.applyConstraints({ frameRate: { max: CHECK_FRAME_RATE } }).catch(() => undefined);
       const frames = new (MediaStreamTrackProcessor as NonNullable<typeof MediaStreamTrackProcessor>)({ track: copy }).readable;
       // The models and ONNX Runtime only load here, in the worker, never for someone whose camera is off or only sends
       // the picture.

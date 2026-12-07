@@ -55,6 +55,7 @@ const PACE_NOTES: Record<PaceReason, string | null> = {
   idle: "Nobody's here, so it checks every 3 s",
   busy: "This laptop is busy, so it checks every 2 s",
   battery: "The battery's low, so it checks every 2 s",
+  steady: "You've been settled for a minute, so it checks every 2 s",
 };
 
 // Settings → Camera's load line: time per check and memory, and why it's checking less often.

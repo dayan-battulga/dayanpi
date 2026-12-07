@@ -639,8 +639,21 @@ It runs for hours on someone's laptop, so it does as little as it can:
 - **WebGPU** when the laptop has it, otherwise WASM on 2 threads. One session per model, made once.
 - **1280×720 for the picture, 640×480 at most for the checks.** The camera opens at 1280×720 (ideal) so the seat's picture is sharp, but each frame is shrunk on its way into the checks (`createImageBitmap`'s resize, 1.5 ms; drawing it whole took 3.2 ms and a 640×360 frame 1.7 ms), so the detector gets the same 640×480 letterbox as before. The picture is one more draw and one JPEG, only on checks that send one.
 - **Nobody there:** once nobody's been seen for 10 s it checks every 3 s, and goes back to every second on the first check that sees someone.
+- **Settled in:** once every check for a minute saw you with no phone and no sign, it checks every 2 s, and goes back to every second on the first check with a phone, a sign, or nobody. Not while your seat's picture goes along (Video on and at the desk), since the room would see the picture slow down. A phone still gets caught within a couple of seconds, and a held peace sign still counts: the Pi's hold survives the one quiet tick in between.
+- **5 frames a second for the checks.** The checks read their own copy of the camera, capped at 5 fps (they take one frame a second at most, and every frame that copy carries goes to the worker). Your seat's live picture and smooth video keep the camera's own full rate.
 - **Struggling:** if at least half the checks over a minute took over 600 ms or started late, or the battery is under 20% and unplugged, it checks every 2 s, and goes back after a good minute.
 - Settings → Camera has the load line: time per check, memory, which way it runs the models, and why it's checking less often when it is.
+- **The page itself.** The seats' lamps breathe (6 s working, 2.4 s on the phone), and that used to be the biggest cost of all: a breathing box-shadow made Chrome repaint every glowing seat 60 times a second, even with the camera off. Now each seat's resting glow is drawn once, and the extra glow of a deep breath sits on a layer of its own that only fades in and out, which the GPU does without repainting anything. The desk sign's and sign-in page's breathing dots and the Talk button's ring work the same way.
+
+To see what a page costs, `npm run shots -- measure Room-camera-on /` (in web/) opens the real page on a fixture for a minute after a warm-up and prints the CPU seconds a minute for each kind of Chrome process, the page's main-thread work and the camera's readings (`--seconds`, `--width`, `--reduced-motion`). In a cloud session with no GPU (so the models run on WASM and drawing is done in software), Dec 7 2026:
+
+| | before | after |
+| --- | --- | --- |
+| the Room, camera off (`measure Room /`) | renderer 56, GPU 28: 85 CPU s a minute | renderer 6, GPU 35: 42 |
+| the Room, camera on (`measure Room-camera-on /`) | renderer 74, GPU 31: 107 | renderer 22, GPU 37: 62 |
+| the Room with Reduce motion on | 4.5 | |
+
+The GPU column there is software drawing, which a laptop's real GPU does for far less; the renderer column is what the page and the models cost the laptop's CPU.
 
 ### What it costs (measured)
 

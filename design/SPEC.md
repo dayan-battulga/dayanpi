@@ -110,7 +110,7 @@ These come straight from the mockups. The CSS ones go in dashboard.css once and 
 | Name | What it's for | Exact motion | Built with | Copy it from |
 | --- | --- | --- | --- | --- |
 | rise | page and card entrances | from opacity 0, `translateY(10px)`, `blur(4px)`; 0.5–0.7 s ease, staggered | one CSS keyframe with `--rise-y` and `--rise-blur`: 12 px over 0.8 s on Login and Join, 8 px / 3 px over 0.45 s on Settings and Pi | Desk, Room |
-| lamp | the glow around seats and big avatars, in the person's state color (`--lamp`) | box-shadow breathing; 6 s focused, 2.4 s on the phone, none when away or offline | CSS | Room (seats), RoomPhone (the smaller one) |
+| lamp | the glow around seats and big avatars, in the person's state color (`--lamp`) | a breathing glow; 6 s focused, 2.4 s on the phone, none when away or offline (built as a resting box-shadow plus a ::before glow that fades in and out, so nothing repaints) | CSS | Room (seats), RoomPhone (the smaller one) |
 | breathe | live status dots | a ring growing to 6–8 px and fading, 2.4 s | CSS | Room, Login, Track, Sign |
 | shine | the live end of the timeline | `translateX(-100%)` to `100%`, 2.6 s ease, looping | CSS (already in dashboard.css) | Desk |
 | blink | the dot in "Working" | opacity 0.35 at the middle, 1.6 s | CSS | Desk |

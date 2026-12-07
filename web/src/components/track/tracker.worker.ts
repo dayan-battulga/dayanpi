@@ -1,5 +1,6 @@
 import { FrameKeeper, openModels } from "@/components/track/workerKit";
 import type { TrackerReply, TrackerRequest } from "@/lib/track";
+import { PHONE_MIN } from "@/lib/track";
 import { CheckPacer, type Pace } from "@/lib/trackPace";
 import { startLoop } from "@/lib/trackTest";
 import { findBestConfidence } from "@/lib/vision/detector";
@@ -47,6 +48,7 @@ async function send(path: string, body: object): Promise<void> {
       if (response.ok) {
         const tracked = await response.json();
         sendsPicture = tracked.send_picture === true;
+        pacer?.setSendingPicture(sendsPicture);
         reply({ type: "tracked", ...tracked });
       } else if (response.status === 401) {
         reply({ type: "signed-out" });
@@ -73,7 +75,7 @@ async function runCheck(): Promise<void> {
       const seatPicture = sendsPicture ? await frames?.shrinkToPicture() : null;
       const numbers = { person, phone: findBestConfidence(reading.phones), sign: readSign(reading.hands), elapsed_ms: Math.min(ms, READING_MS_MAX) };
       void send("/api/track/reading", seatPicture != null ? { ...numbers, picture: seatPicture } : numbers);
-      pacer.record(started, ms, person >= PERSON_MIN);
+      pacer.record(started, ms, { person: person >= PERSON_MIN, stirring: numbers.phone >= PHONE_MIN || numbers.sign !== null });
       pace = pacer.pace(performance.now());
       reply({ type: "check", ms, pace });
     } catch (error) {

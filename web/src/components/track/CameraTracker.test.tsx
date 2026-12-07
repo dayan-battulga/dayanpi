@@ -84,9 +84,9 @@ function pretendChrome({ camera = "works", permission = "prompt", processor = tr
     });
   }
   vi.stubGlobal("Worker", FakeWorker);
-  const tracks: { stop: ReturnType<typeof vi.fn> }[] = [];
+  const tracks: { stop: ReturnType<typeof vi.fn>; applyConstraints: ReturnType<typeof vi.fn> }[] = [];
   const makeTrack = (): object => {
-    const track = { stop: vi.fn(), getSettings: () => ({ width: 1280, height: 720 }), clone: makeTrack };
+    const track = { stop: vi.fn(), applyConstraints: vi.fn(async () => undefined), getSettings: () => ({ width: 1280, height: 720 }), clone: makeTrack };
     tracks.push(track);
     return track;
   };
@@ -174,13 +174,16 @@ it("asks Chrome for the camera only on a click, at 1280x720, and remembers it wa
 });
 
 it("shows the seat's states: Turn on camera, Starting…, then your own camera live with Camera on and Turn off", async () => {
-  pretendChrome();
+  const { tracks } = pretendChrome();
   const { user } = openApp();
   expect(await (await findMySeat()).findByRole("button", { name: "Turn on camera" })).toBeInTheDocument();
   const worker = await turnOnFromSeat(user);
   expect(mySeat().getByRole("status")).toHaveTextContent("Starting…");
   expect(mySeat().queryByRole("button", { name: /Turn/ })).toBeNull();
   expect(worker.sent[0]).toMatchObject({ type: "start", lowBattery: false, pictureOnly: false });
+  // The checks' copy of the camera runs at 5 frames a second; the camera's own track (the preview) is left alone.
+  expect(tracks[1].applyConstraints).toHaveBeenCalledWith({ frameRate: { max: 5 } });
+  expect(tracks[0].applyConstraints).not.toHaveBeenCalled();
 
   worker.answer({ type: "ready", backend: "WebGPU", loadMs: 900 });
 

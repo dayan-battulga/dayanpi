@@ -1,12 +1,13 @@
 import { expect, it } from "vitest";
-import { BUSY_INTERVAL_MS, CheckPacer, IDLE_INTERVAL_MS, NORMAL_INTERVAL_MS } from "@/lib/trackPace";
+import { BUSY_INTERVAL_MS, CheckPacer, IDLE_INTERVAL_MS, NORMAL_INTERVAL_MS, STEADY_INTERVAL_MS } from "@/lib/trackPace";
 
 // Checks one after another from `from`, each taking ms and seeing someone or not; returns the pace after the last one.
-function runChecks(pacer: CheckPacer, from: number, count: number, ms: number, sawPerson: boolean) {
+// stirring: a phone or a sign on every check, which keeps the settled pace out of the tests about the others.
+function runChecks(pacer: CheckPacer, from: number, count: number, ms: number, sawPerson: boolean, stirring = true) {
   let at = from;
   let pace = pacer.pace(at);
   for (let index = 0; index < count; index++) {
-    pacer.record(at, ms, sawPerson);
+    pacer.record(at, ms, { person: sawPerson, stirring });
     pace = pacer.pace(at + ms);
     at += Math.max(pace.intervalMs, ms);
   }
@@ -41,7 +42,7 @@ it("counts checks that start late as bad too", () => {
   const pacer = new CheckPacer(0);
   let at = 0;
   for (let index = 0; index < 50; index++) {
-    pacer.record(at, 200, true);
+    pacer.record(at, 200, { person: true, stirring: true });
     pacer.pace(at);
     at += 1600;
   }
@@ -61,6 +62,27 @@ it("slows down on a low battery and says so, but nobody there still wins", () =>
   expect(pacer.pace(0)).toEqual({ intervalMs: BUSY_INTERVAL_MS, reason: "battery" });
   expect(pacer.pace(10_000)).toEqual({ intervalMs: IDLE_INTERVAL_MS, reason: "idle" });
   pacer.setLowBattery(false);
-  pacer.record(10_000, 150, true);
+  pacer.record(10_000, 150, { person: true, stirring: true });
   expect(pacer.pace(10_200).reason).toBe("normal");
+});
+
+it("eases to every 2 s after a minute of someone working with nothing changing, and back at once on a phone or a sign", () => {
+  const pacer = new CheckPacer(0);
+  const settling = runChecks(pacer, 0, 55, 150, true, false);
+  expect(settling.pace.reason).toBe("normal");
+  const settled = runChecks(pacer, settling.at, 6, 150, true, false);
+  expect(settled.pace).toEqual({ intervalMs: STEADY_INTERVAL_MS, reason: "steady" });
+  const phone = runChecks(pacer, settled.at, 1, 150, true, true);
+  expect(phone.pace).toEqual({ intervalMs: NORMAL_INTERVAL_MS, reason: "normal" });
+  const again = runChecks(pacer, phone.at, 61, 150, true, false);
+  expect(again.pace.reason).toBe("steady");
+  expect(runChecks(pacer, again.at, 1, 150, false, false).pace.reason).toBe("normal"); // they stepped out of view
+});
+
+it("stays at once a second while the seat's picture goes along", () => {
+  const pacer = new CheckPacer(0);
+  pacer.setSendingPicture(true);
+  expect(runChecks(pacer, 0, 90, 150, true, false).pace.reason).toBe("normal");
+  pacer.setSendingPicture(false);
+  expect(pacer.pace(90_000).reason).toBe("steady");
 });

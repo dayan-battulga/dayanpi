@@ -77,6 +77,7 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
   const live = camera?.step === "on" ? camera.preview : null;
   return (
     <article className="seat" data-state={seat.state} data-lamp={seat.lamp} data-talk={talk?.ring} aria-label={`${seat.name}, ${mine ? "you" : SEAT_WORDS[seat.state]}`}>
+      <div className="seat-clip">
       {!mine && <button type="button" className="seat-peek" aria-label={`Peek at ${seat.name}`} aria-haspopup="dialog" onClick={onPeek} />}
       <span className="seat-initial" aria-hidden="true">
         {readInitial(seat.name)}
@@ -157,6 +158,7 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
           <span className="seat-bar-fill" style={{ width: `${done}%` }} aria-hidden="true" />
         </div>
       )}
+      </div>
     </article>
   );
 }

@@ -20,6 +20,12 @@
 //   --label=palette          added to the file names, so different states don't overwrite each other
 //   --reduced-motion         both sides with the system's reduced motion on ("reduced" in the file names)
 //
+//   npm run shots -- measure Room-camera-on /    how hard the real page works while it sits open (for the battery):
+//                                           CPU seconds per minute for each kind of Chrome process, the page's
+//                                           main-thread work and the camera's readings, after a warm-up
+// measure options: --seconds=60 (how long), --width=1440 (the window), --fixture=Name, --warmup=10 (seconds first),
+//                  --reduced-motion
+//
 // Nothing here reaches the internet or the Pi: the fonts come from web/node_modules, the real page runs
 // on a local Vite dev server, and every /api call is answered from design/fixtures/<Mockup>.json.
 // It drives your installed Google Chrome through playwright-core, so there's no browser to download.
@@ -196,6 +202,9 @@ function serveFixtures(fixture) {
           // stays on Reconnecting for the shot.
           response.write(`${fixture.streamEnds ? "retry: 600000\n" : ""}data: ${JSON.stringify(fixture.stream ?? {})}\n\n`);
           if (fixture.streamEnds) response.end();
+          // measure: a snapshot every second, the way the Pi sends them, so the page re-renders as it really does.
+          const repeat = fixture.repeatStream ? setInterval(() => response.write(`data: ${JSON.stringify(fixture.stream ?? {})}\n\n`), 1000) : null;
+          request.on("close", () => clearInterval(repeat));
         } else if (pathOnly.startsWith("/api/") || pathOnly.startsWith("/video")) {
           const routes = fixture.routes ?? {};
           const body = routes[`${request.method} ${url}`] ?? routes[url] ?? routes[`${request.method} ${pathOnly}`] ?? routes[pathOnly];
@@ -327,6 +336,57 @@ async function compare(name, route, options) {
   mockupServer.close();
 }
 
+// Chrome's own count of CPU seconds per process (SystemInfo.getProcessInfo, the same on a Mac), added up by kind.
+async function readCpu(session) {
+  const { processInfo } = await session.send("SystemInfo.getProcessInfo");
+  const cpu = new Map(processInfo.map((process) => [process.id, { type: process.type, seconds: process.cpuTime }]));
+  return cpu;
+}
+
+async function measure(name, route, options) {
+  const fixture = { ...readFixture(options.fixture ?? name), repeatStream: true };
+  const appServer = await startApp(fixture);
+  const browser = await openBrowser();
+  const seconds = Number(options.seconds ?? 60);
+  const context = await browser.newContext({
+    viewport: { width: Number(options.width ?? 1440), height: 900 },
+    colorScheme: "dark",
+    timezoneId: fixture.timezone ?? "America/Chicago",
+    reducedMotion: options.reducedMotion ? "reduce" : "no-preference",
+  });
+  if (fixture.permissions) await context.grantPermissions(fixture.permissions);
+  if (fixture.storage) {
+    await context.addInitScript((entries) => Object.entries(entries).forEach(([key, value]) => window.localStorage.setItem(key, value)), fixture.storage);
+  }
+  const page = await context.newPage();
+  await page.routeWebSocket(/\/api\/talk$/, () => undefined);
+  let readings = 0;
+  page.on("request", (request) => {
+    readings += request.url().endsWith("/api/track/reading") ? 1 : 0;
+  });
+  await page.goto(`${appServer.resolvedUrls.local[0].replace(/\/$/, "")}${route}`);
+  await page.waitForTimeout(Number(options.warmup ?? 10) * 1000);
+  const browserSession = await browser.newBrowserCDPSession();
+  const pageSession = await context.newCDPSession(page);
+  await pageSession.send("Performance.enable");
+  const readMetrics = async () => Object.fromEntries((await pageSession.send("Performance.getMetrics")).metrics.map((metric) => [metric.name, metric.value]));
+  const cpuBefore = await readCpu(browserSession);
+  const metricsBefore = await readMetrics();
+  const readingsBefore = readings;
+  await page.waitForTimeout(seconds * 1000);
+  const cpuAfter = await readCpu(browserSession);
+  const metricsAfter = await readMetrics();
+  const perMinute = (value) => ((value * 60) / seconds).toFixed(2);
+  const byType = new Map();
+  cpuAfter.forEach(({ type, seconds: used }, id) => byType.set(type, (byType.get(type) ?? 0) + used - (cpuBefore.get(id)?.seconds ?? 0)));
+  console.log(`${name} at ${route}, ${seconds} s after a ${options.warmup ?? 10} s warm-up`);
+  console.log(`CPU seconds a minute: ${[...byType].map(([type, used]) => `${type} ${perMinute(used)}`).join(", ")}, all ${perMinute([...byType.values()].reduce((sum, used) => sum + used, 0))}`);
+  console.log(`page main thread a minute: tasks ${perMinute(metricsAfter.TaskDuration - metricsBefore.TaskDuration)} s, script ${perMinute(metricsAfter.ScriptDuration - metricsBefore.ScriptDuration)} s, style ${perMinute(metricsAfter.RecalcStyleDuration - metricsBefore.RecalcStyleDuration)} s, layout ${perMinute(metricsAfter.LayoutDuration - metricsBefore.LayoutDuration)} s`);
+  console.log(`camera readings a minute: ${perMinute(readings - readingsBefore)}`);
+  await browser.close();
+  await appServer.close();
+}
+
 function readFlag(flags, name) {
   const flag = flags.find((arg) => arg.startsWith(`--${name}=`));
   const value = flag === undefined ? undefined : flag.slice(name.length + 3);
@@ -362,10 +422,14 @@ async function main() {
       wait: readFlag(flags, "wait"),
       reducedMotion: flags.includes("--reduced-motion"),
     });
+  } else if (mode === "measure" && args.length >= 2) {
+    await measure(args[0], args[1], { seconds: readFlag(flags, "seconds"), width: readFlag(flags, "width"), fixture: readFlag(flags, "fixture"), warmup: readFlag(flags, "warmup"), reducedMotion: flags.includes("--reduced-motion") });
   } else {
-    console.log("usage: shoot.mjs serve | mockups [Name ...] | compare <Mockup> <route> [--phone] [--width=px] [--mockup=Name] [--fixture=Name] [--options=a=b&c=d] [--fill=selector=text] [--click=selector] [--press=keys] [--hover=selector] [--wait=ms] [--label=name] [--reduced-motion]");
+    console.log("usage: shoot.mjs serve | mockups [Name ...] | compare <Mockup> <route> [--phone] [--width=px] [--mockup=Name] [--fixture=Name] [--options=a=b&c=d] [--fill=selector=text] [--click=selector] [--press=keys] [--hover=selector] [--wait=ms] [--label=name] [--reduced-motion] | measure <Fixture> <route> [--seconds=60] [--width=px] [--warmup=s] [--reduced-motion]");
     process.exitCode = 1;
   }
 }
 
 await main();
+// The mockup and app servers can keep an idle connection open after closing, which would hold the process up.
+if (process.argv[2] !== "serve") process.exit();

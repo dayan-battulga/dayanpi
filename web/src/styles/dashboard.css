@@ -383,12 +383,24 @@ ol {
 
 .auth-dot {
   --pulse: var(--work);
-  --breathe-size: 8px;
+  --breathe-scale: 2.33; /* 8 px out from a 12 px dot */
+  position: relative;
   display: block;
   width: 12px;
   height: 12px;
   border-radius: 999px;
   background: var(--work);
+}
+
+/* The breathing dots (here and the desk sign's): a disc the dot's color grows out from under it and fades, as a
+   transform and an opacity, so the compositor runs it without repainting (the desk sign stays up for hours). */
+:is(.auth-dot, .sign-dot)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--pulse, var(--lamp));
+  opacity: 0;
   animation: breathe 2.4s ease-in-out infinite;
 }
 
@@ -2645,26 +2657,54 @@ button.todo-pill:active,
   margin-top: 48px;
 }
 
-/* SPEC's lamp: a ring in the state color that breathes while they work (6 s) or hold their phone (2.4 s). */
+/* SPEC's lamp: a ring in the state color that breathes while they work (6 s) or hold their phone (2.4 s). The seat's
+   own shadow is the lamp at rest, and ::before holds what its deepest breath adds and fades in and out. A breathing
+   box-shadow repainted the whole seat every frame: most of the Room's CPU (`npm run shots -- measure Room /`), where
+   an opacity change is the compositor's alone. So the seat can't clip (its ::before glows outside it): .seat-clip,
+   inside, does. */
 .seat {
   position: relative;
   flex: 1 1 480px;
   min-width: 0;
   height: 300px;
-  overflow: hidden;
   border-radius: 28px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
 }
 
-.seat:is([data-state="working"], [data-state="phone"]) {
+.seat-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+:is(.seat, .their-video-tile)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.seat:is([data-state="working"], [data-state="phone"]),
+.their-desk:is([data-state="working"], [data-state="phone"]) .their-video-tile {
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
     0 30px 70px -46px color-mix(in srgb, var(--lamp) 55%, transparent);
+}
+
+.seat:is([data-state="working"], [data-state="phone"])::before,
+.their-desk:is([data-state="working"], [data-state="phone"]) .their-video-tile::before {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--lamp) 16%, transparent),
+    0 30px 90px -38px color-mix(in srgb, var(--lamp) 40%, transparent);
   animation: lamp 6s ease-in-out infinite;
 }
 
-.seat[data-state="phone"] {
+.seat[data-state="phone"]::before,
+.their-desk[data-state="phone"] .their-video-tile::before {
   animation-duration: 2.4s;
 }
 
@@ -2789,6 +2829,7 @@ button.todo-pill:active,
 .seat-empty {
   display: grid;
   place-items: center;
+  overflow: hidden;
   border: 1px dashed var(--line-strong);
   background: transparent;
   box-shadow: none;
@@ -3024,7 +3065,12 @@ button.todo-pill:active,
     box-shadow:
       0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
       0 22px 44px -32px color-mix(in srgb, var(--lamp) 60%, transparent);
-    animation-name: lamp-small;
+  }
+
+  .seat:is([data-state="working"], [data-state="phone"])::before {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--lamp) 16%, transparent),
+      0 22px 56px -26px color-mix(in srgb, var(--lamp) 45%, transparent);
   }
 
   .seat-initial {
@@ -3644,24 +3690,13 @@ button.todo-pill:active,
   min-width: 0;
 }
 
+/* The seat's lamp, breathing the same way (see .seat). */
 .their-video-tile {
   position: relative;
   height: 280px;
-  overflow: hidden;
   border-radius: 28px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
-}
-
-.their-desk:is([data-state="working"], [data-state="phone"]) .their-video-tile {
-  box-shadow:
-    0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
-    0 30px 70px -46px color-mix(in srgb, var(--lamp) 55%, transparent);
-  animation: lamp 6s ease-in-out infinite;
-}
-
-.their-desk[data-state="phone"] .their-video-tile {
-  animation-duration: 2.4s;
 }
 
 .their-desk:is([data-state="working"], [data-state="phone"]) .their-video-tile .seat-initial {
@@ -5261,11 +5296,23 @@ button.todo-pill:active,
   transform: scale(0.97);
 }
 
-/* On, it glows teal and breathes: a ring growing out and fading, every 1.8 s. */
+/* On, it glows teal and breathes: a ring growing out and fading, every 1.8 s (a pseudo-element's transform and
+   opacity, so it doesn't repaint the button every frame). */
 .talk-button[data-on] {
+  position: relative;
   background: var(--work);
   color: var(--bg);
   box-shadow: none;
+}
+
+.talk-button[data-on]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--work) 40%, transparent);
+  opacity: 0;
+  pointer-events: none;
   animation: talk-live 1.8s ease-in-out infinite;
 }
 
@@ -5902,32 +5949,10 @@ button.todo-pill:active,
   }
 }
 
-/* Room's seats; lamp-small is RoomPhone's. */
+/* The seats' lamp breathing: their ::before, the deepest breath's extra glow, in and out. */
 @keyframes lamp {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
-      0 30px 70px -46px color-mix(in srgb, var(--lamp) 55%, transparent);
-  }
   50% {
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--lamp) 34%, transparent),
-      0 30px 90px -38px color-mix(in srgb, var(--lamp) 72%, transparent);
-  }
-}
-
-@keyframes lamp-small {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--lamp) 22%, transparent),
-      0 22px 44px -32px color-mix(in srgb, var(--lamp) 60%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 0 1px color-mix(in srgb, var(--lamp) 34%, transparent),
-      0 22px 56px -26px color-mix(in srgb, var(--lamp) 78%, transparent);
+    opacity: 1;
   }
 }
 
@@ -5984,12 +6009,12 @@ button.todo-pill:active,
 }
 
 .sign-dot {
-  --breathe-size: 8px;
+  --breathe-scale: 2.6; /* 8 px out from a 10 px dot */
+  position: relative;
   width: 10px;
   height: 10px;
   border-radius: 999px;
   background: var(--lamp);
-  animation: breathe 2.4s ease-in-out infinite;
 }
 
 .sign-timer {
@@ -6073,12 +6098,14 @@ button.todo-pill:active,
 }
 
 @keyframes breathe {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--pulse, var(--lamp, var(--ink))) 55%, transparent);
+  0% {
+    opacity: 0.55;
+    transform: scale(1);
   }
-  60% {
-    box-shadow: 0 0 0 var(--breathe-size, 6px) color-mix(in srgb, var(--pulse, var(--lamp, var(--ink))) 0%, transparent);
+  60%,
+  100% {
+    opacity: 0;
+    transform: scale(var(--breathe-scale, 2));
   }
 }
 
@@ -6089,12 +6116,14 @@ button.todo-pill:active,
 }
 
 @keyframes talk-live {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--work) 40%, transparent);
+  0% {
+    opacity: 1;
+    transform: scale(0.94);
   }
-  50% {
-    box-shadow: 0 0 0 6px transparent;
+  50%,
+  100% {
+    opacity: 0;
+    transform: scale(1.04);
   }
 }
 
