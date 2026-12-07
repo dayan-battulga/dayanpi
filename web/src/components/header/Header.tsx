@@ -58,13 +58,15 @@ function HereFaces({ here, label }: { here: Seat[]; label: string }) {
   );
 }
 
-// The top bar on every signed-in page: the wordmark, the pages (in the dock instead on a phone), who's here on the
+// The top bar on every signed-in page: the wordmark (a link to the room picker), the pages (in the dock instead on a phone), who's here on the
 // room's page, ⌘K (neither on a phone, like RoomPhone), the theme and you.
 export function Header({ connection, lampState, lampColor, user, phone, here, hereLabel, mic, onOpenPalette }: HeaderProps) {
   return (
     <header className="topbar">
       <span className="brand">
-        <Wordmark state={lampState} lamp={lampColor} className="wordmark" />
+        <Link to="/rooms" className="wordmark-link" aria-label="dayanpi: all rooms">
+          <Wordmark state={lampState} lamp={lampColor} className="wordmark" />
+        </Link>
         {connection === "reconnecting" && (
           <span role="status" className="reconnecting">
             Reconnecting

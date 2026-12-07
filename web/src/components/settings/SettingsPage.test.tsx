@@ -424,7 +424,7 @@ it("signs out", async () => {
   const user = renderSettings();
   await user.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/logout", body: {} });
-  expect(loadPage).toHaveBeenCalledWith("/login");
+  expect(loadPage).toHaveBeenCalledWith("/welcome");
 });
 
 it("picks your lamp color from six swatches, and your seat's preview takes it at once", async () => {

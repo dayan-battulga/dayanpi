@@ -43,7 +43,27 @@ it("shows who's signed in as a round initial, with Settings and Sign out in its 
   expect(screen.getByRole("menuitem", { name: "Settings" })).toHaveAttribute("href", "/settings");
   await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
   expect(sent).toEqual([{ method: "POST", path: "/api/logout", headers: { "Content-Type": "application/json" }, body: {} }]);
-  expect(loadPage).toHaveBeenCalledWith("/login");
+  expect(loadPage).toHaveBeenCalledWith("/welcome");
+});
+
+it("takes you to all the rooms from the wordmark, with the Room tab still current", async () => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+  serveApi({ "GET /api/me": answer({ user: OWNER }), "GET /api/focus": answer({ segments: [] }) });
+  const user = userEvent.setup();
+  render(
+    <MemoryRouter initialEntries={["/me"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ room: 1 })));
+  const wordmark = screen.getByRole("link", { name: "dayanpi: all rooms" });
+  expect(wordmark).toHaveAttribute("href", "/rooms");
+
+  await user.click(wordmark);
+
+  expect(await screen.findByRole("heading", { name: "Pick a room" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Room" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "Desk" })).not.toHaveAttribute("aria-current");
 });
 
 it("has no menu before /api/me answers, and no Pi tab until it says you're the owner", () => {

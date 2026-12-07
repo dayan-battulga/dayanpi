@@ -10,7 +10,8 @@ export const PASSWORD_MAX = 256;
 export const NAME_MAX = 40;
 export const USERNAME_MAX = 32;
 
+// Out to the front door (WelcomePage), the page a signed-out / lands on anyway.
 export async function signOut(): Promise<void> {
   await request("POST", "/api/logout");
-  loadPage("/login");
+  loadPage("/welcome");
 }

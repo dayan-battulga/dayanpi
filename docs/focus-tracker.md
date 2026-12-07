@@ -221,7 +221,7 @@ The site is a few pages inside one frame now (the look comes from the mockups in
 
 The frame around them:
 
-- **The top bar:** the wordmark (its "d" is the tab icon's lamp, see below), the Room / Desk / Pi tabs (the white pill slides over to the one you pick), on the Room a little face for everyone who's here, ringed in their state color, the **⌘K** button (see below), the sun/moon button for the theme, and a round button with your initial that opens Settings and Sign out. It gets a teal ring while you're in Settings.
+- **The top bar:** the wordmark (its "d" is the tab icon's lamp, see below; click it to get to all four rooms at `/rooms`), the Room / Desk / Pi tabs (the white pill slides over to the one you pick), on the Room a little face for everyone who's here, ringed in their state color, the **⌘K** button (see below), the sun/moon button for the theme, and a round button with your initial that opens Settings and Sign out. It gets a teal ring while you're in Settings.
 - **On a phone** (under 640 px wide) the tabs move into a frosted dock at the bottom: Room, Desk, a **+** that jumps straight to the new to-do box (from any page), and Settings. The Pi page isn't in the dock yet, so on a phone open `/pi` yourself.
 - **Reconnecting:** when the live stream drops (the Pi restarting, the Wi-Fi blinking), an amber **Reconnecting** chip shows next to the wordmark and the Desk and Pi pages (and the Room's seats) dim until it's back. The old Live badge is gone: no chip means it's live.
 - **Switching pages** cross-fades with a small rise. With Reduce motion on (on a Mac: System Settings → Accessibility → Display → Reduce motion) nothing slides: pages just fade and the tab pill jumps.

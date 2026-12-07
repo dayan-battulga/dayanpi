@@ -900,6 +900,12 @@ select.field-input {
   letter-spacing: -0.04em;
 }
 
+/* The top bar's wordmark is a link to the room picker. inline-flex, so it's exactly the wordmark's height. */
+.wordmark-link {
+  display: inline-flex;
+  border-radius: 8px;
+}
+
 /* The wordmark's d (shared/Wordmark.tsx): its lamp eases to your new state's color. */
 .wordmark-lamp {
   transition: fill 0.4s var(--ease);
