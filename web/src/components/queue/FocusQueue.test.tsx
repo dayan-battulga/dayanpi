@@ -81,6 +81,24 @@ it("starts empty, then asks for a time for every to-do in the notepad's order be
   await waitFor(() => expect(field).toHaveValue("1:30"));
 });
 
+it("keeps setup open across a trip to the To-dos tab, with the to-do you added there in it", async () => {
+  const { send, user } = openQueue({});
+  let panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+  expect(within(panel).getByText("How long for each?")).toBeInTheDocument();
+
+  await user.click(within(panel).getByRole("button", { name: "To-dos", pressed: false }));
+  expect(await screen.findByRole("complementary", { name: "Notepad" })).toBeInTheDocument();
+  send({ todos: { ...LIST, open: [...LIST.open, item("t5", "Read chapter 7", "high")] } });
+  await user.click(screen.getByRole("button", { name: "Focus queue", pressed: false }));
+
+  panel = await panelOf();
+  expect(within(panel).getByText("How long for each?")).toBeInTheDocument();
+  expect(within(panel).queryByRole("button", { name: "Start focus queue" })).not.toBeInTheDocument();
+  expect(within(panel).getByText("0 of 5 set")).toBeInTheDocument();
+  expect(within(panel).getByRole("textbox", { name: "Time for Read chapter 7, hours and minutes" })).toBeInTheDocument();
+});
+
 it("picks a time from the list, sets a break, and starts at the top once every time is set", async () => {
   const started = { queue: running({}), todos: { ...TIMED, current: "t2" } };
   const withDemo = { ...TIMED, open: TIMED.open.map((entry) => (entry.id === "t4" ? { ...entry, plan_minutes: 60 } : entry)) };

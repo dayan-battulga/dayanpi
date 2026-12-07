@@ -36,7 +36,7 @@ export function RoomPage() {
 }
 
 function SeatedRoom() {
-  const { snapshot, user, now, receivedAt, roomSeat, camera, talk, videos } = useFrame();
+  const { snapshot, user, now, receivedAt, roomSeat, camera, talk, videos, queueSetup } = useFrame();
   const room = snapshot?.room;
   const focus = snapshot?.focus;
   // Your seat's camera: for a desk on this browser's camera unless another computer is already feeding it, and always
@@ -99,7 +99,7 @@ function SeatedRoom() {
           </div>
           <div className="room-actions">
             {!wide && <NotepadSheet focus={focus} now={now} />}
-            {!wide && <QueueSheet focus={focus} now={now} receivedAt={receivedAt} />}
+            {!wide && <QueueSheet focus={focus} now={now} receivedAt={receivedAt} setup={queueSetup} />}
             <TalkControl talk={talk} targetName={listener?.name ?? null} />
           </div>
         </section>

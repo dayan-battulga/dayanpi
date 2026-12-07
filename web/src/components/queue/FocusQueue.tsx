@@ -492,17 +492,31 @@ function useFinishedMoment(queue: FocusQueue): FinishedMoment | null {
   return moment;
 }
 
+// Whether you're setting a queue up: the frame keeps it, so it's still there after you switch the panel to To-dos to add
+// one, close the sheet, or go to the Desk and back. A reload starts over.
+export interface QueueSetup {
+  settingUp: boolean;
+  setSettingUp: (settingUp: boolean) => void;
+}
+
 interface QueueContentsProps {
   control: QueueControl;
   order: TodoItem[]; // the notepad's order (lib/focusQueue listQueueOrder)
   now: number;
+  setup: QueueSetup;
   motion?: DialMotion; // the panel opening from its strip, or folding into it
 }
 
 // The focus queue, whichever step it's at: the way in, setting the times, the dial, the break, and the summary.
-export function QueueContents({ control, order, now, motion = null }: QueueContentsProps) {
+export function QueueContents({ control, order, now, setup, motion = null }: QueueContentsProps) {
   const { queue } = control;
-  const [settingUp, setSettingUp] = useState(false);
+  const { settingUp, setSettingUp } = setup;
+  // A queue started somewhere else (another tab) ends this setup, so its summary closing doesn't bring it back.
+  useEffect(() => {
+    if (queue.phase !== "off" && queue.phase !== "done") {
+      setSettingUp(false);
+    }
+  }, [queue.phase, setSettingUp]);
   const finished = useFinishedMoment(queue);
   const plan = planQueue(queue, order, control.elapsed, now);
   const close = async () => {

@@ -3,7 +3,7 @@ import { AnimatePresence, m } from "motion/react";
 import { Dialog } from "radix-ui";
 import { useRef, useState, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import { Link } from "react-router";
-import { QueueContents, QueueIcon } from "@/components/queue/FocusQueue";
+import { QueueContents, QueueIcon, type QueueSetup } from "@/components/queue/FocusQueue";
 import { PriorityChip } from "@/components/todo/PriorityChip";
 import { TodoText } from "@/components/todo/TodoText";
 import { PopDialog } from "@/components/ui/dialog";
@@ -246,7 +246,7 @@ export function NotepadSheet({ focus, now }: NotepadProps) {
 }
 
 // Below 1280 px, next to it: a Focus queue button that opens the queue as the same kind of sheet.
-export function QueueSheet({ focus, now, receivedAt }: NotepadProps & { receivedAt: number }) {
+export function QueueSheet({ focus, now, receivedAt, setup }: NotepadProps & { receivedAt: number; setup: QueueSetup }) {
   const [open, setOpen] = useState(false);
   const phone = useMediaQuery(PHONE_QUERY);
   const control = useFocusQueue(focus, now, receivedAt);
@@ -264,7 +264,7 @@ export function QueueSheet({ focus, now, receivedAt }: NotepadProps & { received
             <X size={18} strokeWidth={1.8} aria-hidden="true" />
           </Dialog.Close>
         </div>
-        <QueueContents control={control} order={order} now={now} />
+        <QueueContents control={control} order={order} now={now} setup={setup} />
       </PopDialog>
     </>
   );

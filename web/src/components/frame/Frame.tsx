@@ -4,6 +4,7 @@ import { Outlet, useLocation, useOutletContext } from "react-router";
 import { PeacePill } from "@/components/frame/PeacePill";
 import { Dock } from "@/components/header/Dock";
 import { Header } from "@/components/header/Header";
+import type { QueueSetup } from "@/components/queue/FocusQueue";
 import { NOTEPAD_PX, RoomPanel, fitNotepadWidth, type RoomApp } from "@/components/room/RoomPanel";
 import { MicPill } from "@/components/room/TalkControl";
 import { RoomBar, RoomRail } from "@/components/room/WhoIsHere";
@@ -51,6 +52,7 @@ export interface FrameData {
   camera: Camera;
   talk: Talk;
   videos: Record<string, MediaStream>; // smooth video: each person's incoming camera while it's connected
+  queueSetup: QueueSetup; // setting up a focus queue, kept while the panel or the sheet shows something else
 }
 
 export function useFrame(): FrameData {
@@ -70,6 +72,7 @@ export function Frame() {
   const [collapsed, setCollapsed] = useState(() => readStored("rail", "open") === "collapsed");
   const [notepadFolded, setNotepadFolded] = useState(() => readStored("notepad", "open") === "collapsed");
   const [notepadWidth, setNotepadWidth] = useState(() => Number(readStored("notepad-width", null)) || NOTEPAD_PX);
+  const [settingUpQueue, setSettingUpQueue] = useState(false);
   const [roomApp, setRoomApp] = useState<RoomApp>(() => (readStored("room-panel", "notepad") === "queue" ? "queue" : "notepad"));
   const [resizing, setResizing] = useState(false);
   const { pathname } = useLocation();
@@ -103,7 +106,8 @@ export function Frame() {
   const peers = seats.filter((seat) => seat.here && seat.username !== user?.username).map((seat) => seat.username);
   const track = findSendingTrack(snapshot?.focus, camera.step === "on" ? camera.preview : null, rtc?.smooth_video === true);
   const videos = useSmoothVideo(rtc, { talk, me: user?.username, peers, track });
-  const frame: FrameData = { snapshot, connection, receivedAt, now, user, setUser, macTracking, roomSeat, camera, talk, videos };
+  const queueSetup: QueueSetup = { settingUp: settingUpQueue, setSettingUp: setSettingUpQueue };
+  const frame: FrameData = { snapshot, connection, receivedAt, now, user, setUser, macTracking, roomSeat, camera, talk, videos, queueSetup };
   const room = summarizeRoom(seats);
   const others = listOthersHere(seats, user?.username);
   const elapsed = Math.max(0, now - receivedAt);
@@ -189,6 +193,7 @@ export function Frame() {
               onCollapse={foldNotepad}
               width={shownNotepadWidth}
               onResize={resizeNotepad}
+              queueSetup={queueSetup}
             />
           ) : (
             rail != null && <RoomRail others={others} elapsed={elapsed} together={room.focusSeconds} collapsed={rail === "collapsed"} onCollapse={collapseRail} />

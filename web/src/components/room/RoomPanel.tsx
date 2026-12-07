@@ -1,7 +1,7 @@
 import { m, useReducedMotionConfig } from "motion/react";
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { DialMotion } from "@/components/queue/Dial";
-import { QueueContents, QueueStripButton } from "@/components/queue/FocusQueue";
+import { QueueContents, QueueStripButton, type QueueSetup } from "@/components/queue/FocusQueue";
 import { NotepadContents, NotepadIcon, countShown } from "@/components/room/Notepad";
 import { EdgePanel } from "@/components/shared/EdgePanel";
 import { useFocusQueue } from "@/hooks/useFocusQueue";
@@ -90,12 +90,13 @@ interface RoomPanelProps {
   onCollapse: (collapsed: boolean) => void;
   width: number;
   onResize: Resize;
+  queueSetup: QueueSetup;
 }
 
 // From 1280 px, on the Room: your notepad or your focus queue, pinned to the window's right edge in the room sidebar's
 // panel, as wide as you drag it, with To-dos and Focus queue tabs in its head (RoomFill.dc.html). Folded (FocusQ.dc.html's Folded moment), two labeled
 // buttons: To-dos with how many the notepad lists, and FocusQ with the running task's ring.
-export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCollapse, width, onResize }: RoomPanelProps) {
+export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCollapse, width, onResize, queueSetup }: RoomPanelProps) {
   const [kept, setKept] = useState<string[]>([]);
   const control = useFocusQueue(focus, now, receivedAt);
   const order = listQueueOrder(control.todos, focus?.notepad ?? SHOW_EVERY_PRIORITY, kept, control.queue.task_id);
@@ -168,7 +169,7 @@ export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCol
       strip={strip}
     >
       <div key={app} className="rail-app">
-        {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} motion={motion} />}
+        {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} setup={queueSetup} motion={motion} />}
       </div>
     </EdgePanel>
   );
