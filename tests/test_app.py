@@ -41,7 +41,8 @@ from dayanpi.paths import MODELS_DIR  # noqa: E402
 from dayanpi.utils.limits import NOTE_EVERY_S, RefusalNote, TokenBucket  # noqa: E402
 
 AUTH = (app.AUTH_USER, app.AUTH_PASSWORD)
-BASE_URL = "https://testserver"  # the session cookie is Secure, so an http client would never send it back
+BASE_URL = "https://pi.example.ts.net"  # Secure cookies need https; the tailnet's name, where Tailscale's header counts
+CUSTOM_DOMAIN_URL = "https://dayanpi.example.com"  # the same Pi through a Cloudflare Tunnel
 COOKIE = auth_routes.SESSION_COOKIE
 MEMBER_PASSWORD = "member password"
 MY_LOGIN = "dayan@example.com"
@@ -142,7 +143,7 @@ def make_session_hash(user):
 
 def stranger(**options):
     """A client without the app's startup, for a second viewer next to an open_client()."""
-    client = TestClient(app.app, base_url=BASE_URL, **options)
+    client = TestClient(app.app, **{"base_url": BASE_URL, **options})
     return client
 
 
@@ -1715,6 +1716,22 @@ def test_the_camera_only_answers_the_owner_on_their_own_devices(monkeypatch, rol
     if expected == 404:
         assert all(feed.json() == {"detail": "Not Found"} for feed in feeds), "the same 404 as a route that isn't there"
     assert access == ("open" if expected == 200 else "owner_only" if role == "member" else "tailscale_only")
+
+
+def test_the_tailscale_header_means_nothing_on_my_own_domain(monkeypatch):
+    # A tunnel passes a visitor's headers on as they came, so anyone could send my login there.
+    monkeypatch.setattr(auth_routes, "TAILSCALE_LOGIN", MY_LOGIN)
+    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    find_owner()
+    forged = {auth_routes.TAILSCALE_HEADER: MY_LOGIN}
+    owner = let_in(stranger(base_url=CUSTOM_DOMAIN_URL, headers=forged), find_owner())
+    assert owner.get("/video").status_code == 404
+    assert owner.get("/api/focus").json()["camera_access"] == "tailscale_only"
+    visitor = stranger(base_url=CUSTOM_DOMAIN_URL, headers=forged)
+    misses = [visitor.post("/api/login", json={"username": AUTH[0], "password": "a guess"}).status_code for _ in range(6)]
+    assert misses == [401] * 4 + [429] * 2, "the lockout counts them like any stranger's"
+    mine = stranger(headers=forged).post("/api/login", json={"username": AUTH[0], "password": AUTH[1]})
+    assert mine.status_code == 200, "on the tailnet's name the header still skips the wait"
 
 
 def test_a_second_copy_of_the_tailscale_header_does_not_count(monkeypatch):

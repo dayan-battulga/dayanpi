@@ -52,6 +52,10 @@ RESET_GONE = "this reset link doesn't work any more"
 # client sends; Funnel (the public internet) never has it. The camera lock and the sign-in both go by it.
 TAILSCALE_LOGIN = os.environ.get("DAYANPI_TAILSCALE_LOGIN", "").strip()
 TAILSCALE_HEADER = "Tailscale-User-Login"
+# Serve only answers on the tailnet's own name and passes that Host on. Anything else on 127.0.0.1, like a Cloudflare
+# Tunnel on your own domain (docs/custom-domain.md), forwards a visitor's headers as they came, so a
+# Tailscale-User-Login on any other name could be anyone's.
+TAILNET_SUFFIX = ".ts.net"
 
 accounts = AccountStore(find_accounts_path())
 # app.py hangs each person's desk on these: opened when they join, its folder moved aside when they're removed.
@@ -104,8 +108,10 @@ class Viewer:
 
 
 def is_from_my_devices(request: Request) -> bool:
-    """Exactly one Tailscale-User-Login header, exactly DAYANPI_TAILSCALE_LOGIN (no case folding). Never when it's unset."""
-    mine = bool(TAILSCALE_LOGIN) and request.headers.getlist(TAILSCALE_HEADER) == [TAILSCALE_LOGIN]
+    """On the tailnet's own name, exactly one Tailscale-User-Login header, exactly DAYANPI_TAILSCALE_LOGIN (no case
+    folding). Never when it's unset."""
+    on_tailnet = (request.url.hostname or "").endswith(TAILNET_SUFFIX)
+    mine = bool(TAILSCALE_LOGIN) and on_tailnet and request.headers.getlist(TAILSCALE_HEADER) == [TAILSCALE_LOGIN]
     return mine
 
 

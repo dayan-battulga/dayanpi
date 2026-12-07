@@ -80,6 +80,7 @@ Always use the **`main`** branch on both machines.
 | **Pi itself** | http://localhost:8000/ |
 | **Mac or phone (Tailscale app on)** | https://dayoon.tail279594.ts.net/ via **Serve** |
 | **Anyone else, once Funnel is on** | https://dayoon.tail279594.ts.net/ via **Funnel** (they need an account; no camera) |
+| **Anyone, on your own domain** (optional) | Your domain through a Cloudflare Tunnel instead of Funnel ([custom-domain.md](custom-domain.md); they need an account; no camera) |
 | **Home LAN IP** `http://192.168.x.x:8000` | Does **not** work (app listens on 127.0.0.1 only) |
 
 You sign in on the `/login` page with your dashboard username and password, not your Linux password. See [Signing in](#signing-in).
@@ -527,6 +528,8 @@ The journal line says the camera is locked to your login. Without the variable i
 ### Funnel (the public internet)
 
 Funnel lets anyone on the internet reach the site, which is how friends who aren't on your tailnet get in. They still have to sign in, nobody gets an account without an invite, and your camera stays yours. **Only turn it on after the [camera lock](#camera-lock) is set.**
+
+Want your own domain (like `dayanpi.com`) instead of the `.ts.net` address? That's a Cloudflare Tunnel rather than Funnel: see [custom-domain.md](custom-domain.md).
 
 **Turning it on:**
 
