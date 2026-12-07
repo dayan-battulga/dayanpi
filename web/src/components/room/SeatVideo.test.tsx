@@ -44,6 +44,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
+  delete (HTMLVideoElement.prototype as Partial<HTMLVideoElement>).getVideoPlaybackQuality;
   vi.unstubAllGlobals();
   theirs.videos = {};
   toast.dismiss();
@@ -64,6 +66,38 @@ it("plays someone's smooth video over their picture once it runs, and goes back 
     track.dispatchEvent(new Event("mute"));
   });
   expect(video).not.toHaveAttribute("data-playing");
+});
+
+it("keeps a seat that streams live from the Pi live under a smooth video that never plays", async () => {
+  // The owner's picture comes from the Pi's camera, so their browser sends nothing: the connection is up, its track muted.
+  const { stream, track } = makeStream();
+  track.muted = true;
+  theirs.videos = { sam: stream };
+  openRoom([makeSeat(), makeSeat({ username: "sam", name: "Sam", picture: { ...PICTURE, live: true } })]);
+  const video = (await screen.findByRole("article", { name: /^Sam,/ })).querySelector("video.seat-video") as HTMLVideoElement;
+  expect(video).not.toHaveAttribute("data-playing");
+  expect(samSeat().querySelector("canvas.seat-video")).not.toBeNull();
+  expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toContain("/api/people/sam/live");
+});
+
+it("goes back to the picture when their frames stop, since a sender that stops never mutes the track", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  let frames = 0;
+  // jsdom has no getVideoPlaybackQuality; Chrome counts every frame of theirs it gets, and stops when they stop.
+  Object.defineProperty(HTMLVideoElement.prototype, "getVideoPlaybackQuality", { value: () => ({ totalVideoFrames: frames }), configurable: true });
+  const { stream } = makeStream();
+  theirs.videos = { sam: stream };
+  openRoom([makeSeat(), makeSeat({ username: "sam", name: "Sam", picture: { ...PICTURE, live: true } })]);
+  const video = (await screen.findByRole("article", { name: /^Sam,/ })).querySelector("video.seat-video") as HTMLVideoElement;
+  startPlaying(video);
+  frames = 30;
+  act(() => vi.advanceTimersByTime(1000));
+  expect(video).toHaveAttribute("data-playing");
+  act(() => vi.advanceTimersByTime(2000)); // they replaceTrack(null)ed: the last frame stays, the count stops
+  expect(video).not.toHaveAttribute("data-playing");
+  frames = 60;
+  act(() => vi.advanceTimersByTime(1000));
+  expect(video).toHaveAttribute("data-playing");
 });
 
 it("shows nothing of it once the Pi says they're hidden or away, and never on your own seat", async () => {

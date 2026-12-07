@@ -1,7 +1,7 @@
 import { Mic } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { NudgeButton } from "@/components/room/NudgeButton";
-import { SeatPicture, SeatVideo, SharedPicture } from "@/components/room/SeatPicture";
+import { SeatVideo, SharedPicture } from "@/components/room/SeatPicture";
 import { SoundBars } from "@/components/room/TalkControl";
 import { GoalRing, formatGoalProgress } from "@/components/shared/GoalRing";
 import { CameraControl } from "@/components/track/CameraControl";
@@ -92,14 +92,16 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, c
       <span className="seat-initial" aria-hidden="true">
         {readInitial(seat.name)}
       </span>
-      {/* The Pi's say-so (seat.picture: video shared, here, at the desk) gates the smooth video too: hidden is hidden. */}
+      {/* The Pi's say-so (seat.picture: video shared, here, at the desk) gates the smooth video too: hidden is hidden.
+          Under their smooth video is what they'd show without it, live from the Pi when the seat says so: a connection
+          is up whether or not their browser sends anything (my picture from the Pi's camera never goes over it). */}
       {live != null ? (
         <LiveVideo stream={live} />
       ) : (
         seat.picture != null &&
         (video != null && !mine ? (
           <SeatVideo stream={video}>
-            <SeatPicture username={seat.username} at={seat.picture.at} />
+            <SharedPicture username={seat.username} picture={seat.picture} />
           </SeatVideo>
         ) : (
           <SharedPicture username={seat.username} picture={seat.picture} mirrored={mine} />

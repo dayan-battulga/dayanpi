@@ -5,6 +5,8 @@ const FRAMES_KEPT = 2; // the one fading in, over the one it replaces
 const COVER_MS = 450; // .seat-video's 0.4 s fade, and a little: the picture underneath goes once it's covered
 const LIVE_RETRY_MS = 3000; // the live stream ended or was refused while the seat still says live: try again
 const LIVE_STALE_MS = 2000; // no live frame for this long: back to the picture
+const FRAME_CHECK_MS = 1000; // how often a smooth video's frame count is read
+const STALE_CHECKS = 2; // that many checks in a row without a new frame of theirs: back to the picture
 
 interface Frame {
   at: number;
@@ -67,7 +69,9 @@ function useCovered(playing: boolean): boolean {
 }
 
 // Someone's smooth video (hooks/useSmoothVideo): their camera, straight from their browser, fading in over their
-// picture once it plays and back to the picture whenever it stops (their camera dropped, the connection's gone).
+// picture once it plays and back to the picture whenever it stops (their camera dropped, the connection's gone). A
+// sender that stops sending (replaceTrack(null)) never mutes the track here, so the frames themselves have to keep
+// coming: otherwise their last frame would stay up, frozen, over the picture.
 export function SeatVideo({ stream, children }: { stream: MediaStream; children: ReactNode }) {
   const video = useRef<HTMLVideoElement | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -75,7 +79,23 @@ export function SeatVideo({ stream, children }: { stream: MediaStream; children:
   useEffect(() => {
     const element = video.current;
     const [track] = stream.getVideoTracks();
-    const check = () => setPlaying(track != null && !track.muted && track.readyState === "live" && (element?.readyState ?? 0) >= 2);
+    let frames: number | null = null;
+    let still = 0; // checks in a row that saw no new frame
+    // null where the browser can't count them, which leaves it to the track's own events, as before.
+    const countFrames = () => (typeof element?.getVideoPlaybackQuality === "function" ? element.getVideoPlaybackQuality().totalVideoFrames : null);
+    const check = () => {
+      const counted = countFrames();
+      if (counted !== frames) {
+        frames = counted;
+        still = 0;
+      }
+      const moving = frames === null || still < STALE_CHECKS;
+      setPlaying(track != null && !track.muted && track.readyState === "live" && (element?.readyState ?? 0) >= 2 && moving);
+    };
+    const timer = window.setInterval(() => {
+      still += 1;
+      check();
+    }, FRAME_CHECK_MS);
     if (element != null) {
       element.srcObject = stream;
       element.addEventListener("playing", check);
@@ -86,6 +106,7 @@ export function SeatVideo({ stream, children }: { stream: MediaStream; children:
     track?.addEventListener("ended", check);
     check();
     return () => {
+      window.clearInterval(timer);
       element?.removeEventListener("playing", check);
       element?.removeEventListener("emptied", check);
       track?.removeEventListener("mute", check);
