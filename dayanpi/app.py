@@ -31,7 +31,7 @@ from dayanpi.focus.browser_camera import BrowserCheck
 from dayanpi.focus.camera_source import PI_CAMERAS, SOURCES
 from dayanpi.focus.voice_setting import OUTPUTS
 from dayanpi.focus.desks import Desk, Desks, move_owner_data
-from dayanpi.focus.pictures import PICTURE_MAX_BASE64, read_browser_picture, shrink_frame
+from dayanpi.focus.pictures import LIVE_FPS, PICTURE_MAX_BASE64, LiveShrinker, read_browser_picture, shrink_frame
 from dayanpi.focus.sharing import AT_DESK_STATES, LAMP_COLORS, NUDGE_EVERY_S, build_seat, can_nudge, find_fresh_picture, is_here, share_parts
 from dayanpi.focus.tracker import FocusUpdate, find_data_dir, format_day
 from dayanpi.focus.coach import BEDTIME_PATTERN, DEFAULT_BEDTIME, CoachWriter, TodoCoach, format_bedtime, parse_bedtime
@@ -57,6 +57,7 @@ MAX_CONSECUTIVE_TIMEOUTS = 3
 SNAPSHOT_INTERVAL_S = 1.0
 VIDEO_MAX_CONCURRENT = 2
 STREAM_MAX_CONCURRENT = 5  # per account
+LIVE_MAX_CONCURRENT = 3  # per account: the live seat, on the Room and someone's desk, in a couple of tabs
 FEED_SESSION_CHECK_S = 1.0  # an open camera feed checks its viewer is still signed in this often
 AFTER_MIDNIGHT_S = 5.0  # the day pages get written this long after local midnight
 READING_MS_MAX = 60_000  # a browser check that took longer than this is a broken one
@@ -118,6 +119,8 @@ _side_video_slots = threading.BoundedSemaphore(VIDEO_MAX_CONCURRENT)
 _stream_slots: defaultdict[int, threading.BoundedSemaphore] = defaultdict(
     lambda: threading.BoundedSemaphore(STREAM_MAX_CONCURRENT)
 )
+_live_slots: defaultdict[int, threading.BoundedSemaphore] = defaultdict(lambda: threading.BoundedSemaphore(LIVE_MAX_CONCURRENT))
+live_shrinker = LiveShrinker()
 
 
 def make_write_allowance() -> TokenBucket:
@@ -222,6 +225,13 @@ def find_picture_source(desk: Desk) -> str:
     return source
 
 
+def is_picture_live(desk: Desk) -> bool:
+    """Whether the desk's seat streams live from the Pi (/api/people/<username>/live): mine while its picture comes from
+    the Pi cameras and smooth video is on. Everyone else's picture is their browser's, which goes peer to peer."""
+    live = smooth_video.enabled and find_picture_source(desk) == "pi"
+    return live
+
+
 def find_picture_camera(desk: Desk) -> CameraStream:
     """The Pi camera my tile comes from: the side one while I picked it and it's running, otherwise the front, so a side
     camera that's missing or dropped out never leaves my seat blank."""
@@ -272,6 +282,7 @@ def build_desk_status(desk: Desk, now: float) -> dict:
         "mac_tracking": desk.mac_tracking.enabled,
         "camera_source": source,
         "picture_source": find_picture_source(desk),
+        "picture_live": is_picture_live(desk),
         "pi_camera": desk.camera_source.pi_camera,  # which Pi camera, when the picture is the Pi's
         "camera_paused": source == "browser" and desk.browser.paused,
         "spoken": describe_spoken(desk, now),
@@ -847,6 +858,12 @@ async def talk(websocket: WebSocket):
         await take_talk(websocket, viewer.user.username, websocket.cookies[auth_routes.SESSION_COOKIE])
 
 
+def build_frame_part(jpeg: bytes) -> bytes:
+    """One JPEG of a multipart/x-mixed-replace response."""
+    part = f"--{FRAME_BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(jpeg)}\r\n\r\n".encode("ascii") + jpeg + b"\r\n"
+    return part
+
+
 def frame_generator(camera: CameraStream, token: str) -> Iterator[bytes]:
     """Ends once the viewer's session is gone, like the stats stream: signed out, or ended by a password change."""
     last_id = -1
@@ -867,12 +884,36 @@ def frame_generator(camera: CameraStream, token: str) -> Iterator[bytes]:
 
         consecutive_timeouts = 0
         jpeg, last_id = result
-        yield (
-            f"--{FRAME_BOUNDARY}\r\n"
-            f"Content-Type: image/jpeg\r\n"
-            f"Content-Length: {len(jpeg)}\r\n"
-            f"\r\n"
-        ).encode("ascii") + jpeg + b"\r\n"
+        yield build_frame_part(jpeg)
+
+
+def live_frames(desk: Desk, token: str) -> Iterator[bytes]:
+    """The live seat: the picked Pi camera's frames, shrunk to the seat's picture (once each, however many watch), at
+    most LIVE_FPS. It ends as soon as the seat's picture itself would (find_shared_picture: video, here, at the desk),
+    smooth video goes off, my picture moves to the browser, or the viewer's session is gone: checked every second."""
+    last_id = -1
+    camera_was = None
+    timeouts = 0
+    checked_at = -math.inf
+    streaming = True
+    while streaming:
+        started = time.monotonic()
+        if started - checked_at >= FEED_SESSION_CHECK_S:
+            now = time.time()
+            streaming = auth_routes.accounts.find_session(token, now) is not None and is_picture_live(desk) and find_shared_picture(desk, now) is not None
+            checked_at = started
+        camera = find_picture_camera(desk)
+        last_id = last_id if camera is camera_was else -1  # each camera counts its own frames
+        camera_was = camera
+        result = camera.frame_after(last_id, timeout=FRAME_TIMEOUT_S) if streaming else None
+        timeouts = 0 if result is not None else timeouts + 1
+        streaming = streaming and timeouts < MAX_CONSECUTIVE_TIMEOUTS
+        if result is not None and streaming:
+            jpeg, last_id = result
+            shrunk = live_shrinker.shrink(camera, last_id, jpeg)
+            if shrunk is not None:
+                yield build_frame_part(shrunk)
+            time.sleep(max(0.0, 1 / LIVE_FPS - (time.monotonic() - started)))
 
 
 async def event_stream(request: Request) -> AsyncIterator[bytes]:
@@ -1270,19 +1311,45 @@ def their_desk(username: str):
     return build_their_desk(find_user(username), time.time())
 
 
-@app.get("/api/people/{username}/picture")
-def their_picture(username: str):
-    """Someone's seat picture as a JPEG, through sharing.share_parts: only while they share video, are at the desk and
-    the picture is under 3 s old; otherwise the same 404 as nobody. Signed-in room members only, like every /api/ route."""
-    user = find_user(username)
-    now = time.time()
-    desk = desks.open(user.username, now)
+def find_shared_picture(desk: Desk, now: float) -> dict | None:
+    """The desk's seat picture ({jpeg, at}) through sharing.share_parts: only while they share video, are here at the
+    desk and the picture is under 3 s old. The picture and the live seat both go through this one gate."""
     focus = desk.tracker.status(now)
     shared = share_parts(desk.sharing.read(), {"picture": lambda: find_fresh_picture(desk.picture, focus, is_here(desk.seen_at, focus, now), now)})
-    fresh = shared.get("picture")
+    return shared.get("picture")
+
+
+@app.get("/api/people/{username}/picture")
+def their_picture(username: str):
+    """Someone's seat picture as a JPEG (find_shared_picture), otherwise the same 404 as nobody. Signed-in room members
+    only, like every /api/ route."""
+    user = find_user(username)
+    now = time.time()
+    fresh = find_shared_picture(desks.open(user.username, now), now)
     if fresh is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no picture")
     return Response(fresh["jpeg"], media_type="image/jpeg", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@app.get("/api/people/{username}/live")
+def their_live_seat(username: str, request: Request):
+    """My seat live from the Pi cameras (is_picture_live), as multipart JPEGs like /video but only ever the seat's small
+    picture, and only while that picture itself is shared (live_frames); otherwise the same 404 as nobody. It's a
+    separate copy, like the picture: the full feeds stay behind the camera lock."""
+    user = find_user(username)
+    now = time.time()
+    desk = desks.open(user.username, now)
+    if not is_picture_live(desk) or find_shared_picture(desk, now) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no live picture")
+    slots = _live_slots[auth_routes.read_viewer(request).user.id]
+    if not slots.acquire(blocking=False):
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Too many live pictures")
+    return SlotResponse(
+        live_frames(desk, request.cookies.get(auth_routes.SESSION_COOKIE, "")),
+        slots,
+        media_type=f"multipart/x-mixed-replace; boundary={FRAME_BOUNDARY}",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 class PersonRequest(BaseModel):

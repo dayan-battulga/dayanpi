@@ -156,7 +156,8 @@ def build_seat(
             "site": lambda: status["site"],
             "nudge": lambda: describe_nudge(nudged, now),
             "talk": lambda: True,
-            "picture": lambda: None if fresh is None else {"at": fresh["at"]},
+            # live: the Pi streams it at /api/people/<username>/live too (app.is_picture_live).
+            "picture": lambda: None if fresh is None else {"at": fresh["at"], "live": status.get("picture_live") is True},
         },
     )
     return seat

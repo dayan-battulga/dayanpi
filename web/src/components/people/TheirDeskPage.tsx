@@ -5,7 +5,7 @@ import { Link, Navigate, useParams } from "react-router";
 import { useFrame } from "@/components/frame/Frame";
 import { AppBars, DayBar, TheirTodoList, describeDone } from "@/components/people/TheirPieces";
 import { NudgeButton } from "@/components/room/NudgeButton";
-import { SeatPicture } from "@/components/room/SeatPicture";
+import { SharedPicture } from "@/components/room/SeatPicture";
 import { useNudge } from "@/hooks/useNudge";
 import { useTheirDesk } from "@/hooks/useTheirDesk";
 import { WEEKDAYS, buildMonthWeeks, formatCompactMinutes, formatDayKey, formatMonthLabel, readShade } from "@/lib/calendar";
@@ -203,7 +203,7 @@ export function TheirDeskPage() {
                     <span className="seat-initial" aria-hidden="true">
                       {readInitial(seat.name)}
                     </span>
-                    {seat.picture != null && <SeatPicture username={seat.username} at={seat.picture.at} />}
+                    {seat.picture != null && <SharedPicture username={seat.username} picture={seat.picture} />}
                   </div>
                 </div>
               </m.section>

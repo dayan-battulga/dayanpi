@@ -127,7 +127,8 @@
             "spent_s": 2100
           }
         ]
-      }
+      },
+      "picture_live": false
     },
     "room": {
       "seats": [
@@ -159,7 +160,8 @@
             "age_s": null
           },
           "picture": {
-            "at": 1794877937.6
+            "at": 1794877937.6,
+            "live": false
           },
           "talk": true
         },
@@ -191,7 +193,8 @@
             "age_s": null
           },
           "picture": {
-            "at": 1794877937.6
+            "at": 1794877937.6,
+            "live": false
           },
           "talk": true
         },
@@ -221,7 +224,8 @@
             "age_s": null
           },
           "picture": {
-            "at": 1794877937.6
+            "at": 1794877937.6,
+            "live": false
           },
           "talk": true
         },

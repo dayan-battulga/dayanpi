@@ -119,7 +119,8 @@
         "ended_at": null,
         "break_s": 0,
         "finished": []
-      }
+      },
+      "picture_live": false
     },
     "room": {
       "seats": [

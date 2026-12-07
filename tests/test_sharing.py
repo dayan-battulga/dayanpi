@@ -166,8 +166,14 @@ def test_nudging_needs_the_phone_for_five_minutes_their_ok_and_ten_minutes_since
 def test_a_seat_has_a_picture_only_while_sharing_at_the_desk_and_fresh(state, video, age, here, shown):
     picture = {"jpeg": b"secret jpeg", "at": NOW - age}
     seat = build_seat("sam", "Sam", {**STATUS, "state": state}, share(video=video), here, None, NOW, picture)
-    assert seat["picture"] == ({"at": NOW - age} if shown else None)
+    assert seat["picture"] == ({"at": NOW - age, "live": False} if shown else None)
     assert "secret jpeg" not in json.dumps(seat), "the stream only says there is one; the JPEG has its own route"
+
+
+def test_a_seat_says_when_its_picture_streams_live_from_the_pi():
+    picture = {"jpeg": b"x", "at": NOW}
+    seat = build_seat("dayan", "Dayan", {**STATUS, "picture_live": True}, share(video=True), True, None, NOW, picture)
+    assert seat["picture"] == {"at": NOW, "live": True}
 
 
 def test_with_video_off_the_seat_says_nothing_about_a_picture():

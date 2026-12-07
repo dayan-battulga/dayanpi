@@ -7,6 +7,7 @@ Pi camera's latest frame, shrunk here. Either way it's a PICTURE_WIDTH x PICTURE
 
 import base64
 import binascii
+import threading
 
 import cv2
 import numpy as np
@@ -29,6 +30,9 @@ SIZE_MARKERS = set(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}
 # them any other way would land on a different SOF than the one cv2 allocates for.
 LENGTH_MARKERS = SIZE_MARKERS | {0xC4, 0xCC, 0xDB, 0xDC, 0xDD, 0xFE} | set(range(0xE0, 0xF0))
 SCAN_START = 0xDA
+# The live seat (smooth video on, my picture from the Pi cameras): the same small JPEG up to ten times a second, about
+# 200 KB/s for each person watching.
+LIVE_FPS = 10
 
 
 def read_jpeg_size(jpeg: bytes) -> dict | None:
@@ -67,6 +71,23 @@ def shrink_frame(jpeg: bytes) -> bytes | None:
         encoded, buffer = cv2.imencode(".jpg", small, [cv2.IMWRITE_JPEG_QUALITY, PICTURE_QUALITY])
         shrunk = buffer.tobytes() if encoded else None
     return shrunk
+
+
+class LiveShrinker:
+    """The live seat's frames: each camera frame shrunk once, however many people watch it."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._key: tuple[int, int] | None = None
+        self._shrunk: bytes | None = None
+
+    def shrink(self, camera: object, frame_id: int, jpeg: bytes) -> bytes | None:
+        with self._lock:
+            if self._key != (id(camera), frame_id):
+                self._key = (id(camera), frame_id)
+                self._shrunk = shrink_frame(jpeg)
+            shrunk = self._shrunk
+        return shrunk
 
 
 def read_browser_picture(sent: str) -> bytes | None:

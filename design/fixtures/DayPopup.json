@@ -120,7 +120,8 @@
         "ended_at": null,
         "break_s": 0,
         "finished": []
-      }
+      },
+      "picture_live": false
     },
     "room": {
       "seats": [
@@ -292,7 +293,8 @@
         "ended_at": null,
         "break_s": 0,
         "finished": []
-      }
+      },
+      "picture_live": false
     },
     "/api/apps?range=today": {
       "range": "today",

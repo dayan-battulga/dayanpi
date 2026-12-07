@@ -2,7 +2,7 @@ import { Mic, Plus, X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { NudgeButton } from "@/components/room/NudgeButton";
-import { SeatPicture, SeatVideo } from "@/components/room/SeatPicture";
+import { SeatPicture, SeatVideo, SharedPicture } from "@/components/room/SeatPicture";
 import { SoundBars } from "@/components/room/TalkControl";
 import { GoalRing, formatGoalProgress } from "@/components/shared/GoalRing";
 import { CameraControl } from "@/components/track/CameraControl";
@@ -92,7 +92,7 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
             <SeatPicture username={seat.username} at={seat.picture.at} />
           </SeatVideo>
         ) : (
-          <SeatPicture username={seat.username} at={seat.picture.at} mirrored={mine} />
+          <SharedPicture username={seat.username} picture={seat.picture} mirrored={mine} />
         ))
       )}
       {nudgedAgo != null && nudgedAgo < RIPPLE_S && (

@@ -123,7 +123,8 @@
         "ended_at": null,
         "break_s": 0,
         "finished": []
-      }
+      },
+      "picture_live": false
     },
     "room": {
       "seats": [
@@ -155,7 +156,8 @@
             "age_s": null
           },
           "picture": {
-            "at": 1794877937.6
+            "at": 1794877937.6,
+            "live": false
           },
           "talk": true
         },
@@ -187,7 +189,8 @@
             "age_s": null
           },
           "picture": {
-            "at": 1794877937.6
+            "at": 1794877937.6,
+            "live": false
           },
           "talk": true
         },

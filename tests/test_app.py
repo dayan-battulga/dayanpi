@@ -1417,6 +1417,7 @@ ACCESS = {
     ("GET", "/api/rtc"): ("/api/rtc", None, 401, 200, 200),
     ("GET", "/api/people/{username}"): (f"/api/people/{AUTH[0]}", None, 401, 200, 200),  # the owner's desk, only what it shares
     ("GET", "/api/people/{username}/picture"): (f"/api/people/{AUTH[0]}/picture", None, 401, 404, 404),  # video starts off
+    ("GET", "/api/people/{username}/live"): (f"/api/people/{AUTH[0]}/live", None, 401, 404, 404),  # smooth video starts off
     ("POST", "/api/nudge"): ("/api/nudge", {"username": ""}, 401, 422, 422),
     ("POST", "/api/room/hide"): ("/api/room/hide", {"username": ""}, 401, 422, 422),
     ("POST", "/api/room/show"): ("/api/room/show", {"username": ""}, 401, 422, 422),
@@ -2651,6 +2652,86 @@ def test_only_my_desk_picks_where_its_picture_comes_from_and_it_starts_out_follo
     assert (member_status["camera_source"], member_status["picture_source"]) == ("browser", "browser")
 
 
+class FrameCamera(FakeCamera):
+    """A Pi camera with a few numbered frames, then nothing."""
+
+    def __init__(self, jpeg: bytes, count: int) -> None:
+        super().__init__(jpeg)
+        self.frames = [(jpeg, index) for index in range(count, 0, -1)]
+
+    def frame_after(self, last_id: int, timeout: float):
+        while self.frames and self.frames[-1][1] <= last_id:
+            self.frames.pop()
+        return self.frames.pop() if self.frames else None
+
+    def latest_frame(self) -> bytes:
+        return make_jpeg(640, 480)
+
+
+def read_parts(body: bytes) -> list[bytes]:
+    """The JPEGs of a multipart/x-mixed-replace body."""
+    parts = []
+    at = 0
+    while (header_end := body.find(b"\r\n\r\n", at)) != -1:
+        length = int(next(line for line in body[at:header_end].split(b"\r\n") if line.startswith(b"Content-Length:")).split(b":")[1])
+        parts.append(body[header_end + 4 : header_end + 4 + length])
+        at = header_end + 4 + length + 2
+    return parts
+
+
+def test_my_seat_streams_live_from_the_pi_only_while_smooth_video_is_on_and_my_picture_is_shared(monkeypatch):
+    import cv2
+    import numpy as np
+
+    from dayanpi.focus.smooth_video import SmoothVideo
+
+    mine = pick_my_pictures(monkeypatch, "pi", None)
+    monkeypatch.setattr(app, "FRAME_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(app, "stream", FrameCamera(make_jpeg(640, 480), 3))
+    member = let_in(stranger(), add_member("sam"))
+    path = f"/api/people/{find_owner().username}/live"
+    app.take_owner_picture(time.time())
+    assert member.get(path).status_code == 404, "smooth video is off"
+    [seat] = app.build_room({mine.username: app.build_desk_status(mine, time.time())}, time.time())["seats"]
+    assert seat["picture"]["live"] is False
+
+    monkeypatch.setattr(app, "smooth_video", SmoothVideo(True, None))
+    [seat] = app.build_room({mine.username: app.build_desk_status(mine, time.time())}, time.time())["seats"]
+    assert seat["picture"]["live"] is True, "the seat says so, so the page opens the stream"
+    served = member.get(path)
+    assert served.status_code == 200 and served.headers["content-type"].startswith("multipart/x-mixed-replace")
+    assert served.headers["cache-control"] == "no-store"
+    frames = read_parts(served.content)
+    assert len(frames) == 3, "every new camera frame, then it ends when the camera goes quiet"
+    assert cv2.imdecode(np.frombuffer(frames[0], dtype=np.uint8), cv2.IMREAD_COLOR).shape[:2] == (360, 640), "only ever the seat's small picture"
+
+    mine.camera_source.update({"picture": "browser"})
+    assert member.get(path).status_code == 404, "my picture from the browser goes peer to peer"
+    mine.camera_source.update({"picture": "pi"})
+    mine.sharing.update({"video": False})
+    app.take_owner_picture(time.time())
+    assert member.get(path).status_code == 404, "the picture's own gate: video off"
+    sams = desk_of(add_member("sam2"))
+    assert member.get("/api/people/sam2/live").status_code == 404, "a browser's seat never streams from the Pi"
+    assert sams.picture is None
+
+
+def test_the_live_seat_stops_when_my_picture_stops_being_shared(monkeypatch):
+    from dayanpi.focus.smooth_video import SmoothVideo
+
+    mine = pick_my_pictures(monkeypatch, "pi", None)
+    monkeypatch.setattr(app, "smooth_video", SmoothVideo(True, None))
+    monkeypatch.setattr(app, "FEED_SESSION_CHECK_S", 0.0)
+    monkeypatch.setattr(app, "FRAME_TIMEOUT_S", 0.01)
+    monkeypatch.setattr(app, "stream", FrameCamera(make_jpeg(640, 480), 50))
+    app.take_owner_picture(time.time())
+    frames = app.live_frames(mine, auth_routes.accounts.create_session(find_owner().id, time.time()))
+    assert next(frames).startswith(b"--frame\r\nContent-Type: image/jpeg\r\n")
+    mine.sharing.update({"video": False})
+    app.take_owner_picture(time.time())
+    assert list(frames) == [], "it ends on the next check, not when the camera runs out"
+
+
 def test_tracked_by_the_pi_with_the_pi_picture_my_tile_is_the_pi_cameras(monkeypatch):
     mine = pick_my_pictures(monkeypatch, "pi", None)
     app.take_owner_picture(time.time())
@@ -3097,3 +3178,15 @@ def test_signaling_only_passes_between_signed_in_members_while_smooth_video_is_o
                 with pytest.raises(ConnectionClosed) as closed:
                     socket.recv(timeout=2)
             assert closed.value.rcvd.code == 1007, bad[:30]
+
+
+def test_the_live_seat_shrinks_each_camera_frame_once_however_many_watch(monkeypatch):
+    from dayanpi.focus import pictures
+
+    shrunk = []
+    monkeypatch.setattr(pictures, "shrink_frame", lambda jpeg: shrunk.append(jpeg) or b"small " + jpeg)
+    shrinker = pictures.LiveShrinker()
+    front, side = object(), object()
+    watched = [shrinker.shrink(front, 7, b"a"), shrinker.shrink(front, 7, b"a"), shrinker.shrink(side, 7, b"b"), shrinker.shrink(front, 8, b"c")]
+    assert watched == [b"small a", b"small a", b"small b", b"small c"]
+    assert shrunk == [b"a", b"b", b"c"]

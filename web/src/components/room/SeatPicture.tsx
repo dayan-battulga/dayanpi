@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { MultipartFrames } from "@/lib/livePicture";
 
 const FRAMES_KEPT = 2; // the one fading in, over the one it replaces
+const COVER_MS = 450; // .seat-video's 0.4 s fade, and a little: the picture underneath goes once it's covered
+const LIVE_RETRY_MS = 3000; // the live stream ended or was refused while the seat still says live: try again
+const LIVE_STALE_MS = 2000; // no live frame for this long: back to the picture
 
 interface Frame {
   at: number;
@@ -48,6 +52,20 @@ export function SeatPicture({ username, at, mirrored = false }: { username: stri
   );
 }
 
+// Whether the picture under a video can go: once the video has played long enough to fade in over it, so the swap never
+// shows the bare seat in between. Back at once when the video stops.
+function useCovered(playing: boolean): boolean {
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    const timer = playing ? window.setTimeout(() => setCovered(true), COVER_MS) : undefined;
+    if (!playing) {
+      setCovered(false);
+    }
+    return () => window.clearTimeout(timer);
+  }, [playing]);
+  return covered && playing;
+}
+
 // Someone's smooth video (hooks/useSmoothVideo): their camera, straight from their browser, fading in over their
 // picture once it plays and back to the picture whenever it stops (their camera dropped, the connection's gone).
 export function SeatVideo({ stream, children }: { stream: MediaStream; children: ReactNode }) {
@@ -76,12 +94,101 @@ export function SeatVideo({ stream, children }: { stream: MediaStream; children:
     };
   }, [stream]);
 
+  const covered = useCovered(playing);
   return (
     <>
-      {!playing && children}
+      {!covered && children}
       <span className="seat-picture" aria-hidden="true">
         <video ref={video} className="seat-picture-frame seat-video" data-playing={playing || undefined} autoPlay muted playsInline />
       </span>
     </>
+  );
+}
+
+// A seat streaming live from the Pi (seat.picture.live: smooth video on, and the owner's picture from a Pi camera): the
+// same small picture ten times a second, read off one /api/people/<username>/live response and drawn on a canvas,
+// fading in over the once-a-second picture and back to it whenever the frames stop. Only the newest frame is decoded,
+// so a slow computer skips frames instead of falling behind.
+export function SeatLive({ username, mirrored = false, children }: { username: string; mirrored?: boolean; children: ReactNode }) {
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  useEffect(() => {
+    const stop = new AbortController();
+    let retry: number | undefined;
+    let stale: number | undefined;
+    let waiting: Uint8Array<ArrayBuffer> | null = null;
+    let drawing = false;
+
+    const drawWaiting = async () => {
+      drawing = true;
+      while (waiting !== null && !stop.signal.aborted) {
+        const jpeg: Uint8Array<ArrayBuffer> = waiting;
+        waiting = null;
+        const bitmap = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })).catch(() => null);
+        const element = canvas.current;
+        if (bitmap !== null && element !== null && !stop.signal.aborted) {
+          if (element.width !== bitmap.width || element.height !== bitmap.height) {
+            element.width = bitmap.width;
+            element.height = bitmap.height;
+          }
+          element.getContext("2d")?.drawImage(bitmap, 0, 0);
+          setPlaying(true);
+          window.clearTimeout(stale);
+          stale = window.setTimeout(() => setPlaying(false), LIVE_STALE_MS);
+        }
+        bitmap?.close();
+      }
+      drawing = false;
+    };
+
+    const watch = async () => {
+      const frames = new MultipartFrames();
+      try {
+        const response = await fetch(`/api/people/${encodeURIComponent(username)}/live`, { cache: "no-store", signal: stop.signal });
+        const reader = response.ok ? response.body?.getReader() : undefined;
+        for (let read = await reader?.read(); read !== undefined && !read.done; read = await reader?.read()) {
+          waiting = frames.push(read.value).at(-1) ?? waiting;
+          if (!drawing) {
+            void drawWaiting();
+          }
+        }
+      } catch {
+        // Offline for a moment, or the seat went: the retry below, or the unmount, takes it from here.
+      }
+      if (!stop.signal.aborted) {
+        retry = window.setTimeout(() => void watch(), LIVE_RETRY_MS);
+      }
+    };
+
+    void watch();
+    return () => {
+      stop.abort();
+      window.clearTimeout(retry);
+      window.clearTimeout(stale);
+    };
+  }, [username]);
+
+  const covered = useCovered(playing);
+  return (
+    <>
+      {!covered && children}
+      <span className="seat-picture" aria-hidden="true">
+        <canvas ref={canvas} className={mirrored ? "seat-picture-frame seat-video is-mirrored" : "seat-picture-frame seat-video"} data-playing={playing || undefined} />
+      </span>
+    </>
+  );
+}
+
+// What a seat shows of someone's camera, wherever their picture appears: live from the Pi when the seat says so, else
+// the once-a-second picture. Mount it only while seat.picture is set.
+export function SharedPicture({ username, picture, mirrored = false }: { username: string; picture: { at: number; live?: boolean }; mirrored?: boolean }) {
+  const still = <SeatPicture username={username} at={picture.at} mirrored={mirrored} />;
+  return picture.live === true ? (
+    <SeatLive username={username} mirrored={mirrored}>
+      {still}
+    </SeatLive>
+  ) : (
+    still
   );
 }

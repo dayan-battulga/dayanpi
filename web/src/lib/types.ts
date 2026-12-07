@@ -161,7 +161,9 @@ export interface Seat {
   site?: string | null;
   nudge?: { wait_s: number; age_s: number | null }; // only while they take nudges
   talk?: boolean; // only while they hear the room and take direct talk: others get "Talk to <name>"
-  picture?: { at: number } | null; // while they share video: a fresh picture to fetch (/api/people/<username>/picture), or none
+  // while they share video: a fresh picture to fetch (/api/people/<username>/picture), or none; live: it also streams
+  // at 10 fps from the Pi (/api/people/<username>/live), while smooth video is on and the owner's picture is a Pi camera's
+  picture?: { at: number; live?: boolean } | null;
 }
 
 // Someone's desk (/api/people/<username>): their seat and each piece they share. A piece they don't share is missing.
