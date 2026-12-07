@@ -1,5 +1,5 @@
-"""The account routes: signing in and out, joining from an invite, your own name, password and Mac
-helper tokens, and the owner's invites and accounts.
+"""The account routes: signing in and out, joining from an invite, a reset link for a forgotten password,
+your own name, password and Mac helper tokens, and the owner's invites, accounts and reset links.
 
 app.py's middleware decides who gets this far (the sign-in and the roles); these handlers only
 check what's yours. The store and the lockout live here, and the middleware reads them from here.
@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Path as PathParam, Request, Respon
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
 from dayanpi.auth.accounts import (
+    MAX_ACCOUNTS,
     PASSWORD_MAX,
     PASSWORD_MIN,
     SESSION_TTL_S,
@@ -27,6 +28,7 @@ from dayanpi.auth.accounts import (
     AccountStore,
     InviteNotFound,
     LoginLockout,
+    ResetNotFound,
     RoomFull,
     Session,
     TooManyTokens,
@@ -45,6 +47,7 @@ MAC_PREFIX = "/api/mac/"
 WRONG_LOGIN = "wrong username or password"
 TOO_MANY_TRIES = "too many tries, wait a bit"
 ROOM_FULL = "the room is full"
+RESET_GONE = "this reset link doesn't work any more"
 # Tailscale Serve sets Tailscale-User-Login on requests from your own tailnet devices and drops any copy a
 # client sends; Funnel (the public internet) never has it. The camera lock and the sign-in both go by it.
 TAILSCALE_LOGIN = os.environ.get("DAYANPI_TAILSCALE_LOGIN", "").strip()
@@ -151,6 +154,19 @@ TokenName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 RowId = Annotated[int, PathParam(ge=1, le=2**63 - 1)]  # bigger than SQLite's integers would be a 500
 
 
+class CodeBody(BaseModel):
+    code: str = Field(min_length=1, max_length=128)
+
+
+class ResetBody(BaseModel):
+    code: str = Field(min_length=1, max_length=128)
+    password: NewPassword
+
+
+class InviteNew(BaseModel):
+    label: DisplayName  # who it's for
+
+
 class LoginBody(BaseModel):
     username: str = Field(max_length=256)
     password: str = Field(max_length=1024)  # the owner's password came from the env file, unchecked
@@ -221,6 +237,49 @@ async def join(body: JoinBody, response: Response):
     return {"user": describe_user(user)}
 
 
+@router.post("/api/join/check")
+def check_invite(body: CodeBody):
+    """Who a working invite is for and who sent it, for its join page ("Hi, Maya"); the same 404 for every code that
+    doesn't work, and the join's 403 when every account is taken. Only someone holding a live code learns anything,
+    and strangers share the sign-in's allowance."""
+    now = time.time()
+    refuse_strangers_past_the_cap(now)
+    label = accounts.find_invite_label(body.code, now)
+    owner = accounts.find_owner()
+    if label is None or owner is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="this invite doesn't work any more")
+    if len(accounts.list_users()) >= MAX_ACCOUNTS:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ROOM_FULL)
+    return {"label": label, "by": owner.display_name}
+
+
+@router.post("/api/reset/check")
+def check_reset(body: CodeBody):
+    """Whose a working reset link is, for its page; the same 404 for every code that doesn't work."""
+    now = time.time()
+    refuse_strangers_past_the_cap(now)
+    user = accounts.find_reset_user(body.code, now)
+    if user is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=RESET_GONE)
+    return {"username": user.username}
+
+
+@router.post("/api/reset")
+async def reset_password(body: ResetBody, response: Response):
+    """The new password from a reset link, which works once: every other session and Mac token of the account ends,
+    and this browser is signed in. Like the join, the code only ever comes in the body."""
+    now = time.time()
+    refuse_strangers_past_the_cap(now)
+    try:
+        user = await run_scrypt_work(accounts.reset_password, body.code, body.password, now)
+    except ResetNotFound:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail=RESET_GONE) from None
+    lockout.clear(user.username)
+    password_lockout.clear(user.username)
+    set_session_cookie(response, accounts.create_session(user.id, now))
+    return {"user": describe_user(user)}
+
+
 @router.get("/api/me")
 def read_me(request: Request):
     return {"user": describe_user(read_viewer(request).user)}
@@ -287,10 +346,10 @@ def list_invites():
 
 
 @router.post("/api/invites")
-def create_invite():
+def create_invite(new: InviteNew):
     """The page turns the code into a /join/<code> link; the Pi only keeps its hash."""
     try:
-        created = accounts.create_invite(time.time())
+        created = accounts.create_invite(new.label, time.time())
     except RoomFull:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail=ROOM_FULL) from None
     return {"invite": asdict(created.invite), "code": created.code}
@@ -320,3 +379,13 @@ def delete_account(account_id: RowId):
     accounts.delete_member(account_id)
     on_remove(user)
     return {"status": "ok"}
+
+
+@router.post("/api/accounts/{account_id}/reset")
+def create_reset(account_id: RowId):
+    """A one-time link (/reset/<code>) for a member who forgot their password, for the owner to send them; it lasts
+    RESET_TTL_S and replaces any older one. Their password and tokens stay as they are until it's used."""
+    created = accounts.create_reset(account_id, time.time())
+    if created is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="no such member")
+    return {"username": created.username, "expires_at": created.expires_at, "code": created.code}

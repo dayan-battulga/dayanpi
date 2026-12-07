@@ -75,12 +75,12 @@ AUTH_USER = os.environ.get("DAYANPI_USER", "")
 AUTH_PASSWORD = os.environ.get("DAYANPI_PASSWORD", "")
 
 READ_METHODS = {"GET", "HEAD", "OPTIONS"}
-PUBLIC_PAGES = {"/login", "/api/health"}
-PUBLIC_WRITES = {"/api/login", "/api/join", "/api/logout"}
-JOIN_PAGE = re.compile(r"/join/[A-Za-z0-9_-]{1,64}")
+PUBLIC_PAGES = {"/login", "/forgot", "/welcome", "/api/health"}
+PUBLIC_WRITES = {"/api/login", "/api/join", "/api/join/check", "/api/reset", "/api/reset/check", "/api/logout"}
+CODE_PAGE = re.compile(r"/(join|reset)/[A-Za-z0-9_-]{1,64}")  # an invite's page and a reset link's
 CONTENT_LENGTH = re.compile(r"[0-9]{1,9}")
-# A join link, in a path or inside a query (a stray "/" on the link turns it into /login?next=%2Fjoin%2F...).
-JOIN_LINK = re.compile(r"(/|%2F)join(/|%2F)[^?&\s]*", re.IGNORECASE)
+# A join or reset link, in a path or inside a query (a stray "/" on the link turns it into /login?next=%2Fjoin%2F...).
+CODE_LINK = re.compile(r"(/|%2F)(join|reset)(/|%2F)[^?&\s]*", re.IGNORECASE)
 # Members change their own account and their own desk. Every other write is the owner's, so a new write route
 # stays owner-only until it's added here as "METHOD /path".
 MEMBER_WRITES = re.compile(
@@ -137,12 +137,12 @@ TALK_REPLACED = 4001  # the close code when a newer socket of theirs took over, 
 
 
 class InviteCodeFilter(logging.Filter):
-    """uvicorn's access log prints every path with its query, and a join link carries a live invite code."""
+    """uvicorn's access log prints every path with its query, and a join or reset link carries a live code."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         args = record.args
         if isinstance(args, tuple) and len(args) > 2 and isinstance(args[2], str):
-            record.args = args[:2] + (JOIN_LINK.sub(r"\1join\2…", args[2]),) + args[3:]
+            record.args = args[:2] + (CODE_LINK.sub(r"\1\2\3…", args[2]),) + args[3:]
         return True
 
 
@@ -699,10 +699,10 @@ def is_body_small(request: Request) -> bool:
 
 
 def is_public(method: str, path: str) -> bool:
-    """The sign-in and join pages, what they load, and the routes they call."""
+    """The welcome, sign-in, join and reset pages, what they load, and the routes they call."""
     if method in ("GET", "HEAD"):
         is_asset = path.startswith("/assets/") and ".." not in path and "\\" not in path
-        public = path in PUBLIC_PAGES or JOIN_PAGE.fullmatch(path) is not None or is_asset
+        public = path in PUBLIC_PAGES or CODE_PAGE.fullmatch(path) is not None or is_asset
     else:
         public = method == "POST" and path in PUBLIC_WRITES
     return public
@@ -714,9 +714,12 @@ def is_member_allowed(method: str, path: str) -> bool:
 
 
 def refuse_stranger(request: Request, path: str) -> Response:
-    """No sign-in: the API, the feeds and a Mac token used anywhere but /api/mac/ get a 401, a page the sign-in page."""
+    """No sign-in: the API, the feeds and a Mac token used anywhere but /api/mac/ get a 401, the front door the welcome
+    page, and any other page the sign-in page."""
     is_page = request.method in ("GET", "HEAD") and auth_routes.read_bearer(request) is None
-    if is_page and not path.startswith(("/api/", "/video")):
+    if is_page and path == "/" and not request.scope["query_string"]:
+        response = RedirectResponse("/welcome", status_code=303)
+    elif is_page and not path.startswith(("/api/", "/video")):
         query = request.scope["query_string"].decode("latin-1")
         response = RedirectResponse("/login?next=" + quote(path + (f"?{query}" if query else ""), safe=""), status_code=303)
     else:
@@ -765,7 +768,7 @@ async def session_middleware(request: Request, call_next):
     response = await guard_request(request, call_next)
     # A signed-in browser sends its cookie inside frames too, so another page could frame the dashboard.
     response.headers["X-Frame-Options"] = "DENY"
-    # The /join/<code> page must not hand its code to anything it loads or links to.
+    # The /join/<code> and /reset/<code> pages must not hand their code to anything they load or link to.
     response.headers["Referrer-Policy"] = "no-referrer"
     # Without it a browser can keep last week's focus.js against today's index.html after a git pull.
     response.headers.setdefault("Cache-Control", "no-cache")
@@ -1568,7 +1571,10 @@ def model_file(name: str):
 
 
 @app.get("/login")
+@app.get("/welcome")
+@app.get("/forgot")
 @app.get("/join/{code}")
+@app.get("/reset/{code}")
 @app.get("/settings")
 @app.get("/me")
 @app.get("/pi")

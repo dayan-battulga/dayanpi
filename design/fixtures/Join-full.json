@@ -1,10 +1,10 @@
 {
-  "about": "Join.json where every seat is taken: joining answers 403 (the \"room full\" variant).",
+  "about": "Join.json where every account is taken: its check answers 403 (the \"room full\" variant).",
   "now": "2026-11-16T19:12:18-06:00",
   "timezone": "America/Chicago",
   "mockupOptions": {},
   "routes": {
-    "POST /api/join": {
+    "POST /api/join/check": {
       "$status": 403,
       "body": {
         "detail": "the room is full"

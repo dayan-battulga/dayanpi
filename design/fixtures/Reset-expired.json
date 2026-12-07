@@ -1,0 +1,16 @@
+{
+  "about": "Reset.json where the link is used up or past its day: its check answers 404 (the \"expired\" variant).",
+  "now": "2026-11-16T19:12:18-06:00",
+  "timezone": "America/Chicago",
+  "mockupOptions": {
+    "variant": "expired"
+  },
+  "routes": {
+    "POST /api/reset/check": {
+      "$status": 404,
+      "body": {
+        "detail": "this reset link doesn't work any more"
+      }
+    }
+  }
+}

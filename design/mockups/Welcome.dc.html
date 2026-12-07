@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dayanpi · landing</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+button, input { font-family: inherit; }
+input::placeholder { color: var(--muted); }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes glowc { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 0%, transparent), 0 0 24px -6px color-mix(in srgb, var(--c) 50%, transparent); } 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c) 14%, transparent), 0 0 34px -4px color-mix(in srgb, var(--c) 70%, transparent); } }
+.dl-link:hover { background: var(--sunken); }
+.dl-ghost:hover { box-shadow: inset 0 0 0 1px var(--ink) !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</helmet>
+<div style="min-height: 100vh; display: flex; flex-direction: column; box-sizing: border-box; background: radial-gradient(1000px 480px at 50% -12%, color-mix(in srgb, var(--work) 9%, transparent), transparent 65%), var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --muted: {{t.muted}}; --work: {{t.work}}; --phone: {{t.phone}}; --away: {{t.away}};">
+
+  <header style="width: 100%; max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: 22px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+    <span role="img" aria-label="dayanpi" style="font-size: 24px; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="var(--muted)"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+    <div style="display: flex; align-items: center; gap: 8px;">
+      <a class="dl-link" href="Auth.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none;">Sign in</a>
+      <button type="button" aria-label="{{themeLabel}}" onClick="{{toggleTheme}}" style="display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer;">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg>
+      </button>
+    </div>
+  </header>
+
+  <main style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: border-box; padding: 24px 24px 48px; text-align: center;">
+    <div aria-hidden="true" style="display: flex; align-items: center; gap: 18px; animation: rise 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;">
+      <sc-for list="{{lamps}}" as="l" hint-placeholder-count="6">
+        <span style="{{l.style}}"></span>
+      </sc-for>
+    </div>
+    <h1 style="max-width: 920px; margin: 44px 0 0; font-size: clamp(48px, 7vw, 96px); font-weight: 600; letter-spacing: -0.055em; line-height: 0.95; animation: rise 0.8s 0.06s cubic-bezier(0.16, 1, 0.3, 1) both;">Study together, quietly.</h1>
+    <p style="max-width: 520px; margin: 22px 0 0; font-size: 17px; color: var(--muted); animation: rise 0.8s 0.12s cubic-bezier(0.16, 1, 0.3, 1) both;">Four small rooms with six seats each. Your camera notices when you’re focused, and the room keeps you company.</p>
+
+    <div style="display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 34px; animation: rise 0.8s 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;">
+      <a href="Auth.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-width: 140px; height: 48px; padding: 0 24px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; text-decoration: none;">Sign in</a>
+      <button class="dl-ghost" type="button" onClick="{{toggleInvite}}" aria-expanded="{{inviteOpen}}" style="display: inline-flex; align-items: center; justify-content: center; height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 15px; font-weight: 500; cursor: pointer;">I have an invite</button>
+    </div>
+
+    <sc-if value="{{inviteOpen}}" hint-placeholder-val="{{false}}">
+      <form action="#" style="display: flex; gap: 8px; width: 100%; max-width: 440px; margin-top: 16px; animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;">
+        <label for="invite-link" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);">Your invite link</label>
+        <input id="invite-link" type="text" placeholder="Paste your invite link" style="flex: 1; min-width: 0; height: 48px; box-sizing: border-box; padding: 0 16px; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px;">
+        <a href="Join.dc.html" style="display: inline-flex; align-items: center; height: 48px; padding: 0 20px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; text-decoration: none;">Continue</a>
+      </form>
+    </sc-if>
+  </main>
+
+  <section aria-label="How it works" style="width: 100%; max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: 0 32px 28px; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px;">
+    <div style="padding: 20px 22px; border-radius: 24px; background: var(--surface); box-shadow: 0 0 0 1px var(--line);">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--work);"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path><circle cx="12" cy="13" r="3"></circle></svg>
+      <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">Your camera, your call</p>
+      <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">Focus is spotted in your own browser. Nobody sees your video unless you share it.</p>
+    </div>
+    <div style="padding: 20px 22px; border-radius: 24px; background: var(--surface); box-shadow: 0 0 0 1px var(--line);">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--work);"><rect x="9" y="2" width="6" height="12" rx="3"></rect><path d="M19 10v1a7 7 0 0 1-14 0v-1"></path><path d="M12 18v4"></path></svg>
+      <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">Talk, don’t type</p>
+      <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">Say something to the whole room or to one person. There’s no chat to scroll.</p>
+    </div>
+    <div style="padding: 20px 22px; border-radius: 24px; background: var(--surface); box-shadow: 0 0 0 1px var(--line);">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: var(--work);"><path d="M9 6h11"></path><path d="M9 12h11"></path><path d="M9 18h11"></path><path d="m3 6 1 1 2-2"></path><path d="m3 12 1 1 2-2"></path><path d="m3 18 1 1 2-2"></path></svg>
+      <p style="margin: 12px 0 0; font-size: 15px; font-weight: 600;">Your desk comes with you</p>
+      <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">To-dos, a focus queue and a calendar of your days, in whichever room you sit.</p>
+    </div>
+  </section>
+  <footer style="padding: 0 32px 24px; text-align: center; font-size: 12px; color: var(--muted);">Invite only · runs on a Raspberry Pi</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', muted: '#8e8e96', work: '#34d3b9', phone: '#ff8a4c', away: '#a99bff', sky: '#5cb8ff', pink: '#ff7ac6', green: '#7dd65a' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', muted: '#696970', work: '#0e6e63', phone: '#c2410c', away: '#6d5bd0', sky: '#1f74c4', pink: '#c4307f', green: '#3a8a1f' }
+    };
+    const st = this.state || {};
+    const themeName = st.theme || this.props.theme || 'light';
+    const t = themes[themeName] || themes.light;
+    const lit = (c, speed, delay) => 'display: block; width: 22px; height: 22px; border-radius: 999px; background: ' + c + '; --c: ' + c + '; animation: glowc ' + speed + 's ease-in-out ' + delay + 's infinite;';
+    const lamps = [
+      { style: lit(t.work, 6, 0) },
+      { style: lit(t.sky, 6, -2) },
+      { style: lit(t.phone, 2.4, 0) },
+      { style: lit(t.pink, 6, -4) },
+      { style: 'display: block; width: 22px; height: 22px; border-radius: 999px; background: ' + t.away + '; opacity: 0.55;' },
+      { style: 'display: block; width: 20px; height: 20px; border-radius: 999px; border: 1px dashed ' + t.line2 + ';' }
+    ];
+    return {
+      t: t,
+      lamps: lamps,
+      inviteOpen: !!st.invite,
+      toggleInvite: () => this.setState({ invite: !st.invite }),
+      themeLabel: themeName === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      toggleTheme: () => this.setState({ theme: themeName === 'dark' ? 'light' : 'dark' })
+    };
+  }
+}
+</script>
+</body>
+</html>

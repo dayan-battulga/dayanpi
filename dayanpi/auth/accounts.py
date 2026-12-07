@@ -26,6 +26,8 @@ from dayanpi.focus.tracker import find_data_dir
 ACCOUNTS_FILE = "accounts.db"
 MAX_ACCOUNTS = 4
 INVITE_TTL_S = 7 * 24 * 3600.0
+INVITE_KEEP_USED_S = 14 * 24 * 3600.0  # a used invite stays on the owner's list ("used by leo") this long
+RESET_TTL_S = 24 * 3600.0
 SESSION_TTL_S = 30 * 24 * 3600.0
 SESSION_REFRESH_S = 3600.0  # a session is extended at most this often, so a request isn't a disk write
 TOKEN_TOUCH_S = 60.0  # same for a token's last_used_at
@@ -70,6 +72,16 @@ CREATE TABLE IF NOT EXISTS invites (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     code_hash TEXT NOT NULL UNIQUE,
     created_at REAL NOT NULL,
+    expires_at REAL NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    used_by TEXT,
+    used_at REAL
+);
+CREATE TABLE IF NOT EXISTS resets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL UNIQUE,
+    created_at REAL NOT NULL,
     expires_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tokens (
@@ -82,6 +94,10 @@ CREATE TABLE IF NOT EXISTS tokens (
 );
 """
 USER_COLUMNS = "u.id, u.username, u.display_name, u.role, u.created_at"
+INVITE_COLUMNS = "id, label, created_at, expires_at, used_by, used_at"
+FIND_RESET_USER = f"SELECT {USER_COLUMNS} FROM resets r JOIN users u ON u.id = r.user_id WHERE r.code_hash = ? AND r.expires_at > ?"
+# Added to invites after the first accounts.db files were made; _open adds whichever an older file is missing.
+INVITE_ADDED_COLUMNS = {"label": "TEXT NOT NULL DEFAULT ''", "used_by": "TEXT", "used_at": "REAL"}
 
 
 def find_accounts_path() -> Path:
@@ -108,13 +124,23 @@ class Session:
 @dataclass(frozen=True)
 class Invite:
     id: int
+    label: str  # who it's for: their join page says hi and fills in the name
     created_at: float
     expires_at: float
+    used_by: str | None  # the username it made
+    used_at: float | None
 
 
 @dataclass(frozen=True)
 class NewInvite:
     invite: Invite
+    code: str = field(repr=False)
+
+
+@dataclass(frozen=True)
+class NewReset:
+    username: str
+    expires_at: float
     code: str = field(repr=False)
 
 
@@ -134,6 +160,10 @@ class NewToken:
 
 class InviteNotFound(Exception):
     """Unknown, used or expired."""
+
+
+class ResetNotFound(Exception):
+    """Unknown, used, replaced by a newer one or expired."""
 
 
 class RoomFull(Exception):
@@ -220,6 +250,11 @@ def read_user(row: sqlite3.Row) -> User:
     return user
 
 
+def read_invite(row: sqlite3.Row) -> Invite:
+    invite = Invite(row["id"], row["label"], row["created_at"], row["expires_at"], row["used_by"], row["used_at"])
+    return invite
+
+
 class AccountStore:
     """One connection and one lock around every use of it. scrypt always runs outside the lock."""
 
@@ -247,6 +282,10 @@ class AccountStore:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys = ON")
             db.executescript(SCHEMA)
+            have = {row["name"] for row in db.execute("PRAGMA table_info(invites)")}
+            for column, kind in INVITE_ADDED_COLUMNS.items():
+                if column not in have:
+                    db.execute(f"ALTER TABLE invites ADD COLUMN {column} {kind}")
             os.chmod(self._path, 0o600)  # password hashes: nobody else on the Pi needs to read them
             self._db = db
         return self._db
@@ -347,30 +386,97 @@ class AccountStore:
         with self._transaction() as db:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (hash_secret(token),))
 
-    def create_invite(self, now: float) -> NewInvite:
-        """Raises RoomFull when there are MAX_ACCOUNTS accounts already."""
+    def create_invite(self, label: str, now: float) -> NewInvite:
+        """Raises RoomFull when there are MAX_ACCOUNTS accounts already. label comes already checked
+        (check_display_name)."""
         code = secrets.token_urlsafe(18)
         with self._transaction() as db:
             if db.execute("SELECT COUNT(*) FROM users").fetchone()[0] >= MAX_ACCOUNTS:
                 raise RoomFull
             cursor = db.execute(
-                "INSERT INTO invites (code_hash, created_at, expires_at) VALUES (?, ?, ?)",
-                (hash_secret(code), now, now + INVITE_TTL_S),
+                "INSERT INTO invites (code_hash, created_at, expires_at, label) VALUES (?, ?, ?, ?)",
+                (hash_secret(code), now, now + INVITE_TTL_S, label),
             )
-        created = NewInvite(Invite(cursor.lastrowid, now, now + INVITE_TTL_S), code)
+        created = NewInvite(Invite(cursor.lastrowid, label, now, now + INVITE_TTL_S, None, None), code)
         return created
 
     def list_invites(self, now: float) -> list[Invite]:
-        """Unused and unexpired; a used invite is deleted."""
+        """The ones that still work, and the ones used in the last INVITE_KEEP_USED_S."""
         with self._transaction() as db:
-            rows = db.execute("SELECT id, created_at, expires_at FROM invites WHERE expires_at > ? ORDER BY id", (now,)).fetchall()
-        invites = [Invite(row["id"], row["created_at"], row["expires_at"]) for row in rows]
+            rows = db.execute(
+                f"SELECT {INVITE_COLUMNS} FROM invites WHERE (used_at IS NULL AND expires_at > ?) OR used_at > ? ORDER BY id",
+                (now, now - INVITE_KEEP_USED_S),
+            ).fetchall()
+        invites = [read_invite(row) for row in rows]
         return invites
 
     def delete_invite(self, invite_id: int) -> bool:
+        """Only one that hasn't been used: a used one is a record of who joined."""
         with self._transaction() as db:
-            deleted = db.execute("DELETE FROM invites WHERE id = ?", (invite_id,)).rowcount > 0
+            deleted = db.execute("DELETE FROM invites WHERE id = ? AND used_at IS NULL", (invite_id,)).rowcount > 0
         return deleted
+
+    def find_invite_label(self, code: str, now: float) -> str | None:
+        """Who a working invite is for, for its join page; None for any code that doesn't work."""
+        with self._transaction() as db:
+            row = db.execute(
+                "SELECT label FROM invites WHERE code_hash = ? AND expires_at > ? AND used_at IS NULL", (hash_secret(code), now)
+            ).fetchone()
+        label = None if row is None else row["label"]
+        return label
+
+    def find_owner(self) -> User | None:
+        with self._transaction() as db:
+            row = db.execute(f"SELECT {USER_COLUMNS} FROM users u WHERE u.role = 'owner' ORDER BY u.id LIMIT 1").fetchone()
+        owner = None if row is None else read_user(row)
+        return owner
+
+    def create_reset(self, user_id: int, now: float) -> NewReset | None:
+        """A one-time link for a member who forgot their password, made by the owner. A newer one replaces any older
+        one for the same account. None for the owner and for an unknown id."""
+        code = secrets.token_urlsafe(18)
+        created = None
+        with self._transaction() as db:
+            row = db.execute("SELECT username FROM users WHERE id = ? AND role = 'member'", (user_id,)).fetchone()
+            if row is not None:
+                db.execute("DELETE FROM resets WHERE user_id = ? OR expires_at <= ?", (user_id, now))
+                db.execute(
+                    "INSERT INTO resets (user_id, code_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (user_id, hash_secret(code), now, now + RESET_TTL_S),
+                )
+                created = NewReset(row["username"], now + RESET_TTL_S, code)
+        return created
+
+    def find_reset_user(self, code: str, now: float) -> User | None:
+        """Whose a working reset link is, for its page; None for any code that doesn't work."""
+        with self._transaction() as db:
+            row = db.execute(
+                FIND_RESET_USER,
+                (hash_secret(code), now),
+            ).fetchone()
+        user = None if row is None else read_user(row)
+        return user
+
+    def reset_password(self, code: str, new_password: str, now: float) -> User:
+        """Uses the link: the new password, and every session and Mac token of the account gone, in one transaction.
+
+        Raises ResetNotFound, before the scrypt for a code that never worked, so a made-up one costs the Pi nothing."""
+        if self.find_reset_user(code, now) is None:
+            raise ResetNotFound
+        password_hash = hash_password(new_password)
+        with self._transaction() as db:
+            row = db.execute(
+                FIND_RESET_USER,
+                (hash_secret(code), now),
+            ).fetchone()
+            if row is None:
+                raise ResetNotFound
+            user = read_user(row)
+            db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user.id))
+            db.execute("DELETE FROM sessions WHERE user_id = ?", (user.id,))
+            db.execute("DELETE FROM tokens WHERE user_id = ?", (user.id,))
+            db.execute("DELETE FROM resets WHERE user_id = ?", (user.id,))
+        return user
 
     def join(self, code: str, display_name: str, username: str, password: str, now: float) -> User:
         """Uses the invite and makes a member in one transaction, so no race can reuse an invite or make a 5th account.
@@ -378,7 +484,7 @@ class AccountStore:
         Raises InviteNotFound, RoomFull or UsernameTaken (checked in that order); nothing changes then.
         username and display_name come already checked (check_username, check_display_name).
         """
-        find_invite = "SELECT id FROM invites WHERE code_hash = ? AND expires_at > ?"
+        find_invite = "SELECT id FROM invites WHERE code_hash = ? AND expires_at > ? AND used_at IS NULL"
         # Funnel lets anyone post here: a made-up code is turned away before it costs the Pi a 16 MB scrypt.
         with self._transaction() as db:
             known = db.execute(find_invite, (hash_secret(code), now)).fetchone() is not None
@@ -393,7 +499,7 @@ class AccountStore:
                 raise RoomFull
             if db.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone() is not None:
                 raise UsernameTaken
-            db.execute("DELETE FROM invites WHERE id = ?", (invite["id"],))
+            db.execute("UPDATE invites SET used_by = ?, used_at = ? WHERE id = ?", (username, now, invite["id"]))
             cursor = db.execute(
                 "INSERT INTO users (username, display_name, role, password_hash, created_at) VALUES (?, ?, 'member', ?, ?)",
                 (username, display_name, password_hash, now),

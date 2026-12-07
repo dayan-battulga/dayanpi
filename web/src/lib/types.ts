@@ -212,8 +212,17 @@ export interface ApiToken {
 
 export interface Invite {
   id: RecordId;
+  label: string; // who it's for
   created_at: number;
   expires_at: number;
+  used_by: string | null; // the username it made, for two weeks after
+  used_at: number | null;
+}
+
+export interface ResetLink {
+  username: string;
+  expires_at: number;
+  code: string; // shown once, as a /reset/<code> link
 }
 
 export interface Account {

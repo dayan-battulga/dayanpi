@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dayanpi · settings · rooms and people</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+button, input { font-family: inherit; }
+input::placeholder { color: var(--muted); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+.sp-field:focus { outline: none; border-color: var(--ink) !important; }
+.sp-quiet:hover { background: var(--sunken) !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</helmet>
+<div style="min-height: 100vh; background: var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --muted: {{t.muted}}; --work: {{t.work}}; --hot: {{t.hot}};">
+
+  <header style="max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: 22px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+    <span role="img" aria-label="dayanpi" style="font-size: 24px; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="var(--work)"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+    <nav aria-label="Pages" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+      <a href="Room.dc.html" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Room</a>
+      <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Desk</a>
+      <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Pi</a>
+    </nav>
+    <div style="display: flex; gap: 10px;">
+      <button type="button" aria-label="{{themeLabel}}" onClick="{{toggleTheme}}" style="display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg></button>
+      <span role="img" aria-label="Your account" style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink);">D</span>
+    </div>
+  </header>
+
+  <main style="max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: 20px 32px 64px; display: flex; flex-wrap: wrap; gap: 48px;">
+    <nav aria-label="Settings sections" style="flex: 1 1 200px; max-width: 240px;">
+      <h1 style="margin: 0 0 16px; font-size: 34px; font-weight: 600; letter-spacing: -0.045em;">Settings</h1>
+      <ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;">
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Profile</a></li>
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">To-dos</a></li>
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Sharing</a></li>
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Camera</a></li>
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Voice and bedtime</a></li>
+        <li><a class="sp-quiet" href="#" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; color: var(--muted); font-size: 14px; text-decoration: none;">Mac helper</a></li>
+        <li><a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 12px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink); font-size: 14px; font-weight: 500; text-decoration: none;">Rooms and people</a></li>
+      </ul>
+    </nav>
+
+    <div style="flex: 999 1 560px; min-width: 0; max-width: 760px; animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;">
+
+      <!-- Invites, each labeled with who it's for -->
+      <section aria-labelledby="sp-invites">
+        <h2 id="sp-invites" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em;">Invites</h2>
+        <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">One link per person. It works once and lasts 7 days.</p>
+        <form action="#" style="display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 16px;">
+          <div style="flex: 1 1 260px;">
+            <label for="sp-for" style="display: block; font-size: 13px; color: var(--muted);">Who’s it for?</label>
+            <input class="sp-field" id="sp-for" type="text" value="Noor" style="display: block; width: 100%; height: 48px; box-sizing: border-box; margin-top: 8px; padding: 0 16px; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px;">
+          </div>
+          <button type="button" onClick="{{makeInvite}}" style="height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 15px; font-weight: 600; cursor: pointer;">Make invite</button>
+        </form>
+
+        <sc-if value="{{made}}" hint-placeholder-val="{{true}}">
+          <div style="margin-top: 14px; padding: 16px 18px; border-radius: 18px; background: color-mix(in srgb, var(--work) 8%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--work) 24%, transparent); animation: rise 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;">
+            <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;"><span style="font-size: 15px; font-weight: 600;">For Noor</span><span style="font-size: 12px; color: var(--muted);">New · works once · 7 days</span></div>
+            <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+              <span style="flex: 1; min-width: 0; display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); font-family: 'Geist Mono', monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">dayanpi.com/join/7KQ2-M9XA-P4TD</span>
+              <button type="button" onClick="{{copyInvite}}" style="height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer;">{{copyLabel}}</button>
+            </div>
+            <p style="margin: 8px 0 0; font-size: 12px; color: var(--muted);">Noor’s join page will say “Hi, Noor” and fill in the name.</p>
+          </div>
+        </sc-if>
+
+        <ul style="list-style: none; margin: 10px 0 0; padding: 0;">
+          <li style="display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--line);">
+            <span style="flex: 1; font-size: 14px; font-weight: 500;">For Maya</span>
+            <span style="font-size: 13px; color: var(--muted);">5 days left</span>
+            <button class="sp-quiet" type="button" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 13px; cursor: pointer;">Copy link</button>
+            <button class="sp-quiet" type="button" style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;">Cancel</button>
+          </li>
+          <li style="display: flex; align-items: center; gap: 12px; min-height: 56px; border-bottom: 1px solid var(--line);">
+            <span style="flex: 1; font-size: 14px; font-weight: 500; color: var(--muted);">For Leo</span>
+            <span style="font-size: 13px; color: var(--muted);">Used by leo · Dec 4</span>
+          </li>
+        </ul>
+      </section>
+
+      <!-- People, with a reset link per account -->
+      <section aria-labelledby="sp-people" style="margin-top: 44px;">
+        <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;"><h2 id="sp-people" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em;">People</h2><span style="font-size: 13px; color: var(--muted);">5 accounts</span></div>
+        <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">Forgot a password? Make them a reset link and send it yourself. Email can come later.</p>
+        <ul style="list-style: none; margin: 12px 0 0; padding: 0;">
+          <sc-for list="{{people}}" as="p" hint-placeholder-count="5">
+            <li style="border-bottom: 1px solid var(--line);">
+              <div style="display: flex; align-items: center; gap: 12px; min-height: 60px;">
+                <span aria-hidden="true" style="display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 999px; background: var(--sunken); font-size: 13px; font-weight: 600;">{{p.initial}}</span>
+                <span style="flex: 1; min-width: 0;"><span style="display: block; font-size: 14px; font-weight: 500;">{{p.label}}</span><span style="display: block; font-size: 12px; color: var(--muted);">@{{p.user}} · {{p.where}}</span></span>
+                <sc-if value="{{p.owner}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; min-height: 26px; padding: 0 10px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 12px;">Owner</span></sc-if>
+                <sc-if value="{{p.member}}" hint-placeholder-val="{{true}}">
+                  <button class="sp-quiet" type="button" onClick="{{p.toggle}}" aria-expanded="{{p.open}}" style="height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 13px; cursor: pointer;">Reset link</button>
+                  <button class="sp-quiet" type="button" style="height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer;">Remove</button>
+                </sc-if>
+              </div>
+              <sc-if value="{{p.open}}" hint-placeholder-val="{{false}}">
+                <div style="margin: 0 0 14px 48px; padding: 14px 16px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); animation: rise 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;">
+                  <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;"><span style="font-size: 14px; font-weight: 600;">Reset link for @{{p.user}}</span><span style="font-size: 12px; color: var(--muted);">Works once, for 24 hours</span></div>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px;">
+                    <span style="flex: 1; min-width: 0; display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 12px; background: var(--sunken); font-family: 'Geist Mono', monospace; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">dayanpi.com/reset/R2D7-QW8N-5HJK</span>
+                    <button type="button" style="height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer;">Copy</button>
+                  </div>
+                  <p style="margin: 8px 0 0; font-size: 12px; color: var(--muted);">Their password and Mac tokens stay as they are until they use it.</p>
+                </div>
+              </sc-if>
+            </li>
+          </sc-for>
+        </ul>
+      </section>
+
+      <!-- Rooms -->
+      <section aria-labelledby="sp-rooms" style="margin-top: 44px;">
+        <h2 id="sp-rooms" style="margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.02em;">Rooms</h2>
+        <p style="margin: 4px 0 0; font-size: 13px; color: var(--muted);">Four rooms with six seats each. Rename them whenever you like.</p>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 14px;">
+          <sc-for list="{{rooms}}" as="r" hint-placeholder-count="4">
+            <div>
+              <label for="{{r.id}}" style="display: flex; justify-content: space-between; font-size: 13px; color: var(--muted);"><span>Room {{r.n}}</span><span>{{r.here}}</span></label>
+              <input class="sp-field" id="{{r.id}}" type="text" value="{{r.title}}" style="display: block; width: 100%; height: 48px; box-sizing: border-box; margin-top: 8px; padding: 0 16px; border: 1px solid var(--line2); border-radius: 14px; background: var(--surface); color: var(--ink); font-size: 15px;">
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light","section":"Preview"},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', muted: '#8e8e96', work: '#34d3b9', hot: '#ff5c7a' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', muted: '#696970', work: '#0e6e63', hot: '#be123c' }
+    };
+    const st = this.state || {};
+    const themeName = st.theme || this.props.theme || 'light';
+    const t = themes[themeName] || themes.light;
+    const made = st.made != null ? st.made : true;
+    const openFor = st.openFor !== undefined ? st.openFor : 'sam';
+    const list = [
+      { label: 'Dayan', user: 'dayan', initial: 'D', where: 'In Library', owner: true },
+      { label: 'Sam', user: 'sam', initial: 'S', where: 'In Library' },
+      { label: 'Alex', user: 'alex', initial: 'A', where: 'In Library' },
+      { label: 'Priya', user: 'priya', initial: 'P', where: 'In Café' },
+      { label: 'Leo', user: 'leo', initial: 'L', where: 'Not here' }
+    ];
+    const people = list.map((p) => Object.assign({}, p, {
+      owner: !!p.owner,
+      member: !p.owner,
+      open: openFor === p.user,
+      toggle: () => this.setState({ openFor: openFor === p.user ? null : p.user })
+    }));
+    const rooms = [
+      { n: 1, id: 'sp-room-1', title: 'Library', here: '4 here' },
+      { n: 2, id: 'sp-room-2', title: 'Café', here: '2 here' },
+      { n: 3, id: 'sp-room-3', title: 'Studio', here: 'Full' },
+      { n: 4, id: 'sp-room-4', title: 'Late night', here: 'Empty' }
+    ];
+    return {
+      t: t,
+      made: made,
+      people: people,
+      rooms: rooms,
+      makeInvite: () => this.setState({ made: true, copied: false }),
+      copyInvite: () => this.setState({ copied: true }),
+      copyLabel: st.copied ? 'Copied' : 'Copy',
+      themeLabel: themeName === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      toggleTheme: () => this.setState({ theme: themeName === 'dark' ? 'light' : 'dark' })
+    };
+  }
+}
+</script>
+</body>
+</html>

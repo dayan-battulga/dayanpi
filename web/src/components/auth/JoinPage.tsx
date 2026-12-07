@@ -1,28 +1,58 @@
-import { useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router";
+import { useEffect, useState, type FormEvent } from "react";
+import { useParams } from "react-router";
 import { AuthFrame } from "@/components/auth/AuthFrame";
+import { AuthGone } from "@/components/auth/AuthGone";
 import { Field } from "@/components/shared/Field";
 import { FormNote, buildErrorNote, type Note } from "@/components/shared/FormNote";
 import { NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, ROOM_SIZE, USERNAME_MAX } from "@/lib/account";
 import { request } from "@/lib/http";
 import { loadPage } from "@/lib/navigation";
 
-// What the join call's answer means for the invite: used up or past its week (404), or every seat taken (403).
+// Why a link doesn't work: used up or past its week (404), every seat taken (403), or no answer at all (0).
 const GONE = {
   404: { title: "This invite expired", text: "Invites work once and last a week. Ask the owner for a new one." },
   403: { title: "The room is full", text: `All ${ROOM_SIZE} seats are taken. Ask the owner to open one up.` },
+  0: { title: "Couldn’t open the invite", text: "The Pi didn’t answer. Reload the page in a moment." },
 } as const;
 
-// The code stays in the page's address; the join call sends it in the body, so it never lands in a log.
+interface InviteNote {
+  label: string; // who it's for
+  by: string; // who sent it
+}
+
+type InviteState = { kind: "checking" } | { kind: "gone"; why: keyof typeof GONE } | { kind: "ready"; invite: InviteNote };
+
+function readGone(status: number): keyof typeof GONE {
+  const why = status === 404 || status === 403 ? status : 0;
+  return why;
+}
+
+// A labeled invite (Auth.dc.html's join): who sent it, "Hi, Maya" and the name filled in from the label, then a
+// username and a password. The code stays in the page's address; every call sends it in the body, so it never lands in
+// a log.
 export function JoinPage() {
   const { code = "" } = useParams();
+  const [invite, setInvite] = useState<InviteState>({ kind: "checking" });
   const [displayName, setDisplayName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [note, setNote] = useState<Note | null>(null);
-  const [gone, setGone] = useState<keyof typeof GONE | null>(null);
   const [busy, setBusy] = useState(false);
-  const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+
+  useEffect(() => {
+    let current = true;
+    void request<InviteNote>("POST", "/api/join/check", { code }).then((reply) => {
+      if (current && reply.body != null) {
+        setInvite({ kind: "ready", invite: reply.body });
+        setDisplayName(reply.body.label);
+      } else if (current) {
+        setInvite({ kind: "gone", why: readGone(reply.status) });
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [code]);
 
   const join = async (event: FormEvent) => {
     event.preventDefault();
@@ -35,7 +65,7 @@ export function JoinPage() {
       if (reply.ok) {
         loadPage("/");
       } else if (reply.status === 404 || reply.status === 403) {
-        setGone(reply.status);
+        setInvite({ kind: "gone", why: reply.status });
       } else {
         setNote(buildErrorNote(reply.detail));
         setBusy(false);
@@ -44,27 +74,25 @@ export function JoinPage() {
   };
 
   return (
-    <AuthFrame wide>
-      {gone != null ? (
-        <div className="auth-gone">
-          <h1 className="auth-title">{GONE[gone].title}</h1>
-          <p className="auth-intro">{GONE[gone].text}</p>
-          <Link to="/login" className="button button-line button-block">
-            Back to sign in
-          </Link>
-        </div>
-      ) : (
+    <AuthFrame>
+      {invite.kind === "gone" && <AuthGone title={GONE[invite.why].title} text={GONE[invite.why].text} />}
+      {invite.kind === "ready" && (
         <form onSubmit={join}>
-          <h1 className="auth-title">You’re invited</h1>
-          <p className="auth-intro">Pick a name. It’s what the room sees.</p>
-          <div className="join-seat">
-            <span className="join-seat-avatar" aria-hidden="true">
-              {initial}
-            </span>
-            Your seat
-          </div>
+          <span className="auth-dot" aria-hidden="true" />
+          <p className="auth-kicker">{invite.invite.by} invited you</p>
+          <h1 className="auth-title">Hi, {invite.invite.label}</h1>
+          <p className="auth-intro">Make your account to take your seat.</p>
           <div className="auth-fields">
-            <Field label="Name" name="display_name" autoComplete="nickname" maxLength={NAME_MAX} required value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+            <Field
+              label="Name"
+              name="display_name"
+              autoComplete="nickname"
+              maxLength={NAME_MAX}
+              required
+              hint="It’s what the room sees. Filled in from the invite."
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+            />
             <Field
               label="Username"
               name="username"
@@ -90,8 +118,9 @@ export function JoinPage() {
           </div>
           <FormNote note={note} />
           <button type="submit" className="button button-ink button-block" disabled={busy}>
-            {busy ? "Joining…" : "Join the room"}
+            {busy ? "Joining…" : "Join"}
           </button>
+          <p className="auth-foot">This link works once, for 7 days.</p>
         </form>
       )}
     </AuthFrame>

@@ -9,12 +9,15 @@ import pytest
 
 from dayanpi.auth import accounts
 from dayanpi.auth.accounts import (
+    INVITE_KEEP_USED_S,
     INVITE_TTL_S,
+    RESET_TTL_S,
     SESSION_TTL_S,
     TOKENS_MAX,
     AccountStore,
     InviteNotFound,
     LoginLockout,
+    ResetNotFound,
     RoomFull,
     TooManyTokens,
     UsernameTaken,
@@ -35,7 +38,7 @@ def store(tmp_path):
 
 
 def add_member(store, username, now=NOW):
-    invite = store.create_invite(now)
+    invite = store.create_invite("Friend", now)
     return store.join(invite.code, username.title(), username, PASSWORD, now)
 
 
@@ -133,7 +136,7 @@ def join_at_once(store, codes, monkeypatch):
 
 def test_one_invite_opened_at_once_by_many_makes_one_account(store, monkeypatch):
     store.seed_owner("dayan", "pw", NOW)
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     outcomes = join_at_once(store, [invite.code] * 6, monkeypatch)
     assert sum(isinstance(outcome, accounts.User) for outcome in outcomes) == 1
     assert sum(isinstance(outcome, InviteNotFound) for outcome in outcomes) == 5
@@ -144,7 +147,7 @@ def test_the_last_seat_taken_at_once_makes_no_fifth_account(store, monkeypatch):
     store.seed_owner("dayan", "pw", NOW)
     for name in ("bo", "cy"):
         add_member(store, name)
-    invites = [store.create_invite(NOW).code for _ in range(4)]
+    invites = [store.create_invite("Friend", NOW).code for _ in range(4)]
     outcomes = join_at_once(store, invites, monkeypatch)
     assert sum(isinstance(outcome, accounts.User) for outcome in outcomes) == 1
     assert sum(isinstance(outcome, RoomFull) for outcome in outcomes) == 3
@@ -152,18 +155,22 @@ def test_the_last_seat_taken_at_once_makes_no_fifth_account(store, monkeypatch):
 
 
 def test_an_invite_works_once(store):
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     assert [found.id for found in store.list_invites(NOW)] == [invite.invite.id]
     member = store.join(invite.code, "Bo", "bo", PASSWORD, NOW)
     assert (member.username, member.role) == ("bo", "member")
     assert store.check_login("bo", PASSWORD) == member
     with pytest.raises(InviteNotFound):
         store.join(invite.code, "Cy", "cy", PASSWORD, NOW)
-    assert store.list_invites(NOW) == []
+    [used] = store.list_invites(NOW + 60)
+    assert (used.label, used.used_by, used.used_at) == ("Friend", "bo", NOW)
+    assert store.find_invite_label(invite.code, NOW) is None
+    assert store.delete_invite(used.id) is False, "a used invite is a record of who joined"
+    assert store.list_invites(NOW + INVITE_KEEP_USED_S) == [], "and it goes after two weeks"
 
 
 def test_an_invite_expires_after_seven_days(store):
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     assert store.list_invites(NOW + INVITE_TTL_S) == []
     with pytest.raises(InviteNotFound):
         store.join(invite.code, "Bo", "bo", PASSWORD, NOW + INVITE_TTL_S)
@@ -175,7 +182,7 @@ def test_a_made_up_code_never_costs_a_scrypt(store, monkeypatch):
     hashed = []
     real_hash = accounts.hash_password
     monkeypatch.setattr(accounts, "hash_password", lambda password: hashed.append(password) or real_hash(password))
-    expired = store.create_invite(NOW - INVITE_TTL_S)
+    expired = store.create_invite("Friend", NOW - INVITE_TTL_S)
     for code in ("made-up", expired.code):
         with pytest.raises(InviteNotFound):
             store.join(code, "Bo", "bo", PASSWORD, NOW)
@@ -185,7 +192,7 @@ def test_a_made_up_code_never_costs_a_scrypt(store, monkeypatch):
 
 
 def test_a_wrong_code_and_a_deleted_invite_do_not_work(store):
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     with pytest.raises(InviteNotFound):
         store.join(invite.code + "x", "Bo", "bo", PASSWORD, NOW)
     assert store.delete_invite(invite.invite.id) is True
@@ -196,7 +203,7 @@ def test_a_wrong_code_and_a_deleted_invite_do_not_work(store):
 
 def test_a_taken_username_keeps_the_invite_for_another_try(store):
     store.seed_owner("dayan", "pw", NOW)
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     with pytest.raises(UsernameTaken):
         store.join(invite.code, "Imposter", "dayan", PASSWORD, NOW)
     assert store.join(invite.code, "Bo", "bo", PASSWORD, NOW).username == "bo"
@@ -204,15 +211,15 @@ def test_a_taken_username_keeps_the_invite_for_another_try(store):
 
 def test_no_fifth_account(store):
     store.seed_owner("dayan", "pw", NOW)
-    early = store.create_invite(NOW)  # made while there was room
+    early = store.create_invite("Friend", NOW)  # made while there was room
     for name in ("bo", "cy", "di"):
         add_member(store, name)
     with pytest.raises(RoomFull):
-        store.create_invite(NOW)
+        store.create_invite("Friend", NOW)
     with pytest.raises(RoomFull):
         store.join(early.code, "Ed", "ed", PASSWORD, NOW)
     assert len(store.list_users()) == 4
-    assert len(store.list_invites(NOW)) == 1, "a refused join leaves the invite alone"
+    assert [invite.id for invite in store.list_invites(NOW) if invite.used_by is None] == [early.invite.id], "a refused join leaves the invite alone"
 
 
 def test_removing_a_member_frees_a_seat_but_the_owner_stays(store):
@@ -222,7 +229,7 @@ def test_removing_a_member_frees_a_seat_but_the_owner_stays(store):
     assert store.delete_member(owner.id) is False
     assert store.delete_member(members[0].id) is True
     assert store.find_user(members[0].id) is None
-    assert store.create_invite(NOW).code
+    assert store.create_invite("Friend", NOW).code
 
 
 def test_ids_of_removed_accounts_tokens_and_invites_are_never_reused(store):
@@ -234,9 +241,9 @@ def test_ids_of_removed_accounts_tokens_and_invites_are_never_reused(store):
     revoked = store.create_token(sign_in(store, kept), "mac", NOW)
     store.delete_token(kept.id, revoked.token.id)
     assert store.create_token(sign_in(store, kept), "mac", NOW).token.id > revoked.token.id
-    deleted = store.create_invite(NOW)
+    deleted = store.create_invite("Friend", NOW)
     store.delete_invite(deleted.invite.id)
-    assert store.create_invite(NOW).invite.id > deleted.invite.id
+    assert store.create_invite("Friend", NOW).invite.id > deleted.invite.id
 
 
 def test_a_session_lasts_thirty_days_from_its_last_refresh(store):
@@ -268,7 +275,7 @@ def test_the_database_keeps_only_hashes(store, tmp_path):
     store.seed_owner("dayan", "the owner password", NOW)
     member = add_member(store, "bo")
     session = store.create_session(member.id, NOW)
-    invite = store.create_invite(NOW)
+    invite = store.create_invite("Friend", NOW)
     token = store.create_token(sign_in(store, member), "mac", NOW)
     raw = (tmp_path / "accounts.db").read_bytes()
     for secret in ("the owner password", PASSWORD, session, invite.code, token.secret):
@@ -487,3 +494,49 @@ def test_unknown_usernames_get_the_same_lockout(store):
     for _ in range(5):
         assert check_sign_in(store, lockout, "nobody", "guess", NOW) is None
     assert not lockout.reserve_attempt("nobody", NOW + 1)
+
+
+def test_a_reset_link_works_once_for_a_day_and_only_for_members(store):
+    store.seed_owner("dayan", "pw", NOW)
+    owner = store.find_owner()
+    member = add_member(store, "bo")
+    other = add_member(store, "cy")
+    token_owner = sign_in(store, member)
+    store.create_token(token_owner, "mac", NOW)
+    other_session = store.create_session(other.id, NOW)
+    member_session = store.create_session(member.id, NOW)
+    assert store.create_reset(owner.id, NOW) is None
+    older = store.create_reset(member.id, NOW)
+    made = store.create_reset(member.id, NOW)
+    assert (made.username, made.expires_at) == ("bo", NOW + RESET_TTL_S)
+    assert store.find_reset_user(older.code, NOW) is None, "the newer link replaces the older"
+    assert store.find_reset_user(made.code, NOW + RESET_TTL_S) is None, "a day at most"
+    assert store.find_reset_user(made.code, NOW) == member
+    assert store.reset_password(made.code, "a brand new password", NOW).username == "bo"
+    assert store.check_login("bo", "a brand new password") == member
+    assert store.find_session(member_session, NOW) is None, "every session of the account ends"
+    assert store.list_tokens(member.id) == [], "the account's Mac tokens go"
+    assert store.find_session(other_session, NOW) is not None, "nobody else is signed out"
+    with pytest.raises(ResetNotFound):
+        store.reset_password(made.code, "again and again", NOW)
+
+
+def test_a_made_up_reset_code_never_costs_a_scrypt(store, monkeypatch):
+    hashed = []
+    monkeypatch.setattr(accounts, "hash_password", lambda password: hashed.append(password) or "x")
+    with pytest.raises(ResetNotFound):
+        store.reset_password("made-up", "a brand new password", NOW)
+    assert hashed == []
+
+
+def test_an_older_accounts_file_gets_the_invite_labels(tmp_path):
+    path = tmp_path / "accounts.db"
+    old = sqlite3.connect(path)
+    old.executescript(
+        "CREATE TABLE invites (id INTEGER PRIMARY KEY AUTOINCREMENT, code_hash TEXT NOT NULL UNIQUE, created_at REAL NOT NULL, expires_at REAL NOT NULL);"
+        "INSERT INTO invites (code_hash, created_at, expires_at) VALUES ('abc', 1, 9999999999);"
+    )
+    old.commit()
+    old.close()
+    [kept] = AccountStore(path).list_invites(NOW)
+    assert (kept.label, kept.used_by, kept.used_at) == ("", None, None)

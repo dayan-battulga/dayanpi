@@ -1,0 +1,11 @@
+{
+  "about": "For comparing /reset/test to design/mockups/Reset.dc.html: a reset link the owner made for sam.",
+  "now": "2026-11-16T19:12:18-06:00",
+  "timezone": "America/Chicago",
+  "mockupOptions": {},
+  "routes": {
+    "POST /api/reset/check": {
+      "username": "sam"
+    }
+  }
+}

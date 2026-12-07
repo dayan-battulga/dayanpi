@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { AuthFrame } from "@/components/auth/AuthFrame";
 import { Field } from "@/components/shared/Field";
 import { FormNote, buildErrorNote, type Note } from "@/components/shared/FormNote";
@@ -77,6 +77,11 @@ export function LoginPage() {
             autoComplete="current-password"
             required
             aria-invalid={wrong || undefined}
+            aside={
+              <Link to="/forgot" className="field-aside">
+                Forgot password?
+              </Link>
+            }
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
@@ -96,7 +101,7 @@ export function LoginPage() {
         <button type="submit" className="button button-ink button-block" disabled={busy || waitLeft > 0}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        <p className="auth-foot">Invite only. Ask the owner for a link.</p>
+        <p className="auth-foot">New here? You need an invite link from the owner.</p>
       </form>
     </AuthFrame>
   );

@@ -102,3 +102,9 @@ it("never follows next off the site", async () => {
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(loadPage).toHaveBeenCalledWith("/");
 });
+
+it("has the way to a forgotten password next to its box, and says how newcomers get in", () => {
+  renderLogin("/login");
+  expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot");
+  expect(screen.getByText("New here? You need an invite link from the owner.")).toBeInTheDocument();
+});

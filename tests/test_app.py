@@ -103,7 +103,7 @@ def find_owner():
 def add_member(username="bo"):
     find_owner()  # the owner always comes first; after a member, seeding would do nothing
     now = time.time()
-    invite = auth_routes.accounts.create_invite(now)
+    invite = auth_routes.accounts.create_invite(username.title(), now)
     member = auth_routes.accounts.join(invite.code, username.title(), username, MEMBER_PASSWORD, now)
     return member
 
@@ -173,7 +173,7 @@ def test_dashboard_serves_every_file_it_links():
             assert response.status_code == 200, f"the sign-in page needs {path} before anyone signs in"
             assert response.headers["cache-control"] == "no-cache", path
         signed_out = stranger().get("/", follow_redirects=False)
-    assert (signed_out.status_code, signed_out.headers["location"]) == (303, "/login?next=%2F")
+    assert (signed_out.status_code, signed_out.headers["location"]) == (303, "/welcome")
 
 
 def test_every_tab_icon_loads_without_a_session():
@@ -1192,7 +1192,7 @@ def test_a_sign_in_from_my_devices_skips_the_lockout(monkeypatch, caplog, lock, 
 
 def test_joining_from_an_invite_signs_the_member_in():
     with open_client() as owner:
-        made = owner.post("/api/invites", json={}).json()
+        made = owner.post("/api/invites", json={"label": " Bo "}).json()
         listed = owner.get("/api/invites").json()
         newcomer = stranger()
         page = newcomer.get(f"/join/{made['code']}")
@@ -1200,7 +1200,7 @@ def test_joining_from_an_invite_signs_the_member_in():
         joined = newcomer.post("/api/join", json=body)
         me = newcomer.get("/api/me")
         reused = stranger().post("/api/join", json={**body, "username": "cy"})
-        second = owner.post("/api/invites", json={}).json()["code"]
+        second = owner.post("/api/invites", json={"label": "Cy"}).json()["code"]
         taken = stranger().post("/api/join", json={**body, "code": second})
         bad = [
             stranger().post("/api/join", json={**body, "code": second, **change}).status_code
@@ -1209,9 +1209,12 @@ def test_joining_from_an_invite_signs_the_member_in():
         add_member("cy")
         add_member("di")
         full = stranger().post("/api/join", json={**body, "code": second, "username": "ed"})
-        no_more = owner.post("/api/invites", json={})
-    assert set(made) == {"invite", "code"} and set(made["invite"]) == {"id", "created_at", "expires_at"}
+        no_more = owner.post("/api/invites", json={"label": "Ed"})
+        used = owner.get("/api/invites").json()["invites"]
+    assert set(made) == {"invite", "code"} and set(made["invite"]) == {"id", "label", "created_at", "expires_at", "used_by", "used_at"}
+    assert (made["invite"]["label"], made["invite"]["used_by"]) == ("Bo", None)
     assert listed == {"invites": [made["invite"]]}
+    assert [(invite["label"], invite["used_by"]) for invite in used[:2]] == [("Bo", "bo.b"), ("Cy", None)], "a used invite says who it made"
     assert (page.status_code, page.text) == (200, app.INDEX_PAGE.read_text())
     assert joined.status_code == 200 and COOKIE in joined.headers["set-cookie"]
     assert joined.json()["user"] == {"id": joined.json()["user"]["id"], "username": "bo.b", "display_name": "Bo", "role": "member"}
@@ -1221,6 +1224,58 @@ def test_joining_from_an_invite_signs_the_member_in():
     assert bad == [422, 422, 422, 422]
     assert (full.status_code, full.json()) == (403, {"detail": "the room is full"})
     assert (no_more.status_code, no_more.json()) == (403, {"detail": "the room is full"})
+
+
+def test_a_labeled_invite_says_hi_on_its_join_page_and_nothing_to_anyone_else():
+    with open_client() as owner:
+        code = owner.post("/api/invites", json={"label": "Maya"}).json()["code"]
+        checked = stranger().post("/api/join/check", json={"code": code})
+        wrong = stranger().post("/api/join/check", json={"code": code + "x"})
+        stranger().post("/api/join", json={"code": code, "display_name": "Maya", "username": "maya", "password": MEMBER_PASSWORD})
+        used = stranger().post("/api/join/check", json={"code": code})
+        last = owner.post("/api/invites", json={"label": "Noor"}).json()["code"]
+        add_member("cy")
+        add_member("di")
+        full = stranger().post("/api/join/check", json={"code": last})
+    assert checked.json() == {"label": "Maya", "by": find_owner().display_name}
+    assert (wrong.status_code, wrong.json()) == (404, {"detail": "this invite doesn't work any more"})
+    assert (used.status_code, used.json()) == (404, {"detail": "this invite doesn't work any more"})
+    assert (full.status_code, full.json()) == (403, {"detail": "the room is full"}), "a full room says so before the form"
+
+
+def test_a_reset_link_sets_a_new_password_once_and_signs_the_account_out_everywhere():
+    member = add_member()
+    elsewhere = let_in(stranger(), member)
+    token = elsewhere.post("/api/tokens", json={"name": "mac"}).json()["secret"]
+    with open_client() as owner:
+        older = owner.post(f"/api/accounts/{member.id}/reset", json={}).json()
+        made = owner.post(f"/api/accounts/{member.id}/reset", json={}).json()
+        for_the_owner = owner.post(f"/api/accounts/{find_owner().id}/reset", json={})
+    checked = stranger().post("/api/reset/check", json={"code": made["code"]})
+    replaced = stranger().post("/api/reset/check", json={"code": older["code"]})
+    short = stranger().post("/api/reset", json={"code": made["code"], "password": "x" * 9})
+    still_works = elsewhere.get("/api/me").status_code
+    browser = stranger()
+    reset = browser.post("/api/reset", json={"code": made["code"], "password": "a fresh password"})
+    again = stranger().post("/api/reset", json={"code": made["code"], "password": "another password"})
+    mac = stranger(headers={"Authorization": f"Bearer {token}"}).get("/api/mac/tracking")
+    assert set(made) == {"username", "expires_at", "code"} and made["username"] == member.username
+    assert (for_the_owner.status_code, for_the_owner.json()) == (404, {"detail": "no such member"})
+    assert checked.json() == {"username": member.username}
+    assert replaced.status_code == 404, "a newer link replaces the older one"
+    assert short.status_code == 422 and still_works == 200, "nothing changes until the link is used"
+    assert reset.status_code == 200 and reset.json()["user"]["username"] == member.username
+    assert browser.get("/api/me").status_code == 200, "the link signs this browser in"
+    assert elsewhere.get("/api/me").status_code == 401 and mac.status_code == 401, "every other session and token ends"
+    assert (again.status_code, again.json()) == (404, {"detail": "this reset link doesn't work any more"})
+    assert stranger().post("/api/login", json={"username": member.username, "password": "a fresh password"}).status_code == 200
+
+
+def test_signed_out_the_front_door_is_the_welcome_page():
+    front = stranger().get("/", follow_redirects=False)
+    with_query = stranger().get("/?x=1", follow_redirects=False)
+    assert (front.status_code, front.headers["location"]) == (303, "/welcome")
+    assert (with_query.status_code, with_query.headers["location"]) == (303, "/login?next=%2F%3Fx%3D1")
 
 
 def test_your_own_name_and_password():
@@ -1378,6 +1433,9 @@ ACCESS = {
     ("POST", "/api/login"): ("/api/login", {"username": "nobody", "password": "nope"}, 401, 401, 401),
     ("POST", "/api/logout"): ("/api/logout", {}, 200, 200, 200),
     ("POST", "/api/join"): ("/api/join", {"code": "nope", "display_name": "Ed", "username": "ed", "password": "x" * 10}, 404, 404, 404),
+    ("POST", "/api/join/check"): ("/api/join/check", {"code": "nope"}, 404, 404, 404),
+    ("POST", "/api/reset/check"): ("/api/reset/check", {"code": "nope"}, 404, 404, 404),
+    ("POST", "/api/reset"): ("/api/reset", {"code": "nope", "password": "x" * 10}, 404, 404, 404),
     ("GET", "/api/me"): ("/api/me", None, 401, 200, 200),
     ("PATCH", "/api/me"): ("/api/me", {"display_name": "Still Me"}, 401, 200, 200),
     ("POST", "/api/me/password"): ("/api/me/password", {"current_password": "wrong", "new_password": "x" * 10}, 401, 400, 400),
@@ -1385,10 +1443,11 @@ ACCESS = {
     ("POST", "/api/tokens"): ("/api/tokens", {"name": "mac"}, 401, 200, 200),
     ("DELETE", "/api/tokens/{token_id}"): ("/api/tokens/999999", {}, 401, 404, 404),
     ("GET", "/api/invites"): ("/api/invites", None, 401, 403, 200),
-    ("POST", "/api/invites"): ("/api/invites", {}, 401, 403, 200),
+    ("POST", "/api/invites"): ("/api/invites", {"label": " "}, 401, 403, 422),
     ("DELETE", "/api/invites/{invite_id}"): ("/api/invites/999999", {}, 401, 403, 404),
     ("GET", "/api/accounts"): ("/api/accounts", None, 401, 403, 200),
     ("DELETE", "/api/accounts/{account_id}"): ("/api/accounts/999999", {}, 401, 403, 404),
+    ("POST", "/api/accounts/{account_id}/reset"): ("/api/accounts/999999/reset", {}, 401, 403, 404),
     ("GET", "/api/stats"): ("/api/stats", None, 401, 403, 200),
     ("GET", "/api/health"): ("/api/health", None, 200, 200, 200),
     ("GET", "/api/focus"): ("/api/focus", None, 401, 200, 200),
@@ -1427,7 +1486,10 @@ ACCESS = {
     ("GET", "/video"): ("/video", None, 401, 404, 200),
     ("GET", "/video/side"): ("/video/side", None, 401, 404, 200),
     ("GET", "/login"): ("/login", None, 200, 200, 200),
+    ("GET", "/welcome"): ("/welcome", None, 200, 200, 200),
+    ("GET", "/forgot"): ("/forgot", None, 200, 200, 200),
     ("GET", "/join/{code}"): ("/join/abc_DEF-123", None, 200, 200, 200),
+    ("GET", "/reset/{code}"): ("/reset/abc_DEF-123", None, 200, 200, 200),
     ("GET", "/settings"): ("/settings", None, 303, 200, 200),
     ("GET", "/me"): ("/me", None, 303, 200, 200),
     ("GET", "/pi"): ("/pi", None, 303, 200, 200),  # members get the page too; it sends them on to /me
@@ -1435,7 +1497,7 @@ ACCESS = {
     ("GET", "/track/test"): ("/track/test", None, 303, 200, 200),
     ("GET", "/sign"): ("/sign", None, 303, 200, 200),  # the desk sign: signed in only
     ("GET", "/api/models/{name}"): ("/api/models/palm_detection_mediapipe_2023feb.onnx", None, 401, 200, 200),
-    ("GET", "/"): ("/", None, 303, 200, 200),  # the static mount: the dashboard and its files
+    ("GET", "/"): ("/", None, 303, 200, 200),  # the static mount: the dashboard and its files (signed out, the welcome page)
 }
 
 
@@ -1454,7 +1516,8 @@ def test_every_route_has_an_access_rule_and_keeps_it(monkeypatch):
     for (method, route), (path, body, *expected) in ACCESS.items():
         got = []
         for user in (None, member, owner):
-            app.write_allowances.clear()  # the limit has its own tests; here it's only the door
+            app.write_allowances.clear()  # the limits have their own tests; here it's only the door
+            monkeypatch.setattr(auth_routes, "stranger_sign_ins", TokenBucket(auth_routes.STRANGER_SIGN_INS_PER_S, auth_routes.STRANGER_SIGN_IN_BURST))
             client = stranger() if user is None else let_in(stranger(), user)
             got.append(client.request(method, path, json=body, follow_redirects=False).status_code)
         assert got == expected, f"{method} {route}: no session, member, owner"
@@ -1467,7 +1530,7 @@ def test_the_owner_only_reads_turn_a_member_away():
         assert (reply.status_code, reply.json()) == (403, {"detail": "only the owner can do that"}), path
 
 
-@pytest.mark.parametrize("path", ["/login", "/join/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/people/sam"])
+@pytest.mark.parametrize("path", ["/login", "/welcome", "/forgot", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/people/sam"])
 def test_the_page_routes_serve_the_page(path):
     signed_in = let_in(stranger(), find_owner()).get(path)
     signed_out = stranger().get(path, follow_redirects=False)
@@ -1507,7 +1570,7 @@ def test_every_page_is_cross_origin_isolated_so_the_camera_runs_anywhere():
     pages = [path for (method, _), (path, *_rest) in ACCESS.items() if method == "GET" and not path.startswith(("/api/", "/video", "/assets/"))]
     # The camera's worker is an asset, and in an isolated page a worker only starts when its own script says COEP too.
     paths = [*pages, "/", asset, "/api/focus", "/api/models/yolo26n_480x640.onnx"]
-    signed_out = ["/login", "/join/abc_DEF-123", "/me"]
+    signed_out = ["/login", "/welcome", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/me"]
     headers = {path: client.get(path).headers for path in paths} | {f"signed out {path}": stranger().get(path, follow_redirects=False).headers for path in signed_out}
     assert {path: (seen.get("cross-origin-opener-policy"), seen.get("cross-origin-embedder-policy")) for path, seen in headers.items()} == {
         path: ("same-origin", "require-corp") for path in headers
@@ -1531,7 +1594,8 @@ def test_only_exact_paths_are_public():
     # httpx tidies "..", so these go straight to the check instead of through a client.
     assert app.is_public("GET", "/assets/index-abc.js") and app.is_public("HEAD", "/login")
     assert app.is_public("POST", "/api/join") and not app.is_public("GET", "/api/join")
-    closed = ["/assets/../index.html", "/assets/a/../../api/stats", "/assets\\..\\x", "/login/", "/api/health/x", "/join/a/b", "/join/", "/assetsx/a.js", "/api/login"]
+    assert app.is_public("POST", "/api/reset") and app.is_public("GET", "/reset/abc") and not app.is_public("POST", "/api/accounts/2/reset")
+    closed = ["/assets/../index.html", "/assets/a/../../api/stats", "/assets\\..\\x", "/login/", "/api/health/x", "/join/a/b", "/join/", "/reset/", "/reset/a/b", "/welcome/", "/assetsx/a.js", "/api/login"]
     assert [path for path in closed if app.is_public("GET", path)] == []
     assert not app.is_public("POST", "/api/todos") and not app.is_public("DELETE", "/api/logout")
 
@@ -1713,7 +1777,8 @@ def test_the_access_log_never_shows_an_invite_code():
     with keep_access_lines() as seen:
         # A stray "/" on a pasted link misses the join page, so the sign-in redirect carries the code in its query.
         redirect = stranger().get("/join/SECRETcode-123/", follow_redirects=False).headers["location"]
-        for path in ("/join/SECRETcode-123", "/join/SECRETcode-123/", redirect, "/login?next=/join/SECRETcode-123&x=1", "/api/focus"):
+        paths = ("/join/SECRETcode-123", "/join/SECRETcode-123/", redirect, "/login?next=/join/SECRETcode-123&x=1", "/reset/SECRETreset-9", "/login?next=%2Freset%2FSECRETreset-9%2F", "/api/focus")
+        for path in paths:
             log_access("GET", path, 200)
     assert redirect == "/login?next=%2Fjoin%2FSECRETcode-123%2F"
     assert [line.split('"')[1] for line in seen] == [
@@ -1721,6 +1786,8 @@ def test_the_access_log_never_shows_an_invite_code():
         "GET /join/… HTTP/1.1",
         "GET /login?next=%2Fjoin%2F… HTTP/1.1",
         "GET /login?next=/join/…&x=1 HTTP/1.1",
+        "GET /reset/… HTTP/1.1",
+        "GET /login?next=%2Freset%2F… HTTP/1.1",
         "GET /api/focus HTTP/1.1",
     ]
     assert not any("SECRET" in line for line in seen)
@@ -2174,7 +2241,7 @@ def test_removing_someone_moves_their_desk_aside_and_the_name_starts_empty():
     from dayanpi.focus.tracker import format_day
 
     def join_as_bo(owner_client):
-        code = owner_client.post("/api/invites", json={}).json()["code"]
+        code = owner_client.post("/api/invites", json={"label": "Ed"}).json()["code"]
         newcomer = stranger()
         joined = newcomer.post("/api/join", json={"code": code, "display_name": "Bo", "username": "bo", "password": MEMBER_PASSWORD})
         return newcomer, joined.json()["user"]["id"]

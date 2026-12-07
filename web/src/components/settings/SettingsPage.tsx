@@ -18,7 +18,7 @@ const SECTIONS = [
   { id: "camera", name: "Camera", ownerOnly: false },
   { id: "voice", name: "Voice and bedtime", ownerOnly: false },
   { id: "mac", name: "Mac helper", ownerOnly: false },
-  { id: "room", name: "Room and invites", ownerOnly: true },
+  { id: "room", name: "People and invites", ownerOnly: true },
 ] as const;
 
 type SectionId = (typeof SECTIONS)[number]["id"];

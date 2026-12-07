@@ -1,7 +1,12 @@
 {
-  "about": "For comparing /join/test to design/mockups/Join.dc.html. Nothing is called until you press Join the room.",
+  "about": "For comparing /join/test to design/mockups/Join.dc.html: an invite labeled for Maya, sent by Dayan.",
   "now": "2026-11-16T19:12:18-06:00",
   "timezone": "America/Chicago",
   "mockupOptions": {},
-  "routes": {}
+  "routes": {
+    "POST /api/join/check": {
+      "label": "Maya",
+      "by": "Dayan"
+    }
+  }
 }

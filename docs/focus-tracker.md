@@ -215,7 +215,7 @@ The site is a few pages inside one frame now (the look comes from the mockups in
 | **Their desk** (`/people/<username>`) | everyone | Someone else's desk, read-only, built from what they share. Your own name takes you to your desk. See [Seeing the others](#seeing-the-others-nudges-and-the-group-calendar-study-room-step-6-part-2). |
 | **Desk** (`/me`) | everyone | Your day: the state, timer, timeline and totals with the Mac line at the top, then the to-do list with Apps next to it, and the calendar. |
 | **Pi** (`/pi`) | you | **Cameras**: one feed at a time (the **Side** / **Front** button switches, and only the one showing streams), hidden behind a veil until you press **Peek**, with the boxes over it and the latest readings under it. Off your own Tailscale devices they're locked. Then **The Pi**: temperature, CPU, memory and uptime, rolling to each new number. An amber **Undervoltage** warning shows up there while the power supply sags. Members don't get the tab, and typing the address just lands them on their desk. |
-| **Settings** (`/settings`) | everyone | A list of sections on the left (pills on a phone): Profile (name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from, and for you where your room picture comes from), Voice and bedtime, Mac helper (the **Track apps and sites** switch, just for you, and the helper's tokens), and for you Room and invites. |
+| **Settings** (`/settings`) | everyone | A list of sections on the left (pills on a phone): Profile (name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from, and for you where your room picture comes from), Voice and bedtime, Mac helper (the **Track apps and sites** switch, just for you, and the helper's tokens), and for you People and invites. |
 | **Desk sign** (`/sign`) | everyone, signed in | Full screen, no frame: your state, its big timer and your current to-do, with the room's lamps along the bottom. Made for an old iPad standing on the desk. See [The desk sign](#the-desk-sign). |
 | **Sign in**, **Join** (`/login`, `/join/<code>`) | anyone | Just the wordmark and the theme button on top. |
 
@@ -260,7 +260,7 @@ The single keys only work when you're not typing in a box, so typing "n" into a 
 
 ## The room and sharing (study room step 6, part 1)
 
-`/` is the room now: a seat for each account (up to 4, two by two, two columns of smaller ones on a phone), yours first and called **You**, and an open seat for each free spot. On your open seats you get **Invite**, which opens Settings → Room and invites; a member's open seats are just empty, since only you can invite. When nobody else has an account yet it says **Just you for now** instead.
+`/` is the room now: a seat for each account (up to 4, two by two, two columns of smaller ones on a phone), yours first and called **You**, and an open seat for each free spot. On your open seats you get **Invite**, which opens Settings → People and invites; a member's open seats are just empty, since only you can invite. When nobody else has an account yet it says **Just you for now** instead.
 
 Each seat has:
 

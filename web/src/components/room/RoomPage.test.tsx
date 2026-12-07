@@ -118,12 +118,12 @@ it("shows someone who isn't here as offline, without a timer", async () => {
   expect(screen.getByText("focused today")).toBeInTheDocument(); // just you here
 });
 
-it("gives the owner Invite on each open seat, which opens Settings → Room and invites", async () => {
+it("gives the owner Invite on each open seat, which opens Settings → People and invites", async () => {
   const user = openRoom(OWNER, [ME, SAM]);
   const open = await screen.findAllByRole("article", { name: "Open seat" });
   expect(open).toHaveLength(2);
   await user.click(within(open[0]).getByRole("link", { name: "Invite" }));
-  expect(await screen.findByRole("region", { name: "Room and invites" })).toBeInTheDocument();
+  expect(await screen.findByRole("region", { name: "People and invites" })).toBeInTheDocument();
   expect(screen.getByRole("status", { name: "Path" })).toHaveTextContent("/settings");
 });
 

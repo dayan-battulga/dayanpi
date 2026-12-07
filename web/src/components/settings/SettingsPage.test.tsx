@@ -14,7 +14,7 @@ vi.mock("@/lib/navigation", () => ({ loadPage: vi.fn() }));
 const DAY = 86400;
 const MADE = 1_763_250_000;
 const TOKEN = { id: 7, name: "MacBook", created_at: MADE, last_used_at: null };
-const INVITE = { id: 3, created_at: MADE, expires_at: MADE + 7 * DAY };
+const INVITE = { id: 3, label: "Kim", created_at: MADE, expires_at: Date.now() / 1000 + 6 * DAY - 60, used_by: null, used_at: null };
 const SAM: Account = { ...MEMBER, created_at: MADE };
 
 function serveSettings(me: User, accounts: Account[] = [{ ...OWNER, created_at: MADE }, SAM], extra: Record<string, Route> = {}) {
@@ -61,7 +61,7 @@ it("starts on Profile, and the list picks a section, marked, rising in fresh", a
   serveSettings(OWNER);
   const user = renderSettings();
   expect(await screen.findByRole("region", { name: "Profile" })).toBeInTheDocument();
-  expect(sectionNames()).toEqual(["Profile", "To-dos", "Sharing", "Camera", "Voice and bedtime", "Mac helper", "Room and invites"]);
+  expect(sectionNames()).toEqual(["Profile", "To-dos", "Sharing", "Camera", "Voice and bedtime", "Mac helper", "People and invites"]);
   expect(screen.getByRole("button", { name: "Profile" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByLabelText("Name")).toHaveValue("Dayan");
   const before = document.querySelector(".settings-section");
@@ -79,10 +79,10 @@ it("starts on Profile, and the list picks a section, marked, rising in fresh", a
 it("shows the owner the invites and the accounts", async () => {
   serveSettings(OWNER);
   const user = renderSettings();
-  const room = await openSection(user, "Room and invites");
+  const room = await openSection(user, "People and invites");
   expect(await room.findByText("Sam")).toBeInTheDocument();
-  expect(room.getByText("2 of 4 seats")).toBeInTheDocument();
-  expect(within(room.getByRole("list", { name: "Open invites" })).getAllByRole("listitem")).toHaveLength(1);
+  expect(room.getByText("2 of 4 accounts")).toBeInTheDocument();
+  expect(within(room.getByRole("list", { name: "Invites" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["For Kim6 days leftCancel"]);
 });
 
 it("shows a member only their own things, and never asks for the owner's lists", async () => {
@@ -269,29 +269,55 @@ it("shows a new token's secret once, and revokes a token with a JSON DELETE", as
   expect(mac.queryByText("MacBook")).toBeNull();
 });
 
-it("makes an invite and shows its whole link once", async () => {
-  serveSettings(OWNER, undefined, { "POST /api/invites": answer({ invite: { id: 4, created_at: MADE + DAY, expires_at: MADE + 8 * DAY }, code: "abc_DEF-123" }) });
+it("makes an invite for someone by name and shows its whole link once", async () => {
+  const made = { id: 4, label: "Noor", created_at: MADE + DAY, expires_at: MADE + 8 * DAY, used_by: null, used_at: null };
+  const sent = serveSettings(OWNER, undefined, { "POST /api/invites": answer({ invite: made, code: "abc_DEF-123" }) });
   const user = renderSettings();
-  const room = await openSection(user, "Room and invites");
-  await user.click(room.getByRole("button", { name: "New invite" }));
-  expect(await room.findByRole("textbox", { name: "Invite link" })).toHaveValue(`${window.location.origin}/join/abc_DEF-123`);
-  expect(within(room.getByRole("list", { name: "Open invites" })).getAllByRole("listitem")).toHaveLength(2);
+  const room = await openSection(user, "People and invites");
+  expect(room.getByRole("button", { name: "Make invite" })).toBeDisabled(); // a name first
+  await user.type(room.getByLabelText("Who’s it for?"), "Noor");
+  await user.click(room.getByRole("button", { name: "Make invite" }));
+  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/invites", body: { label: "Noor" } });
+  expect(await room.findByRole("textbox", { name: "Invite link for Noor" })).toHaveValue(`${window.location.origin}/join/abc_DEF-123`);
+  expect(room.getByText("Noor’s join page will say “Hi, Noor” and fill in the name.")).toBeInTheDocument();
+  expect(within(room.getByRole("list", { name: "Invites" })).getAllByRole("listitem")).toHaveLength(2);
 });
 
-it("says when the room is full", async () => {
+it("says who used an invite, with nothing left to cancel", async () => {
+  const used = { ...INVITE, used_by: "maya", used_at: MADE + DAY };
+  serveSettings(OWNER, undefined, { "GET /api/invites": answer({ invites: [used] }) });
+  const user = renderSettings();
+  const room = await openSection(user, "People and invites");
+  const [row] = within(await room.findByRole("list", { name: "Invites" })).getAllByRole("listitem");
+  expect(row).toHaveTextContent(/^For KimUsed by maya · /);
+  expect(within(row).queryByRole("button")).toBeNull();
+});
+
+it("makes a member a reset link to send them, and never one for the owner", async () => {
+  const sent = serveSettings(OWNER, undefined, { "POST /api/accounts/2/reset": answer({ username: "sam", expires_at: MADE + DAY, code: "R3set_code-x" }) });
+  const user = renderSettings();
+  const room = await openSection(user, "People and invites");
+  expect(room.queryByRole("button", { name: /reset link for Dayan/ })).toBeNull();
+  await user.click(await room.findByRole("button", { name: "Make a reset link for Sam" }));
+  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/accounts/2/reset", body: {} });
+  expect(await room.findByRole("textbox", { name: "Reset link for sam" })).toHaveValue(`${window.location.origin}/reset/R3set_code-x`);
+  expect(room.getByText("Their password and Mac tokens stay as they are until they use it.")).toBeInTheDocument();
+});
+
+it("says when every account is taken", async () => {
   const four = [OWNER, MEMBER, { ...MEMBER, id: 3, username: "kim" }, { ...MEMBER, id: 4, username: "lee" }].map((account) => ({ ...account, created_at: MADE }));
   serveSettings(OWNER, four);
   const user = renderSettings();
-  const room = await openSection(user, "Room and invites");
-  expect(await room.findByText(/The room is full/)).toBeInTheDocument();
-  expect(room.getByText("4 of 4 seats")).toBeInTheDocument();
-  expect(room.getByRole("button", { name: "New invite" })).toBeDisabled();
+  const room = await openSection(user, "People and invites");
+  expect(await room.findByText(/Every account is taken/)).toBeInTheDocument();
+  expect(room.getByText("4 of 4 accounts")).toBeInTheDocument();
+  expect(room.getByRole("button", { name: "Make invite" })).toBeDisabled();
 });
 
 it("removes a member only after a second click", async () => {
   const sent = serveSettings(OWNER, undefined, { "DELETE /api/accounts/2": answer({ status: "ok" }) });
   const user = renderSettings();
-  const room = await openSection(user, "Room and invites");
+  const room = await openSection(user, "People and invites");
   await user.click(await room.findByRole("button", { name: "Remove Sam" }));
   expect(sent.some((request) => request.method === "DELETE")).toBe(false);
   expect(room.queryByRole("button", { name: /Remove Dayan/ })).toBeNull();
@@ -305,7 +331,7 @@ it("removes a member only after a second click", async () => {
 it("keeps keyboard focus in the row through both steps of a remove", async () => {
   serveSettings(OWNER);
   const user = renderSettings();
-  const room = await openSection(user, "Room and invites");
+  const room = await openSection(user, "People and invites");
   (await room.findByRole("button", { name: "Remove Sam" })).focus();
 
   await user.keyboard("{Enter}");

@@ -174,8 +174,19 @@
       "invites": [
         {
           "id": 2,
+          "label": "Maya",
           "created_at": 1794758400,
-          "expires_at": 1795363200
+          "expires_at": 1795363200,
+          "used_by": null,
+          "used_at": null
+        },
+        {
+          "id": 1,
+          "label": "Leo",
+          "created_at": 1794499200,
+          "expires_at": 1795104000,
+          "used_by": "leo",
+          "used_at": 1794585600
         }
       ]
     },
@@ -207,8 +218,11 @@
     "POST /api/invites": {
       "invite": {
         "id": 3,
+        "label": "Noor",
         "created_at": 1794877938,
-        "expires_at": 1795479138
+        "expires_at": 1795479138,
+        "used_by": null,
+        "used_at": null
       },
       "code": "7Hq2fk"
     },
@@ -270,6 +284,11 @@
       "paused": true,
       "spoken": null,
       "send_picture": false
+    },
+    "POST /api/accounts/2/reset": {
+      "username": "sam",
+      "expires_at": 1794964338,
+      "code": "R2D7qw8N"
     }
   }
 }

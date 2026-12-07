@@ -286,6 +286,20 @@ ol {
   font-size: 13px;
 }
 
+/* The rows' last, lesser action (Cancel an invite, Remove someone): just muted text until you point at it. */
+.button-quiet {
+  padding: 0 12px;
+  color: var(--muted);
+  font-weight: 500;
+  transition:
+    transform 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+
+.button-quiet:hover {
+  color: var(--ink);
+}
+
 .button-block {
   display: flex;
   width: 100%;
@@ -299,6 +313,31 @@ ol {
   display: block;
   color: var(--muted);
   font-size: 13px;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-aside {
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+  transition: color 0.2s var(--ease);
+}
+
+.field-aside:hover,
+.field-aside:focus-visible {
+  color: var(--ink);
+}
+
+.field-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .field-input {
@@ -366,7 +405,7 @@ ol {
   display: grid;
   flex: 1;
   place-items: center;
-  padding: 24px 16px 120px;
+  padding: 24px 20px 120px;
 }
 
 .auth-card {
@@ -439,41 +478,316 @@ ol {
   text-align: center;
 }
 
-.join-seat {
+/* Who sent the invite, over its "Hi, Maya" (Auth.dc.html's join). */
+.auth-kicker {
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-kicker + .auth-title {
+  margin-top: 6px;
+}
+
+/* A reset link's page: whose account it's for, in a small pill with the key. */
+.auth-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 13px;
+}
+
+.auth-badge + .auth-title {
+  margin-top: 20px;
+}
+
+/* Forgot password: the key in a soft tile, then the two steps in a card. */
+.auth-card.auth-forgot {
+  max-width: 380px;
+}
+
+.auth-tile {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
+  background: var(--sunken);
+  color: var(--ink);
+}
+
+.auth-steps {
+  margin-top: 28px;
+  padding: 6px 16px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  list-style: none;
+}
+
+.auth-steps li {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin-top: 28px;
-  color: var(--muted);
+  gap: 12px;
+  min-height: 52px;
   font-size: 14px;
 }
 
-.join-seat + .auth-fields {
-  margin-top: 24px;
+.auth-steps li + li {
+  border-top: 1px solid var(--line);
 }
 
-.join-seat-avatar {
+.auth-step-number {
   display: grid;
+  flex: none;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 24px;
+  height: 24px;
   border-radius: 999px;
-  background: var(--surface);
-  box-shadow:
-    0 0 0 2px var(--bg),
-    0 0 0 4px var(--work);
-  color: var(--ink);
-  font-size: 24px;
-  font-weight: 600;
+  background: var(--sunken);
+  font-family: var(--font-mono);
+  font-size: 12px;
 }
 
-/* An invite that's used up, or a full room: the form gives way to why, and the way back. */
+/* An invite or a reset link that's used up, or a full room: the form gives way to why, and the way back. */
+.auth-gone .auth-dot {
+  background: var(--warm);
+}
+
+.auth-gone .auth-dot::after {
+  content: none;
+}
+
 .auth-gone .auth-intro {
   margin-top: 10px;
 }
 
 .auth-gone .button-block {
   margin-top: 28px;
+}
+
+/* ---------- the welcome page (components/auth/WelcomePage.tsx): Main.dc.html, the front door when signed out ---------- */
+
+.welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.welcome-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 0.2s var(--ease);
+}
+
+.welcome-link:hover {
+  background: var(--sunken);
+}
+
+.welcome-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 24px 48px;
+  text-align: center;
+}
+
+.welcome-main > * {
+  --rise-y: 12px;
+  --rise-blur: 4px;
+  animation: rise 0.8s var(--ease) both;
+}
+
+.welcome-main > :nth-child(2) {
+  animation-delay: 0.06s;
+}
+
+.welcome-main > :nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+.welcome-main > :nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+.welcome-main > .welcome-invite {
+  animation-duration: 0.45s;
+  animation-delay: 0s;
+}
+
+.welcome-lamps {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+/* Each lamp's glow is its own layer breathing in opacity only, like the seats', so it never repaints. */
+.welcome-lamp {
+  --lamp: var(--focus-lamp, var(--work));
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--lamp);
+}
+
+.welcome-lamp::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 7px color-mix(in srgb, var(--lamp) 14%, transparent),
+    0 0 34px -4px color-mix(in srgb, var(--lamp) 70%, transparent);
+  opacity: 0.25;
+  animation: lamp 6s ease-in-out infinite;
+}
+
+.welcome-lamp[data-lamp="sky"]::before {
+  animation-delay: -2s;
+}
+
+.welcome-lamp[data-lamp="pink"]::before {
+  animation-delay: -4s;
+}
+
+.welcome-lamp[data-lamp="phone"] {
+  --lamp: var(--phone);
+}
+
+.welcome-lamp[data-lamp="phone"]::before {
+  animation-duration: 2.4s;
+}
+
+.welcome-lamp[data-lamp="away"] {
+  --lamp: var(--away);
+  opacity: 0.55;
+}
+
+.welcome-lamp[data-lamp="open"] {
+  width: 20px;
+  height: 20px;
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+}
+
+.welcome-lamp:is([data-lamp="away"], [data-lamp="open"])::before {
+  content: none;
+}
+
+.welcome-title {
+  max-width: 920px;
+  margin-top: 44px;
+  font-size: clamp(48px, 7vw, 96px);
+  font-weight: 600;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.welcome-intro {
+  max-width: 520px;
+  margin-top: 22px;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.welcome-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 34px;
+}
+
+.welcome-button {
+  min-width: 140px;
+  height: 48px;
+  padding: 0 24px;
+  font-size: 15px;
+}
+
+.welcome-invite {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 440px;
+  margin-top: 16px;
+}
+
+.welcome-invite .field-input {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+.welcome-invite .button {
+  height: 48px;
+  padding: 0 20px;
+}
+
+.welcome-wrong {
+  flex-basis: 100%;
+  text-align: left;
+}
+
+.welcome-points {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  width: 100%;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 32px 28px;
+}
+
+.welcome-point {
+  padding: 20px 22px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.welcome-point > svg {
+  color: var(--work);
+}
+
+.welcome-point-title {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.welcome-point-text {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.welcome-foot {
+  padding: 0 32px 24px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+@media (max-width: 639px) {
+  .welcome-points {
+    padding: 0 20px 24px;
+  }
 }
 
 /* ---------- the camera test (components/track/TrackTestPage.tsx): a tool with no mockup, in the sign-in frame ---------- */
@@ -1711,7 +2025,113 @@ number-flow-react {
 .person-name {
   flex: 1;
   min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.person-meta {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.person-item {
+  border-bottom: 1px solid var(--line);
+}
+
+.person-item .person-row {
+  border-bottom: 0;
+}
+
+.person-item .invite-card {
+  margin: 0 0 14px;
+}
+
+.person-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* People.dc.html: the next part of the same settings page (Invites, then People), 44 px down. */
+.settings-more {
+  margin-top: 44px;
+}
+
+.settings-hint.is-tight {
+  margin-top: 4px;
+  font-size: 13px;
+}
+
+.invite-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.invite-form > div {
+  flex: 1 1 260px;
+}
+
+.invite-form .button {
+  height: 48px;
+  padding: 0 20px;
+}
+
+/* A link shown once: who it's for, the link to copy and what happens when it's opened. */
+.invite-card {
+  --rise-y: 8px;
+  --rise-blur: 3px;
+  margin-top: 16px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+  animation: rise 0.5s var(--ease) both;
+}
+
+.invite-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.invite-card-title {
   font-size: 15px;
+  font-weight: 600;
+}
+
+.invite-card .copy-box {
+  margin-top: 10px;
+}
+
+.invite-card .copy-meta:empty {
+  display: none;
+}
+
+.invite-card-note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.invite-for {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.setting-row[data-used] .invite-for {
+  color: var(--muted);
 }
 
 /* Something shown once, a token or an invite link (settings/CopyField.tsx). */
