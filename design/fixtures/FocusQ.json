@@ -1,9 +1,9 @@
 {
-  "about": "For comparing / to design/mockups/FocusQ.dc.html (--width=1440): the Room with the focus queue in the right panel. Problem set 3 is 18:05 into its 30 minutes, CS 571 project demo is next, and two more follow with 5 minute breaks. The clock is fixed, so the stopwatch holds still.",
+  "about": "For comparing / to design/mockups/FocusQ.dc.html (--width=1440), the Dial board: the Room with the focus queue in the right panel. Problem set 3 is 18:05 into its 30 minutes on the dial, CS 571 project demo is up next, and two more follow with 5 minute breaks. The clock is fixed, so the stopwatch holds still. FocusQ-over, FocusQ-paused and FocusQ-break are the same queue past its time, paused, and on the break after Problem set 3.",
   "now": "2026-11-16T19:58:05-06:00",
   "timezone": "America/Chicago",
   "mockupOptions": {
-    "moment": "on track"
+    "moment": "Running"
   },
   "stream": {
     "temperature_celsius": 51.3,

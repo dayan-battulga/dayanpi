@@ -1,9 +1,9 @@
 {
-  "about": "For comparing / to design/mockups/Folded.dc.html (--width=1440): the panel folded to its strip, with To-dos and the focus queue's FocusQ button, whose ring shows Problem set 3 18 minutes into its 30.",
+  "about": "For comparing / to design/mockups/FocusQ.dc.html (--width=1440), the Dial board's Folded moment: the panel folded to its strip, with To-dos and the focus queue's FocusQ button, whose little ring shows Problem set 3 18 minutes into its 30. `compare Folded / --mockup=FocusQ --width=1440`.",
   "now": "2026-11-16T19:58:05-06:00",
   "timezone": "America/Chicago",
   "mockupOptions": {
-    "moment": "on track"
+    "moment": "Folded"
   },
   "stream": {
     "temperature_celsius": 51.3,

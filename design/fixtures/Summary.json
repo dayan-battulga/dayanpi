@@ -1,8 +1,10 @@
 {
-  "about": "For comparing / to design/mockups/Summary.dc.html (--width=1440): the focus queue's summary after four tasks, two of them over their time.",
+  "about": "For comparing / to design/mockups/FocusQ.dc.html (--width=1440), the Dial board's All done moment: the focus queue's summary after four tasks, two of them over their time. `compare Summary / --mockup=FocusQ --width=1440`.",
   "now": "2026-11-16T19:58:05-06:00",
   "timezone": "America/Chicago",
-  "mockupOptions": {},
+  "mockupOptions": {
+    "moment": "All done"
+  },
   "stream": {
     "temperature_celsius": 51.3,
     "uptime_seconds": 351000,

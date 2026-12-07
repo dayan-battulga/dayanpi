@@ -1,22 +1,33 @@
-import { Check, ChevronDown } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
+import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
+import { useReducedMotionConfig } from "motion/react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { StateTimer } from "@/components/focus/FocusNow";
+import { BreakDial, DIAL_C, DoneDial, MiniRing, PlanRing, QueueIcon, StartRing, SummaryDial, TaskDial, type DialMotion } from "@/components/queue/Dial";
 import { BreakPill, PlanPill, TimeField } from "@/components/queue/TimeField";
-import { Confetti } from "@/components/todo/AllDone";
 import type { QueueControl } from "@/hooks/useFocusQueue";
 import { formatClock, formatDuration, formatTimeOfDay } from "@/lib/format";
-import { describeOver, formatMinutes, planQueue, readBreak, readPlan, summarizeQueue, type QueuePlan } from "@/lib/focusQueue";
-import type { FocusQueue, TodoItem } from "@/lib/types";
+import {
+  describeOver,
+  formatMinutes,
+  layoutPlanRing,
+  layoutSummaryRing,
+  planQueue,
+  readBreak,
+  readDial,
+  readPlan,
+  summarizeQueue,
+  type QueuePlan,
+} from "@/lib/focusQueue";
+import type { FocusQueue, QueueFinished, TodoItem } from "@/lib/types";
 
-// The empty state's stopwatch (Setup.dc.html), and the folded strip's while nothing runs.
-export function QueueIcon({ size = 22 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-      <circle cx="24" cy="26" r="16" stroke="var(--line-strong)" />
-      <path d="M24 10a16 16 0 0 1 16 16" stroke="currentColor" />
-      <path d="M24 26v-8M20 5h8" stroke="currentColor" />
-    </svg>
-  );
-}
+export { QueueIcon };
+
+const SETUP_C = 2 * Math.PI * 24;
+const DONE_MS = 1450; // how long Done's closing dial stays before the break or the summary
+const UP_NEXT_SHOWN = 3;
+const TWO_DIGITS = { minimumIntegerDigits: 2 };
+const SIXTY = { 1: { max: 5 } };
+const TIME_PARTS = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
 
 // What a time field holds while you type, before it's saved, so Start can count it (TimeField's onDraft).
 function useTimeDrafts() {
@@ -32,21 +43,54 @@ function useTimeDrafts() {
 
 const dot = (item: { priority?: string }) => <span className="priority-dot queue-dot" data-priority={item.priority ?? "none"} aria-hidden="true" />;
 const countTasks = (count: number) => `${count} ${count === 1 ? "task" : "tasks"}`;
+const stagger = (index: number, start: number, step: number) => ({ animationDelay: `${(start + index * step).toFixed(2)}s` }) as CSSProperties;
 
-// Nothing running yet: what the queue does, and the way into setting it up.
+// "9:58 pm" with its numbers rolling when the end time moves; screen readers get the plain time.
+function EndTime({ at }: { at: number }) {
+  const parts = TIME_PARTS.formatToParts(new Date(at * 1000));
+  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value ?? "";
+  const period = read("dayPeriod").toLowerCase();
+  return (
+    <span className="end-time">
+      <span className="sr-only">{formatTimeOfDay(at)}</span>
+      <span aria-hidden="true">
+        <NumberFlowGroup>
+          <NumberFlow value={Number(read("hour"))} format={{ minimumIntegerDigits: read("hour").length }} />
+          <NumberFlow value={Number(read("minute"))} prefix=":" format={TWO_DIGITS} digits={SIXTY} />
+        </NumberFlowGroup>
+        {period !== "" && ` ${period}`}
+      </span>
+    </span>
+  );
+}
+
+// The line under the panel's head: where the queue is on the left, how far along on the right.
+function QueueSub({ left, right, ready = false }: { left: string; right: string; ready?: boolean }) {
+  return (
+    <p className="queue-sub">
+      <span>{left}</span>
+      <span className="queue-sub-count" data-ready={ready || undefined}>
+        {right}
+      </span>
+    </p>
+  );
+}
+
+// Nothing running yet: four arcs round a ring, what the queue does, and the way into setting it up.
 function QueueStart({ count, onBegin }: { count: number; onBegin: () => void }) {
   return (
-    <div className="queue-start">
-      <span className="queue-start-icon">
-        <QueueIcon size={48} />
-      </span>
-      <p className="queue-start-title">Work through your list</p>
-      <p className="queue-start-text">One task at a time, in your notepad’s order, with a stopwatch for each.</p>
-      <button type="button" className="button button-ink button-block" disabled={count === 0} onClick={onBegin}>
-        Start focus queue
-      </button>
-      <p className="queue-start-count">{count > 0 ? `${count} ${count === 1 ? "to-do" : "to-dos"} on your notepad` : "Add a to-do to your notepad first"}</p>
-    </div>
+    <>
+      <QueueSub left="Not started" right="" />
+      <div className="queue-start">
+        <StartRing />
+        <p className="queue-start-title">Work through your list</p>
+        <p className="queue-start-text">One task at a time, in your notepad’s order. Each one gets a dial that fills against its time.</p>
+        <button type="button" className="button button-ink button-block" disabled={count === 0} onClick={onBegin}>
+          Start focus queue
+        </button>
+        <p className="queue-start-count">{count > 0 ? `${count} ${count === 1 ? "to-do" : "to-dos"} on your notepad` : "Add a to-do to your notepad first"}</p>
+      </div>
+    </>
   );
 }
 
@@ -58,13 +102,14 @@ interface QueueSetupProps {
   onStarted: () => void;
 }
 
-// Step one (Setup.dc.html): a time for every to-do, typed or picked, with a break pill between each two. Start unlocks
-// once they all have one.
+// Step one: a time for every to-do, typed or picked, with a break pill between each two, and a little ring of the
+// evening that rebalances as times go in. Start unlocks, with one glow, once they all have one.
 function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProps) {
   const { draft, planOf } = useTimeDrafts();
-  const missing = order.filter((item) => planOf(item) === 0).length;
+  const plans = order.map(planOf);
+  const missing = plans.filter((minutes) => minutes === 0).length;
   const ready = order.length > 0 && missing === 0;
-  const minutes = order.reduce((sum, item, index) => sum + planOf(item) + (index > 0 ? readBreak(item) : 0), 0);
+  const minutes = order.reduce((sum, item, index) => sum + plans[index] + (index > 0 ? readBreak(item) : 0), 0);
   const start = async () => {
     if (await control.act({ action: "start", id: order[0].id })) {
       onStarted();
@@ -72,21 +117,18 @@ function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProp
   };
   return (
     <>
-      <div className="queue-sub">
-        <span>How long will each one take? Type it, or pick from the list.</span>
-        <span className="queue-sub-count" data-ready={ready || undefined}>
-          {order.length - missing} of {order.length} set
-        </span>
-      </div>
+      <QueueSub left="Setting up" right={`${order.length - missing} of ${order.length} set`} ready={ready} />
+      <p className="queue-heading">How long for each?</p>
+      <p className="queue-heading-sub">Type a time, or pick one from the list.</p>
       <ol className="queue-setup" aria-label="Your queue">
         {order.map((item, index) => (
           <Fragment key={item.id}>
             {index > 0 && (
-              <li className="queue-break-row">
+              <li className="queue-break-row queue-rise" style={stagger(index, 0.06, 0.07)}>
                 <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => control.setTimes(item.id, { break_minutes: picked })} />
               </li>
             )}
-            <li className="queue-row">
+            <li className="queue-row queue-rise" style={stagger(index, 0.03, 0.07)}>
               <span className="queue-n">{index + 1}</span>
               {dot(item)}
               <span className="queue-name">{item.text}</span>
@@ -95,11 +137,15 @@ function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProp
           </Fragment>
         ))}
       </ol>
-      <div className="queue-end" data-ready={ready || undefined}>
-        <span className="queue-end-label">{ready ? `All done around · ${formatMinutes(minutes)} with breaks` : "All done around"}</span>
-        <span className="queue-end-time">{ready ? formatTimeOfDay(now + minutes * 60) : "--:--"}</span>
+      <div className="queue-plan queue-rise" data-ready={ready || undefined}>
+        <PlanRing parts={layoutPlanRing(plans, SETUP_C, 4)} />
+        <div className="queue-plan-text">
+          <span className="queue-plan-label">All done around</span>
+          <span className="queue-plan-time">{ready ? <EndTime at={now + minutes * 60} /> : "--:--"}</span>
+          <span className="queue-plan-label">{ready ? `${formatMinutes(minutes)} with breaks` : `${missing} still ${missing === 1 ? "needs" : "need"} a time`}</span>
+        </div>
       </div>
-      <button type="button" className="button button-ink button-block queue-go" disabled={!ready} onClick={() => void start()}>
+      <button type="button" className="button button-ink button-block queue-go" data-ready={ready || undefined} disabled={!ready} onClick={() => void start()}>
         {ready ? "Start focus queue" : `Set ${missing} more ${missing === 1 ? "time" : "times"} to start`}
       </button>
       <button type="button" className="queue-quiet" onClick={onCancel}>
@@ -109,124 +155,164 @@ function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProp
   );
 }
 
-interface NextListProps {
-  rest: TodoItem[];
-  onBreak: boolean; // the first one's break is the one running, so it isn't drawn
-  control: QueueControl;
-}
-
-// What's next (FocusQ.dc.html): only the next task, until a click opens everything left with its times and breaks to
-// change. A click anywhere else, or Esc, closes it again.
-function NextList({ rest, onBreak, control }: NextListProps) {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // A time's menu sits in a portal, outside the box, and picking from it mustn't close the list.
-    const closeOutside = (event: PointerEvent) => {
-      const target = event.target as Element;
-      if (!box.current?.contains(target) && target.closest("[data-radix-popper-content-wrapper]") == null) {
-        setOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && document.querySelector("[data-radix-popper-content-wrapper]") == null) {
-        setOpen(false);
-      }
-    };
-    if (open) {
-      document.addEventListener("pointerdown", closeOutside);
-      document.addEventListener("keydown", closeOnEscape);
-    }
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [open]);
-  const [next, ...later] = rest;
-  const minutesLeft = rest.reduce((sum, item, index) => sum + readPlan(item) + (index === 0 && onBreak ? 0 : readBreak(item)), 0);
+// "All done around", as a pill: teal while it holds, amber with how much later once you've run over.
+function EndChip({ plan, now }: { plan: QueuePlan; now: number }) {
+  const slipping = plan.slipMinutes > 0;
   return (
-    <>
-      <p className="queue-next-label">Next</p>
-      <div className="queue-next" ref={box} data-open={open || undefined}>
-        {open ? (
-          <>
-            <ol className="queue-rest" aria-label="Everything left">
-              {rest.map((item, index) => (
-                <Fragment key={item.id}>
-                  {!(index === 0 && onBreak) && (
-                    <li className="queue-break-row">
-                      <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => control.setTimes(item.id, { break_minutes: picked })} />
-                    </li>
-                  )}
-                  <li className="queue-row" data-next={index === 0 || undefined}>
-                    <span className="queue-n">{index + 1}</span>
-                    {dot(item)}
-                    <span className="queue-name">{item.text}</span>
-                    <TimeField name={item.text} minutes={readPlan(item)} onSave={(picked) => control.setTimes(item.id, { plan_minutes: picked })} />
-                  </li>
-                </Fragment>
-              ))}
-            </ol>
-            <p className="queue-rest-foot">{formatMinutes(minutesLeft)} left after this, breaks included · click anywhere to close</p>
-          </>
-        ) : (
-          <button type="button" className="queue-next-button" aria-expanded="false" aria-label={`Next: ${next.text}. Show everything left`} onClick={() => setOpen(true)}>
-            <span className="queue-next-name">
-              {dot(next)}
-              {next.text}
-            </span>
-            <span className="queue-next-plan" data-set={readPlan(next) > 0 || undefined}>
-              {readPlan(next) > 0 ? formatMinutes(readPlan(next)) : "Set time"}
-              <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
-            </span>
-          </button>
-        )}
-      </div>
-      {!open && <p className="queue-later">{later.length > 0 ? `then ${later.length} more · click to see them all` : "last one on your list"}</p>}
-    </>
+    <p className="queue-end-chip queue-rise" data-slip={slipping || undefined} style={stagger(0, 0.25, 0)}>
+      All done around <EndTime at={plan.endsAt ?? now} />
+      {slipping && <span className="queue-end-slip">+{formatMinutes(plan.slipMinutes)}</span>}
+    </p>
   );
 }
 
-// "All done around", in teal while it holds and amber once you've run over, with what it leaves out.
-function QueueEnd({ plan, now }: { plan: QueuePlan; now: number }) {
-  const left = plan.rest.length + (plan.running == null ? 0 : 1);
-  const untimed = plan.untimed > 0 ? ` · +${plan.untimed} without a time` : "";
+type SetTimes = QueueControl["setTimes"];
+
+interface UpNextProps {
+  rest: TodoItem[];
+  untimed: number;
+  setTimes: SetTimes; // the same function every render, so the list can skip the stopwatch's ticks
+}
+
+// Everything Up next draws from the tasks left: a new snapshot every second brings new objects with the same values.
+const readUpNextKey = (rest: TodoItem[]) => rest.map((item) => [item.id, item.text, item.priority ?? "none", readPlan(item), readBreak(item)].join("\u0001")).join("\u0002");
+const isSameUpNext = (before: UpNextProps, after: UpNextProps) =>
+  before.untimed === after.untimed && before.setTimes === after.setTimes && readUpNextKey(before.rest) === readUpNextKey(after.rest);
+
+// control.setTimes is made fresh each render; this hands out one function that always calls the newest.
+function useSteadySetTimes(setTimes: SetTimes) {
+  const latest = useRef(setTimes);
+  useLayoutEffect(() => {
+    latest.current = setTimes;
+  });
+  const steady = useCallback<SetTimes>((id, change) => latest.current(id, change), []);
+  return steady;
+}
+
+// The next few tasks, each with the break before it, their times and breaks changeable where they are. It redraws only
+// when they change: seven time menus redrawn every second cost the page a second of script a minute.
+const UpNext = memo(function UpNext({ rest, untimed, setTimes }: UpNextProps) {
+  const shown = rest.slice(0, UP_NEXT_SHOWN);
+  const later = rest.length - shown.length;
+  const minutesLeft = rest.reduce((sum, item) => sum + readPlan(item) + readBreak(item), 0);
+  const note = [minutesLeft > 0 ? `${formatMinutes(minutesLeft)} after this` : "", untimed > 0 ? `${untimed} without a time` : ""].filter((part) => part !== "").join(" · ");
   return (
-    <div className="queue-end" data-ready="" data-slip={plan.slipMinutes > 0 || undefined}>
-      <span>
-        <span className="queue-end-label">All done around</span>
-        <span className="queue-end-note">{plan.slipMinutes > 0 ? `+${formatMinutes(plan.slipMinutes)} from running over` : `${countTasks(left)} left`}{untimed}</span>
-      </span>
-      <span className="queue-end-time">{formatTimeOfDay(plan.endsAt ?? now)}</span>
+    <div className="up-next">
+      <p className="up-next-head queue-rise" style={stagger(0, 0.45, 0)}>
+        <span>Up next</span>
+        <span>{note}</span>
+      </p>
+      {shown.length > 0 ? (
+        <ol className="up-next-list" aria-label="Up next">
+          {shown.map((item, index) => (
+            <Fragment key={item.id}>
+              <li className="queue-break-row queue-rise" style={stagger(index, 0.5, 0.08)}>
+                <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => setTimes(item.id, { break_minutes: picked })} />
+              </li>
+              <li className="up-next-row queue-rise" data-next={index === 0 || undefined} style={stagger(index, 0.54, 0.08)}>
+                {dot(item)}
+                <span className="up-next-name">{item.text}</span>
+                <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
+              </li>
+            </Fragment>
+          ))}
+        </ol>
+      ) : (
+        <p className="up-next-last queue-rise" style={stagger(0, 0.5, 0)}>
+          Last one on your list
+        </p>
+      )}
+      {later > 0 && <p className="up-next-more">then {later} more</p>}
     </div>
   );
-}
+}, isSameUpNext);
 
-interface QueueRunningProps {
+interface StepProps {
   queue: FocusQueue;
   plan: QueuePlan;
   control: QueueControl;
   now: number;
+  motion: DialMotion;
 }
 
-// Step two (FocusQ.dc.html): the task on the stopwatch against its time, or the break between two, then what's next.
-function QueueRunning({ queue, plan, control, now }: QueueRunningProps) {
-  const { draft, planOf } = useTimeDrafts();
+const describeStarted = (queue: FocusQueue) => (queue.started_at == null ? "Running" : `Started ${formatTimeOfDay(queue.started_at)}`);
+const describeDone = (queue: FocusQueue, plan: QueuePlan) => `${queue.finished.length} of ${queue.finished.length + plan.rest.length + (plan.running == null ? 0 : 1)} done`;
+
+// Step two: the task on the dial, its stopwatch in the middle, Done and Pause under it, then what's up next.
+function QueueTask({ queue, plan, control, now, motion }: StepProps) {
   const { running, rest } = plan;
-  const next = rest.length > 0 ? rest[0] : null;
-  const onBreak = queue.phase === "break";
-  const elapsed = control.elapsed;
-  const planS = (onBreak ? (next == null ? 0 : readBreak(next)) : running == null ? 0 : readPlan(running)) * 60;
-  const over = planS > 0 ? Math.max(0, elapsed - planS) : 0;
-  const scale = Math.max(planS, elapsed, 1);
-  const barStyle = { "--plan-share": planS > 0 ? planS / scale : 1, "--plan-fill": planS > 0 ? Math.min(elapsed, planS) / planS : 0 } as CSSProperties;
-  const done = queue.finished.length;
-  let planLabel = "no time set";
-  if (onBreak) {
-    planLabel = planS > 0 ? `of a ${formatMinutes(planS / 60)} break` : "no break planned";
-  } else if (planS > 0) {
-    planLabel = `of ${formatMinutes(planS / 60)} planned`;
+  const steadySetTimes = useSteadySetTimes(control.setTimes);
+  const planMinutes = running == null ? 0 : readPlan(running);
+  const dial = readDial(control.elapsed, planMinutes * 60);
+  const over = dial.overS > 0;
+  // One warm ripple when the plan runs out while you watch; none when the page opens already past it.
+  const [wasOver, setWasOver] = useState(over);
+  const [ripple, setRipple] = useState(false);
+  if (over !== wasOver) {
+    setWasOver(over);
+    setRipple(over);
   }
+  let planText = planMinutes > 0 ? `of ${formatMinutes(planMinutes)}` : "Set time";
+  if (queue.paused) {
+    planText = planMinutes > 0 ? `Paused · of ${formatMinutes(planMinutes)}` : "Paused";
+  } else if (over) {
+    planText = `+${formatClock(dial.overS)} over`;
+  }
+  const name = running?.text ?? "Finishing up";
+  return (
+    <>
+      <QueueSub left={describeStarted(queue)} right={describeDone(queue, plan)} />
+      <p className="dial-title queue-swap">
+        {running != null && dot(running)}
+        <span className="dial-title-text">{name}</span>
+      </p>
+      <TaskDial progress={dial.progress} overShare={dial.overShare} over={over} paused={queue.paused} ripple={ripple} minute={Math.floor(control.elapsed / 60)} motion={motion}>
+        <StateTimer seconds={control.elapsed} className="dial-timer" label={`${formatClock(control.elapsed)} on ${name}`} />
+        {running != null && <PlanPill name={running.text} minutes={planMinutes} onPick={(picked) => control.setTimes(running.id, { plan_minutes: picked })} text={planText} className="plan-pill-dial" />}
+      </TaskDial>
+      <EndChip plan={plan} now={now} />
+      <div className="dial-actions queue-rise" style={stagger(0, 0.35, 0)}>
+        <button type="button" className="dial-button dial-button-done" onClick={() => void control.act({ action: "done", next: rest[0]?.id ?? null })}>
+          <span className="dial-button-face" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          </span>
+          Done
+        </button>
+        <button type="button" className="dial-button" onClick={() => void control.act({ action: queue.paused ? "resume" : "pause" })}>
+          <span className="dial-button-face" aria-hidden="true">
+            {queue.paused ? (
+              <svg viewBox="0 0 24 24">
+                <path className="dial-play" d="M8 5.5v13l10-6.5z" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24">
+                <path d="M9 6v12M15 6v12" />
+              </svg>
+            )}
+          </span>
+          {queue.paused ? "Resume" : "Pause"}
+        </button>
+      </div>
+      <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} setTimes={steadySetTimes} />
+      <button type="button" className="queue-quiet" onClick={() => void control.act({ action: "end" })}>
+        End the queue
+      </button>
+    </>
+  );
+}
+
+// Between two tasks: the dial drains while you breathe, then the next task waits on a card with Start next.
+function QueueBreak({ queue, plan, control, now, motion }: StepProps) {
+  const { draft, planOf } = useTimeDrafts();
+  const { rest } = plan;
+  const next = rest.length > 0 ? rest[0] : null;
+  const breakMinutes = next == null ? 0 : readBreak(next);
+  const left = Math.max(0, breakMinutes * 60 - control.elapsed);
+  const resting = left > 0;
+  const later = rest.length - 1;
+  const done = queue.finished.length;
   const startNext = () => {
     if (next != null) {
       void control.act({ action: "start", id: next.id });
@@ -234,70 +320,61 @@ function QueueRunning({ queue, plan, control, now }: QueueRunningProps) {
   };
   return (
     <>
-      <p className="queue-sub">{done > 0 ? `${done} done` : "Nothing done yet"}{queue.started_at == null ? "" : ` · started ${formatTimeOfDay(queue.started_at)}`}</p>
-      <div className="queue-now" data-break={onBreak || undefined}>
-        {onBreak ? (
+      <QueueSub left={describeStarted(queue)} right={describeDone(queue, plan)} />
+      <p className="dial-title queue-swap">Break</p>
+      <BreakDial left={breakMinutes > 0 ? left / (breakMinutes * 60) : 0} breathing={resting} motion={motion}>
+        {resting ? (
           <>
-            <span className="queue-label">Break</span>
-            <p className="queue-task">Stretch, get water</p>
+            <span className="dial-breathe-words" aria-hidden="true">
+              <span>Breathe in</span>
+              <span>Breathe out</span>
+            </span>
+            <StateTimer seconds={left} className="dial-timer dial-timer-break" label={`${formatClock(left)} left of your break`} />
+            <p className="dial-note">left of a {formatMinutes(breakMinutes)} break</p>
           </>
         ) : (
           <>
-            <div className="queue-now-head">
-              <span className="queue-label">
-                {running != null && dot(running)}
-                Working on
-              </span>
-              {running != null && <PlanPill name={running.text} minutes={readPlan(running)} onPick={(picked) => control.setTimes(running.id, { plan_minutes: picked })} />}
+            <p className="dial-over-title">Break’s over</p>
+            <p className="dial-note dial-over-note">Start whenever you’re ready</p>
+          </>
+        )}
+      </BreakDial>
+      {next != null ? (
+        <div className="next-card queue-rise" style={stagger(0, 0.2, 0)}>
+          <p className="next-card-head">
+            <span>Up next</span>
+            <PlanPill name={next.text} minutes={readPlan(next)} onPick={(picked) => control.setTimes(next.id, { plan_minutes: picked })} className="plan-pill-quiet" />
+          </p>
+          <p className="next-card-name">
+            {dot(next)}
+            <span className="dial-title-text">{next.text}</span>
+          </p>
+          {readPlan(next) === 0 && (
+            <div className="queue-ask">
+              <span>How long will “{next.text}” take?</span>
+              <TimeField name={next.text} minutes={0} onDraft={draft(next.id)} onSave={(picked) => control.setTimes(next.id, { plan_minutes: picked })} />
             </div>
-            <p className="queue-task">{running?.text ?? "Finishing up"}</p>
-          </>
-        )}
-        <p className="queue-clock" role="timer" aria-label={formatClock(elapsed)} data-over={over > 0 || undefined} data-paused={queue.paused || undefined}>
-          {formatClock(elapsed)}
-        </p>
-        <div className="queue-clock-foot">
-          <span>{queue.paused ? `Paused · ${planLabel}` : planLabel}</span>
-          {over > 0 && <span className="queue-over">+{formatClock(over)} over</span>}
-        </div>
-      </div>
-      <div className="queue-bar" role="img" aria-label="Time spent against the time you planned" style={barStyle} data-over={over > 0 || undefined}>
-        <span className="queue-bar-plan">
-          <span className="queue-bar-fill" />
-        </span>
-        {over > 0 && <span className="queue-bar-over" />}
-      </div>
-      <QueueEnd plan={plan} now={now} />
-      {onBreak && next != null && readPlan(next) === 0 && (
-        <div className="queue-ask">
-          <span>How long will “{next.text}” take?</span>
-          <TimeField name={next.text} minutes={0} onDraft={draft(next.id)} onSave={(picked) => control.setTimes(next.id, { plan_minutes: picked })} />
-        </div>
-      )}
-      <div className="queue-actions">
-        {!onBreak && (
-          <>
-            <button type="button" className="button button-ink" onClick={() => void control.act({ action: "done", next: next?.id ?? null })}>
-              <Check size={15} strokeWidth={2.4} aria-hidden="true" />
-              Done
-            </button>
-            <button type="button" className="button button-line" onClick={() => void control.act({ action: queue.paused ? "resume" : "pause" })}>
-              {queue.paused ? "Resume" : "Pause"}
-            </button>
-          </>
-        )}
-        {onBreak && next != null && (
-          <button type="button" className="button button-ink" disabled={planOf(next) === 0} onClick={startNext}>
+          )}
+          <button type="button" className="button button-ink button-block next-card-go" data-ready={!resting || undefined} disabled={planOf(next) === 0} onClick={startNext}>
             Start next
           </button>
-        )}
-        {onBreak && next == null && (
-          <button type="button" className="button button-ink" onClick={() => void control.act({ action: "end" })}>
-            {done > 0 ? "See your summary" : "Close the queue"}
-          </button>
-        )}
-      </div>
-      {next != null && <NextList key={queue.task_id ?? "break"} rest={rest} onBreak={onBreak} control={control} />}
+        </div>
+      ) : (
+        <button type="button" className="button button-ink button-block next-card-go queue-rise" onClick={() => void control.act({ action: "end" })}>
+          {done > 0 ? "See your summary" : "Close the queue"}
+        </button>
+      )}
+      {next != null && (
+        <p className="dial-later queue-rise" style={stagger(0, 0.3, 0)}>
+          {later > 0 ? (
+            <>
+              then {later} more · all done around <EndTime at={plan.endsAt ?? now} />
+            </>
+          ) : (
+            "Last one, then you’re done"
+          )}
+        </p>
+      )}
       {next != null && (
         <button type="button" className="queue-quiet" onClick={() => void control.act({ action: "end" })}>
           End the queue
@@ -307,47 +384,65 @@ function QueueRunning({ queue, plan, control, now }: QueueRunningProps) {
   );
 }
 
-// Step three (Summary.dc.html): the queue's time, planned against spent for each task, and the breaks.
+// Done, for a moment: the dial sweeps shut into a check before the break (or the summary) takes its place.
+function QueueDone({ entry, last }: { entry: QueueFinished; last: boolean }) {
+  const planS = entry.plan_minutes * 60;
+  return (
+    <div className="queue-done-moment" role="status">
+      <p className="dial-title dial-title-leaving">
+        {dot(entry)}
+        <span className="dial-title-text">{entry.text}</span>
+      </p>
+      <DoneDial from={planS > 0 ? Math.min(1, entry.spent_s / planS) : 0} />
+      <p className="dial-done-note">{last ? "That was the last one" : `Done · ${formatClock(entry.spent_s)} · break next`}</p>
+    </div>
+  );
+}
+
+// Step three: the dial redrawn as the whole queue with the total counting up, then planned against spent per task.
 function QueueSummary({ queue, onNew, onClose }: { queue: FocusQueue; onNew: () => void; onClose: () => void }) {
+  const reduced = useReducedMotionConfig();
   const summary = summarizeQueue(queue);
+  const [counted, setCounted] = useState(reduced ? summary.focusS : 0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setCounted(summary.focusS), 450);
+    return () => window.clearTimeout(timer);
+  }, [summary.focusS]);
   const longest = Math.max(1, ...queue.finished.map((entry) => Math.max(entry.spent_s, entry.plan_minutes * 60)));
+  const stats = [
+    { label: "Planned", value: formatDuration(summary.plannedS), over: false },
+    { label: summary.overS < 0 ? "Under" : "Over", value: describeOver(summary.overS), over: summary.overS >= 60 },
+    { label: "Breaks", value: formatDuration(summary.breakS), over: false },
+  ];
   return (
     <>
-      <Confetti className="queue-confetti" />
-      <p className="queue-sub">{queue.ended_at == null ? "Finished" : `Finished ${formatTimeOfDay(queue.ended_at)}`}</p>
-      <div className="queue-done">
-        <span className="queue-done-mark">
-          <Check size={26} strokeWidth={2.4} aria-hidden="true" />
-        </span>
-        <p className="queue-done-title">All done</p>
-        <p className="queue-done-sub">{countTasks(summary.count)}, start to finish</p>
-        <p className="queue-done-total">{formatClock(summary.focusS)}</p>
-        <p className="queue-done-sub">focused on this queue</p>
-      </div>
+      <QueueSub left={queue.ended_at == null ? "Finished" : `Finished ${formatTimeOfDay(queue.ended_at)}`} right={`${summary.count} of ${summary.count} done`} />
+      <p className="dial-title queue-swap">All done</p>
+      <p className="dial-title-sub queue-rise" style={stagger(0, 0.06, 0)}>
+        {countTasks(summary.count)}, start to finish
+      </p>
+      <SummaryDial parts={layoutSummaryRing(queue.finished, DIAL_C, 6)}>
+        <StateTimer seconds={counted} className="dial-timer dial-total" label={formatClock(summary.focusS)} />
+        <p className="dial-note">focused on this queue</p>
+      </SummaryDial>
       <dl className="queue-stats">
-        <div>
-          <dt>Planned</dt>
-          <dd>{formatDuration(summary.plannedS)}</dd>
-        </div>
-        <div>
-          <dt>{summary.overS < 0 ? "Under" : "Over"}</dt>
-          <dd data-over={summary.overS >= 60 || undefined}>{describeOver(summary.overS)}</dd>
-        </div>
-        <div>
-          <dt>Breaks</dt>
-          <dd>{formatDuration(summary.breakS)}</dd>
-        </div>
+        {stats.map((stat, index) => (
+          <div key={stat.label} className="queue-rise" style={stagger(index, 1.1, 0.07)}>
+            <dt>{stat.label}</dt>
+            <dd data-over={stat.over || undefined}>{stat.value}</dd>
+          </div>
+        ))}
       </dl>
       <ul className="queue-report" aria-label="Each task">
-        {queue.finished.map((entry) => {
+        {queue.finished.map((entry, index) => {
           const overS = entry.spent_s - entry.plan_minutes * 60;
-          const style = { "--spent-share": entry.spent_s / longest, "--plan-share": (entry.plan_minutes * 60) / longest } as CSSProperties;
+          const style = { "--spent-share": entry.spent_s / longest, "--plan-share": (entry.plan_minutes * 60) / longest, "--bar-delay": `${(1.45 + index * 0.07).toFixed(2)}s`, ...stagger(index, 1.3, 0.07) } as CSSProperties;
           return (
-            <li key={entry.id} className="queue-report-row" style={style} data-over={overS >= 60 || undefined}>
+            <li key={entry.id} className="queue-report-row queue-rise" style={style} data-over={overS >= 60 || undefined}>
               <span className="queue-report-top">
                 <span className="queue-report-name">
                   {dot(entry)}
-                  {entry.text}
+                  <span className="dial-title-text">{entry.text}</span>
                 </span>
                 <span className="queue-report-time">
                   <span className="queue-report-delta">{describeOver(overS)}</span>
@@ -362,8 +457,7 @@ function QueueSummary({ queue, onNew, onClose }: { queue: FocusQueue; onNew: () 
           );
         })}
       </ul>
-      <p className="queue-note">The tick on each bar is the time you planned.</p>
-      <div className="queue-actions queue-actions-even">
+      <div className="queue-actions queue-actions-even queue-rise" style={stagger(0, 1.6, 0)}>
         <button type="button" className="button button-ink" onClick={onNew}>
           New queue
         </button>
@@ -375,76 +469,92 @@ function QueueSummary({ queue, onNew, onClose }: { queue: FocusQueue; onNew: () 
   );
 }
 
+interface FinishedMoment {
+  entry: QueueFinished;
+  last: boolean;
+}
+
+// A task that was on the stopwatch just got finished (Done here, or checked off anywhere): the closing dial's moment,
+// for DONE_MS. Never with reduced motion, and never for a queue that was already past it when the page opened.
+function useFinishedMoment(queue: FocusQueue): FinishedMoment | null {
+  const reduced = useReducedMotionConfig();
+  const [seen, setSeen] = useState({ count: queue.finished.length, phase: queue.phase });
+  const [moment, setMoment] = useState<FinishedMoment | null>(null);
+  if (queue.finished.length !== seen.count || queue.phase !== seen.phase) {
+    const entry = queue.finished.length > seen.count && seen.phase === "task" ? queue.finished.at(-1) : undefined;
+    setSeen({ count: queue.finished.length, phase: queue.phase });
+    setMoment(entry == null || reduced ? null : { entry, last: queue.phase === "done" });
+  }
+  useEffect(() => {
+    const timer = moment == null ? undefined : window.setTimeout(() => setMoment(null), DONE_MS);
+    return () => window.clearTimeout(timer);
+  }, [moment]);
+  return moment;
+}
+
 interface QueueContentsProps {
   control: QueueControl;
   order: TodoItem[]; // the notepad's order (lib/focusQueue listQueueOrder)
   now: number;
+  motion?: DialMotion; // the panel opening from its strip, or folding into it
 }
 
-// The focus queue, whichever step it's at: the way in, setting the times, running, and the summary.
-export function QueueContents({ control, order, now }: QueueContentsProps) {
+// The focus queue, whichever step it's at: the way in, setting the times, the dial, the break, and the summary.
+export function QueueContents({ control, order, now, motion = null }: QueueContentsProps) {
   const { queue } = control;
   const [settingUp, setSettingUp] = useState(false);
+  const finished = useFinishedMoment(queue);
   const plan = planQueue(queue, order, control.elapsed, now);
   const close = async () => {
     await control.act({ action: "close" });
   };
   let view = <QueueStart count={order.length} onBegin={() => setSettingUp(true)} />;
-  if (queue.phase === "task" || queue.phase === "break") {
-    view = <QueueRunning queue={queue} plan={plan} control={control} now={now} />;
+  if (finished != null) {
+    view = <QueueDone entry={finished.entry} last={finished.last} />;
+  } else if (queue.phase === "task") {
+    view = <QueueTask key={queue.task_id} queue={queue} plan={plan} control={control} now={now} motion={motion} />;
+  } else if (queue.phase === "break") {
+    view = <QueueBreak key={`break-${queue.finished.length}`} queue={queue} plan={plan} control={control} now={now} motion={motion} />;
   } else if (queue.phase === "done") {
     view = <QueueSummary queue={queue} onNew={() => void close().then(() => setSettingUp(true))} onClose={() => void close()} />;
   } else if (settingUp) {
     view = <QueueSetup order={order} control={control} now={now} onCancel={() => setSettingUp(false)} onStarted={() => setSettingUp(false)} />;
   }
   return (
-    <div className="queue" data-phase={queue.phase}>
+    <div className="queue" data-phase={queue.phase} data-leaving={motion === "leave" || undefined}>
       {view}
     </div>
   );
 }
 
-// The folded strip's FocusQ button: a little ring filling against the running task's time (amber once over), and how
-// far in it is.
+// The folded strip's FocusQ button: a little ring that lands as the panel folds, filling against the running task's
+// time (amber once over) or draining through a break, and how far in it is.
 export function QueueStripButton({ control, order, onOpen }: { control: QueueControl; order: TodoItem[]; onOpen: () => void }) {
   const { queue, elapsed } = control;
   const running = queue.phase === "task" ? order.find((item) => item.id === queue.task_id) : undefined;
   const planS = running == null ? 0 : readPlan(running) * 60;
   const over = planS > 0 && elapsed > planS;
-  const circle = 2 * Math.PI * 14;
+  const next = queue.phase === "break" ? order[0] : undefined;
+  const breakS = next == null ? 0 : readBreak(next) * 60;
   let label = "FocusQ";
   let name = "Open the focus queue";
+  let share: number | null = null;
   if (running != null) {
     label = over ? `+${Math.ceil((elapsed - planS) / 60)}m` : `${Math.floor(elapsed / 60)}m`;
     name = `Open the focus queue: ${formatClock(elapsed)} on ${running.text}`;
+    share = planS > 0 ? elapsed / planS : 0;
   } else if (queue.phase === "break") {
     label = "Break";
     name = "Open the focus queue: on a break";
+    share = breakS > 0 ? Math.max(0, breakS - elapsed) / breakS : 0;
   } else if (queue.phase === "done") {
     label = "Done";
     name = "Open the focus queue: all done";
+    share = 1;
   }
   return (
-    <button type="button" className="strip-app" aria-label={name} onClick={onOpen} data-over={over || undefined} data-running={queue.phase === "task" || undefined}>
-      <span className="strip-app-icon">
-        {running != null ? (
-          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true" className="strip-ring">
-            <circle cx="18" cy="18" r="14" fill="none" stroke="var(--line-strong)" strokeWidth="3" />
-            <circle
-              cx="18"
-              cy="18"
-              r="14"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeDasharray={`${(circle * Math.min(1, planS > 0 ? elapsed / planS : 0)).toFixed(1)} ${circle.toFixed(1)}`}
-            />
-          </svg>
-        ) : (
-          <QueueIcon size={26} />
-        )}
-      </span>
+    <button type="button" className="strip-app" aria-label={name} onClick={onOpen} data-over={over || undefined} data-phase={queue.phase}>
+      <span className="strip-app-icon">{share == null ? <QueueIcon size={26} /> : <MiniRing share={share} />}</span>
       <span className="strip-app-label">{label}</span>
     </button>
   );

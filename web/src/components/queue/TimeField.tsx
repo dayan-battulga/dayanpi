@@ -1,6 +1,6 @@
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { BREAK_OPTIONS, PLAN_OPTIONS, formatMinutes, formatPlanField, readPlanText } from "@/lib/focusQueue";
 
 interface TimeMenuProps {
@@ -11,7 +11,7 @@ interface TimeMenuProps {
   onPick: (minutes: number) => void;
 }
 
-// The scrolling list of times (Setup.dc.html's dropdown), with a check on the one that's set. Radix, so arrows, Enter
+// The scrolling list of times (FocusQ.dc.html's setup dropdown), with a check on the one that's set. Radix, so arrows, Enter
 // and Esc work, and a click anywhere else closes it.
 function TimeMenu({ minutes, options, label, trigger, onPick }: TimeMenuProps) {
   return (
@@ -33,6 +33,23 @@ function TimeMenu({ minutes, options, label, trigger, onPick }: TimeMenuProps) {
       </DropdownMenu.Portal>
     </DropdownMenu.Root>
   );
+}
+
+// SPEC's pop, when a time gets saved (never on mount, never with reduced motion): el.animate(), since a CSS animation on
+// data-set would also play for every field that already had a time.
+const POP = [{ transform: "scale(0.6)", opacity: 0.4 }, { transform: "scale(1.08)", opacity: 1, offset: 0.6 }, { transform: "none", opacity: 1 }];
+const POP_OPTIONS = { duration: 450, easing: "cubic-bezier(0.16, 1, 0.3, 1)" };
+
+function usePopOnSet(set: boolean) {
+  const box = useRef<HTMLSpanElement>(null);
+  const before = useRef(set);
+  useEffect(() => {
+    if (set && !before.current && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      box.current?.animate?.(POP, POP_OPTIONS);
+    }
+    before.current = set;
+  }, [set]);
+  return box;
 }
 
 interface TimeFieldProps {
@@ -75,8 +92,9 @@ export function TimeField({ name, minutes, onDraft = () => undefined, onSave }: 
   };
   const shown = typed ?? formatPlanField(minutes);
   const set = (typed == null ? minutes : (readPlanText(typed) ?? 0)) > 0;
+  const box = usePopOnSet(minutes > 0);
   return (
-    <span className="time-field" data-set={set || undefined}>
+    <span className="time-field" data-set={set || undefined} ref={box}>
       <input
         className="time-field-input"
         type="text"
@@ -103,8 +121,17 @@ export function TimeField({ name, minutes, onDraft = () => undefined, onSave }: 
   );
 }
 
-// The running task's planned time as a small pill ("30m ▾"), which opens the same list.
-export function PlanPill({ name, minutes, onPick }: { name: string; minutes: number; onPick: (minutes: number) => void }) {
+interface PlanPillProps {
+  name: string;
+  minutes: number;
+  onPick: (minutes: number) => void;
+  text?: string; // in place of "30m": the dial's "of 30m" or "+03:31 over"
+  className?: string; // on top of .plan-pill: the dial's, Up next's
+}
+
+// A to-do's planned time as a small pill ("30m ▾"), which opens the same list: under the dial's stopwatch, and beside
+// each task up next.
+export function PlanPill({ name, minutes, onPick, text, className = "" }: PlanPillProps) {
   return (
     <TimeMenu
       minutes={minutes}
@@ -112,8 +139,12 @@ export function PlanPill({ name, minutes, onPick }: { name: string; minutes: num
       label={formatMinutes}
       onPick={onPick}
       trigger={
-        <DropdownMenu.Trigger className="plan-pill" data-set={minutes > 0 || undefined} aria-label={`Planned time for ${name}: ${minutes > 0 ? formatMinutes(minutes) : "none"}`}>
-          {minutes > 0 ? formatMinutes(minutes) : "Set time"}
+        <DropdownMenu.Trigger
+          className={`plan-pill ${className}`}
+          data-set={minutes > 0 || undefined}
+          aria-label={`Planned time for ${name}: ${minutes > 0 ? formatMinutes(minutes) : "none"}`}
+        >
+          {text ?? (minutes > 0 ? formatMinutes(minutes) : "Set time")}
           <ChevronDown size={11} strokeWidth={2.2} aria-hidden="true" />
         </DropdownMenu.Trigger>
       }
@@ -123,7 +154,7 @@ export function PlanPill({ name, minutes, onPick }: { name: string; minutes: num
 
 const describeBreak = (minutes: number) => (minutes > 0 ? `${minutes}m break` : "no break");
 
-// The dashed break between two tasks (Setup.dc.html): a rounded "5m break ▾" that picks its length.
+// The dashed break between two tasks (FocusQ.dc.html's setup and Up next): a rounded "5m break ▾" that picks its length.
 export function BreakPill({ before, minutes, onPick }: { before: string; minutes: number; onPick: (minutes: number) => void }) {
   return (
     <span className="break-line">

@@ -1,9 +1,9 @@
 {
-  "about": "For comparing / to design/mockups/Setup.dc.html (--width=1440): the focus queue before it starts. --click='text=Start focus queue' shows the setup step with a time box per to-do; nothing has a time yet, so Start waits.",
+  "about": "For comparing / to design/mockups/FocusQ.dc.html (--width=1440), the Dial board's Setup moment: the focus queue before it starts. --click='text=Start focus queue' shows the setup step with a time box per to-do; two have a time, two don't, so Start waits. `compare Setup / --mockup=FocusQ --width=1440 --click='text=Start focus queue'`; without the click it's the empty state (--options=moment=Tour shows the board's).",
   "now": "2026-11-16T19:58:05-06:00",
   "timezone": "America/Chicago",
   "mockupOptions": {
-    "moment": "start"
+    "moment": "Setup"
   },
   "stream": {
     "temperature_celsius": 51.3,
@@ -64,7 +64,7 @@
             "seconds": 1085,
             "done_at": null,
             "priority": "high",
-            "plan_minutes": 0,
+            "plan_minutes": 30,
             "break_minutes": 5
           },
           {
@@ -73,7 +73,7 @@
             "seconds": 0,
             "done_at": null,
             "priority": "high",
-            "plan_minutes": 0,
+            "plan_minutes": 45,
             "break_minutes": 5
           },
           {

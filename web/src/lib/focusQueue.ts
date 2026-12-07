@@ -1,7 +1,7 @@
 import { listNotepad } from "@/lib/todos";
-import type { FocusQueue, Priority, TodoItem, Todos } from "@/lib/types";
+import type { FocusQueue, Priority, QueueFinished, TodoItem, Todos } from "@/lib/types";
 
-// Setup's list of times (FocusQ's Setup.dc.html): every 5 minutes up to an hour, then 1h 30m and whole hours to 6.
+// Setup's list of times (the Dial board's setup, FocusQ.dc.html): every 5 minutes up to an hour, then 1h 30m and whole hours to 6.
 export const PLAN_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 90, 120, 180, 240, 300, 360];
 export const BREAK_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 45, 60];
 export const PLAN_MAX_MINUTES = 12 * 60; // focus/todos.py's PLAN_MAX_MINUTES: a typed time can go past the list
@@ -96,4 +96,59 @@ export function describeOver(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   const text = minutes > 0 ? `+${formatMinutes(minutes)}` : minutes < 0 ? `−${formatMinutes(-minutes)}` : "on time";
   return text;
+}
+
+// The dial (FocusQ's Dial board): its arc fills against the task's planned time, and past it a warm outer ring fills
+// once over OVER_LAP_S, then stays full.
+export const OVER_LAP_S = 10 * 60;
+
+export interface DialReading {
+  progress: number; // 0 to 1: the arc against the planned time, 0 when there's none
+  overS: number; // how far past the planned time
+  overShare: number; // 0 to 1: the outer ring
+}
+
+export function readDial(elapsed: number, planS: number): DialReading {
+  const overS = planS > 0 ? Math.max(0, elapsed - planS) : 0;
+  const reading = { progress: planS > 0 ? Math.min(elapsed / planS, 1) : 0, overS, overShare: Math.min(overS / OVER_LAP_S, 1) };
+  return reading;
+}
+
+// One stretch of a ring, as an SVG dash: how long, and how far round from the top it starts.
+export interface RingPart {
+  length: number;
+  offset: number;
+  over: boolean; // the summary's amber part, past the plan
+}
+
+// Setup's little ring: one part per to-do as big as its time, with a gap after each one that has a time.
+export function layoutPlanRing(minutes: number[], circumference: number, gap: number): RingPart[] {
+  const timed = minutes.filter((value) => value > 0);
+  const sum = timed.reduce((total, value) => total + value, 0);
+  const usable = circumference - gap * timed.length;
+  const parts = minutes.reduce<RingPart[]>((placed, value) => {
+    const last = placed.at(-1);
+    const offset = last == null ? 0 : last.offset + last.length + (last.length > 0 ? gap : 0);
+    return [...placed, { length: sum > 0 ? (value / sum) * usable : 0, offset, over: false }];
+  }, []);
+  return parts;
+}
+
+// All done's ring: one part per finished task as big as the time it took, its time past the plan (and 30 s of slack)
+// split off in amber, with a gap after each task.
+export function layoutSummaryRing(finished: QueueFinished[], circumference: number, gap: number): RingPart[] {
+  const total = finished.reduce((sum, entry) => sum + entry.spent_s, 0);
+  const usable = circumference - gap * finished.length;
+  const placed = finished.reduce<{ parts: RingPart[]; at: number }>(
+    (sofar, entry) => {
+      const length = total > 0 ? (entry.spent_s / total) * usable : usable / finished.length;
+      const planned = total > 0 ? Math.min(length, ((entry.plan_minutes * 60) / total) * usable) : length;
+      const ranOver = entry.plan_minutes > 0 && entry.spent_s > entry.plan_minutes * 60 + 30;
+      const work = ranOver ? planned : length;
+      const parts = [...sofar.parts, { length: work, offset: sofar.at, over: false }];
+      return { parts: ranOver ? [...parts, { length: length - work, offset: sofar.at + work, over: true }] : parts, at: sofar.at + length + gap };
+    },
+    { parts: [], at: 0 },
+  );
+  return placed.parts;
 }

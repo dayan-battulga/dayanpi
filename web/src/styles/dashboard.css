@@ -5409,7 +5409,7 @@ button.picker-room:hover .picker-go svg {
   font: 11px var(--font-mono);
 }
 
-/* Folded (Folded.dc.html): two labeled buttons, To-dos with how many the notepad lists and FocusQ with its ring. */
+/* Folded (FocusQ.dc.html's Folded moment): two labeled buttons, To-dos with how many the notepad lists and FocusQ with its ring. */
 .rail-notepad.rail-collapsed {
   gap: 6px;
 }
@@ -5442,13 +5442,43 @@ button.picker-room:hover .picker-go svg {
   background: var(--sunken);
 }
 
-.strip-app-icon svg:not(.strip-ring) {
+.strip-app-icon svg:not(.mini-ring) {
   width: 22px;
   height: 22px;
 }
 
-.strip-ring {
+/* The focus queue's little ring lands in the strip as the panel folds. */
+.mini-ring {
   transform: rotate(-90deg);
+  animation: strip-land 0.6s var(--ease) 0.25s backwards;
+}
+
+.mini-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.mini-ring-track {
+  stroke: var(--line-strong);
+}
+
+.mini-ring-arc {
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+@keyframes strip-land {
+  0% {
+    opacity: 0;
+    transform: rotate(-90deg) scale(2.2);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-90deg);
+  }
 }
 
 .strip-app-label {
@@ -5457,11 +5487,16 @@ button.picker-room:hover .picker-go svg {
   font-weight: 500;
 }
 
-.strip-app[data-running] {
+.strip-app[data-phase="task"],
+.strip-app[data-phase="done"] {
   color: var(--work);
 }
 
-.strip-app[data-running] .strip-app-label {
+.strip-app[data-phase="break"] {
+  color: var(--ink-2);
+}
+
+.strip-app[data-phase]:not([data-phase="off"]) .strip-app-label {
   color: inherit;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -5493,45 +5528,91 @@ button.picker-room:hover .picker-go svg {
   font-weight: 700;
 }
 
-/* ---------- the focus queue (FocusQ's Setup, FocusQ and Summary boards) ---------- */
+/* ---------- the focus queue (FocusQ.dc.html, the Dial board) ---------- */
 
 .queue {
   position: relative;
   padding-bottom: 8px;
 }
 
+/* Folding: everything but the dial fades while the dial shrinks toward the strip's ring. */
+.queue[data-leaving] > :not(.dial) {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
 .queue-sub {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 2px;
+  min-height: 18px;
+  margin-top: 16px;
   color: var(--muted);
   font-size: 12px;
 }
 
 .queue-sub-count {
   flex: none;
+  font-variant-numeric: tabular-nums;
 }
 
 .queue-sub-count[data-ready] {
   color: var(--work);
 }
 
+/* Mount-only rises, staggered by an inline animation-delay. Backwards fill, so nothing holds a transform afterwards. */
+.queue-rise {
+  animation: rise 0.5s var(--ease) backwards;
+}
+
+.queue-swap {
+  --rise-y: 12px;
+  animation: rise 0.6s var(--ease) backwards;
+}
+
+/* Nothing running: four arcs round a ring, the first drawing in. */
 .queue-start {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 40px 8px 12px;
+  padding: 56px 4px 0;
   text-align: center;
+  animation: rise 0.6s var(--ease) backwards;
 }
 
-.queue-start-icon {
-  color: var(--work);
+.start-ring {
+  width: 140px;
+  height: 140px;
+  transform: rotate(-90deg);
+}
+
+.start-ring circle {
+  fill: none;
+  stroke-width: 8;
+}
+
+.start-ring-track {
+  stroke: var(--line);
+}
+
+.start-ring-part {
+  stroke: var(--line-strong);
+}
+
+.start-ring-first {
+  stroke: var(--work);
+  animation: start-draw 1.2s var(--ease) 0.3s backwards;
+}
+
+@keyframes start-draw {
+  from {
+    stroke-dashoffset: 400;
+  }
 }
 
 .queue-start-title {
-  margin-top: 18px;
-  font-size: 20px;
+  margin-top: 26px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.03em;
 }
@@ -5544,13 +5625,29 @@ button.picker-room:hover .picker-go svg {
 }
 
 .queue-start .button {
-  margin-top: 22px;
+  margin-top: 24px;
 }
 
 .queue-start-count {
   margin-top: 12px;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* Setting up: a time for each, with the evening's little ring under them. */
+.queue-heading {
+  margin-top: 24px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  animation: rise 0.5s var(--ease) backwards;
+}
+
+.queue-heading-sub {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  animation: rise 0.5s var(--ease) 0.05s backwards;
 }
 
 .queue-setup {
@@ -5560,8 +5657,8 @@ button.picker-room:hover .picker-go svg {
 .queue-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 52px;
+  gap: 10px;
+  min-height: 50px;
   font-size: 14px;
 }
 
@@ -5582,16 +5679,16 @@ button.picker-room:hover .picker-go svg {
   overflow-wrap: anywhere;
 }
 
-/* A break between two tasks: a dashed line either side of its pill. */
+/* A break between two tasks: its length between two dashed lines, a menu when clicked. */
 .queue-break-row {
-  padding-left: 24px;
+  padding-left: 26px;
 }
 
 .break-line {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 34px;
+  min-height: 26px;
 }
 
 .break-line::before,
@@ -5607,20 +5704,49 @@ button.picker-room:hover .picker-go svg {
   align-items: center;
   gap: 5px;
   min-height: 26px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 0;
   border-radius: 999px;
-  background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line);
+  background: transparent;
   color: var(--muted);
   font: 500 11px var(--font-mono);
   cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.4s ease;
+}
+
+.break-pill:hover,
+.break-pill[data-state="open"] {
+  background: var(--sunken);
+}
+
+/* Like the board, the arrows on a break, a time up next and the dial's time only show while you point at them. */
+@media (hover: hover) {
+  .break-pill svg,
+  .plan-pill-quiet[data-set] svg,
+  .plan-pill-dial svg {
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .break-pill:hover svg,
+  .break-pill:focus-visible svg,
+  .break-pill[data-state="open"] svg,
+  .plan-pill-quiet:hover svg,
+  .plan-pill-quiet:focus-visible svg,
+  .plan-pill-quiet[data-state="open"] svg,
+  .plan-pill-dial:hover svg,
+  .plan-pill-dial:focus-visible svg,
+  .plan-pill-dial[data-state="open"] svg {
+    opacity: 1;
+  }
 }
 
 .plan-pill {
   min-height: 32px;
   padding: 0 11px;
-  box-shadow: none;
+  background: var(--sunken);
   color: var(--ink-2);
   font-size: 12px;
 }
@@ -5631,28 +5757,69 @@ button.picker-room:hover .picker-go svg {
   color: var(--work);
 }
 
-/* A time: typed in "0:00", or picked from the arrow's list. Teal-ringed while it has none. */
+/* Under the dial's stopwatch: "of 30m", "+03:31 over" in amber, or "Paused · of 30m". */
+.plan-pill.plan-pill-dial {
+  min-height: 30px;
+  margin-top: 8px;
+  padding: 0 10px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.plan-pill.plan-pill-dial:hover,
+.plan-pill.plan-pill-dial[data-state="open"] {
+  background: var(--sunken);
+}
+
+.dial[data-over]:not([data-paused]) .plan-pill-dial {
+  color: var(--warm);
+}
+
+/* Beside each task up next, and on the break's card: just the time. */
+.plan-pill.plan-pill-quiet {
+  flex: none;
+  min-height: 30px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.plan-pill.plan-pill-quiet:hover,
+.plan-pill.plan-pill-quiet[data-state="open"] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.plan-pill.plan-pill-quiet:not([data-set]) {
+  box-shadow: inset 0 0 0 1px var(--work);
+  color: var(--work);
+}
+
+/* A time: typed in "0:00", or picked from the arrow's list. Dashed while it has none (it pops when one goes in). */
 .time-field {
   display: inline-flex;
   flex: none;
   align-items: center;
+  min-width: 64px;
+  border: 1px dashed var(--line-strong);
   border-radius: 999px;
   background: transparent;
-  box-shadow: inset 0 0 0 1px var(--work);
 }
 
 .time-field[data-set] {
+  border-color: transparent;
   background: var(--sunken);
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--line);
 }
 
 .time-field:focus-within {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border-style: solid;
+  border-color: var(--line-strong);
 }
 
 .time-field-input {
-  width: 52px;
-  height: 34px;
+  width: 50px;
+  height: 32px;
   padding: 0 0 0 12px;
   border: 0;
   background: transparent;
@@ -5668,8 +5835,8 @@ button.picker-room:hover .picker-go svg {
 .time-field-menu {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 34px;
+  width: 28px;
+  height: 32px;
   border: 0;
   border-radius: 0 999px 999px 0;
   background: transparent;
@@ -5686,60 +5853,66 @@ button.picker-room:hover .picker-go svg {
   font: 13px var(--font-mono);
 }
 
-/* "All done around": a quiet box in setup, teal once running and amber once you've run over. */
-.queue-end {
+.queue-plan {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   margin-top: 16px;
-  padding: 12px 16px;
-  border-radius: 16px;
+  padding: 14px 16px;
+  border-radius: 18px;
   background: var(--sunken);
-  color: var(--muted);
+  animation-delay: 0.35s;
 }
 
-.queue-end > span:first-child {
+.plan-ring {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  transform: rotate(-90deg);
+}
+
+.plan-ring circle {
+  fill: none;
+  stroke-width: 6;
+}
+
+.plan-ring-track {
+  stroke: var(--line);
+}
+
+.plan-ring-part {
+  stroke: var(--work);
+  transition:
+    stroke-dasharray 0.6s var(--ease),
+    stroke-dashoffset 0.6s var(--ease);
+}
+
+.queue-plan-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
-.queue-end-label,
-.queue-end-note {
+.queue-plan-label {
+  color: var(--muted);
   font-size: 12px;
 }
 
-.queue-end-time {
-  flex: none;
-  font: 500 20px var(--font-mono);
+.queue-plan-text > .queue-plan-label:last-child {
+  font-size: 11px;
+}
+
+.queue-plan-time {
+  color: var(--muted);
+  font: 500 22px/1.15 var(--font-mono);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
 }
 
-.queue-end[data-ready] .queue-end-time {
+.queue-plan[data-ready] .queue-plan-time {
   color: var(--ink);
-}
-
-.queue[data-phase="task"] .queue-end,
-.queue[data-phase="break"] .queue-end {
-  background: color-mix(in srgb, var(--work) 8%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--work) 22%, transparent);
-}
-
-.queue[data-phase] .queue-end[data-slip] {
-  background: color-mix(in srgb, var(--warm) 9%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warm) 30%, transparent);
-}
-
-.queue-end[data-slip] .queue-end-note,
-.queue-end[data-slip] .queue-end-time {
-  color: var(--warm);
-}
-
-.queue[data-phase="task"] .queue-end-time,
-.queue[data-phase="break"] .queue-end-time {
-  font-size: 26px;
 }
 
 .queue-go {
@@ -5750,6 +5923,21 @@ button.picker-room:hover .picker-go svg {
   background: var(--sunken);
   color: var(--muted);
   opacity: 1;
+}
+
+/* Start unlocks with one glow (once: it plays when data-ready arrives). */
+.queue-go[data-ready],
+.next-card-go[data-ready] {
+  animation: glow-once 1.1s var(--ease) 0.1s;
+}
+
+@keyframes glow-once {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--work) 55%, transparent);
+  }
+  to {
+    box-shadow: 0 0 0 16px transparent;
+  }
 }
 
 .queue-quiet {
@@ -5764,97 +5952,553 @@ button.picker-room:hover .picker-go svg {
   cursor: pointer;
 }
 
-.queue-now {
-  margin-top: 24px;
-}
+/* ---- the dial: a 240 box that shrinks with a narrow panel; the arc on r 104 (circumference 653.45), the lap on r 116 ---- */
 
-.queue-now-head {
+.dial-title {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.queue-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.queue-task {
-  margin-top: 4px;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 24px;
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
 }
 
-.queue-clock {
-  margin-top: 10px;
-  color: var(--work);
-  font: 500 64px/1 var(--font-mono);
+.queue[data-phase="done"] .dial-title {
+  margin-top: 22px;
+  font-size: 22px;
+}
+
+.dial-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dial-title-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.dial {
+  --dial-arc: var(--work);
+  --dial-head: var(--work);
+  position: relative;
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  margin: 16px auto 0;
+}
+
+.dial[data-over] {
+  --dial-head: var(--warm);
+}
+
+.dial[data-paused] {
+  --dial-arc: var(--line-strong);
+  --dial-head: var(--line-strong);
+}
+
+.dial-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg);
+}
+
+.dial-ring circle {
+  fill: none;
+}
+
+.dial-track {
+  stroke: var(--line);
+  stroke-width: 10;
+  stroke-dasharray: 653.45;
+}
+
+.dial-draw {
+  animation: dial-draw 0.9s var(--ease) backwards;
+}
+
+@keyframes dial-draw {
+  from {
+    stroke-dashoffset: 653.45;
+  }
+}
+
+/* The arc steps once a second with no transition: a second is a fraction of a pixel, and a transition would repaint it
+   all the time. The bead glides instead, on the compositor. */
+.dial-arc {
+  stroke: var(--dial-arc);
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke 0.4s ease;
+}
+
+.dial-lap {
+  stroke: var(--warm);
+  stroke-width: 4;
+  stroke-linecap: round;
+  animation: fade-in 0.4s ease backwards;
+}
+
+.dial-head {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.dial-bead {
+  position: absolute;
+  top: 6.6667%;
+  left: 50%;
+  width: 8.3333%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  transition: top 0.4s var(--ease);
+}
+
+.dial[data-over] .dial-bead {
+  top: 1.6667%;
+}
+
+/* The bead: solid like the board's still. Its glow swells once as each minute starts (the span remounts per minute),
+   never on a loop. */
+.dial-halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: var(--dial-head);
+  transition: background-color 0.4s ease;
+}
+
+.dial-halo::before {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  content: "";
+  opacity: 0;
+  animation: dial-halo 2.4s ease-in-out;
+}
+
+.dial[data-paused] .dial-halo::before {
+  animation: none;
+}
+
+@keyframes dial-halo {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.9);
+  }
+}
+
+.dial-pin {
+  position: absolute;
+  inset: 32.5%;
+  border-radius: 999px;
+  background: var(--bg);
+}
+
+/* The plan just ran out: one warm ring, then nothing (no fill, so it rests invisible). */
+.dial-ripple {
+  position: absolute;
+  inset: 4.5833%;
+  border-radius: 999px;
+  box-shadow: 0 0 0 3px var(--warm);
+  opacity: 0;
+  pointer-events: none;
+  animation: dial-ripple 1.4s var(--ease);
+}
+
+@keyframes dial-ripple {
+  from {
+    opacity: 0.6;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+.dial-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.dial-timer {
+  color: var(--ink);
+  font: 500 46px/1 var(--font-mono);
   letter-spacing: -0.05em;
   font-variant-numeric: tabular-nums;
+  transition: color 0.4s ease;
 }
 
-.queue-now[data-break] .queue-clock {
+.dial[data-over] .dial-timer {
+  color: var(--warm);
+}
+
+.dial[data-paused] .dial-timer {
   color: var(--muted);
+  animation: blink 1.6s ease-in-out infinite;
 }
 
-.queue-clock[data-paused] {
-  color: var(--line-strong);
-}
-
-.queue-clock-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
+.dial-timer-break {
   margin-top: 6px;
+  font-size: 42px;
+}
+
+.dial-timer.dial-total {
+  color: var(--work);
+  font-size: 36px;
+}
+
+.dial-note {
+  margin-top: 8px;
   color: var(--muted);
   font-size: 12px;
 }
 
-.queue-over {
-  color: var(--warm);
-  font-family: var(--font-mono);
+/* Coming and going with the panel: out of the folded strip's ring, and back into it. */
+.dial[data-motion="arrive"] {
+  animation: dial-in 0.7s var(--ease) backwards;
 }
 
-/* The time spent against the plan: the plan's share of the bar fills up, and anything past it runs on in amber. */
-.queue-bar {
+.dial[data-motion="leave"] {
+  animation: dial-away 0.32s var(--ease) forwards;
+}
+
+@keyframes dial-in {
+  from {
+    opacity: 0;
+    transform: translate(124px, -130px) scale(0.15);
+  }
+}
+
+@keyframes dial-away {
+  to {
+    opacity: 0.4;
+    transform: translate(124px, -130px) scale(0.15);
+  }
+}
+
+/* "All done around": teal while it holds, amber with how much later once you've run over. */
+.queue-end-chip {
   display: flex;
-  gap: 3px;
-  height: 10px;
-  margin-top: 14px;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 32px;
+  margin: 16px auto 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--work) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--work) 22%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  transition:
+    background-color 0.5s ease,
+    box-shadow 0.5s ease;
 }
 
-.queue-bar-plan {
-  position: relative;
-  flex: none;
-  width: calc(var(--plan-share) * 100%);
-  overflow: hidden;
+.queue-end-chip .end-time {
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+  transition: color 0.5s ease;
+}
+
+.queue-end-chip[data-slip] {
+  background: color-mix(in srgb, var(--warm) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warm) 30%, transparent);
+}
+
+.queue-end-chip[data-slip] .end-time,
+.queue-end-slip {
+  color: var(--warm);
+}
+
+.queue-end-slip {
+  font-family: var(--font-mono);
+  animation: fade-in 0.4s ease backwards;
+}
+
+/* Done and Pause: round, Done the bigger and inked. */
+.dial-actions {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 30px;
+  margin-top: 20px;
+}
+
+.dial-button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 56px;
+  margin-top: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 500 12px var(--font-ui);
+  cursor: pointer;
+}
+
+.dial-button-done {
+  min-width: 64px;
+  margin-top: 0;
+  color: var(--ink);
+}
+
+.dial-button-face {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
   border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--ink);
+  transition:
+    transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.2s ease;
+}
+
+.dial-button:hover .dial-button-face {
   background: var(--sunken);
 }
 
-.queue-bar-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--plan-fill) * 100%);
-  border-radius: 999px;
-  background: var(--work);
-  transition: width 0.8s linear;
+.dial-button-done .dial-button-face,
+.dial-button-done:hover .dial-button-face {
+  width: 64px;
+  height: 64px;
+  background: var(--ink);
+  box-shadow: none;
+  color: var(--bg);
 }
 
-.queue[data-phase="break"] .queue-bar-fill {
-  background: var(--muted);
+.dial-button:active .dial-button-face {
+  transform: scale(0.92);
 }
 
-.queue-bar-over {
+.dial-button-face svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dial-button-done .dial-button-face svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.4;
+}
+
+.dial-button-face .dial-play {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Up next: the next three, each with the break before it; the first one picked out. */
+.up-next {
+  margin-top: 24px;
+}
+
+.up-next-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.up-next-list {
+  margin-top: 6px;
+}
+
+.up-next .queue-break-row {
+  padding: 0 14px 0 31px;
+}
+
+.up-next .break-line,
+.up-next .break-pill {
+  min-height: 22px;
+}
+
+.up-next-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 14px;
+  font-size: 14px;
+  transition: background-color 0.2s ease;
+}
+
+.up-next-row:hover {
+  background: var(--sunken);
+}
+
+.up-next-row[data-next] {
+  background: var(--sunken);
+  font-weight: 600;
+}
+
+.up-next-name {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.up-next-last,
+.up-next-more {
+  margin-top: 10px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A break: the drain in ink, a disc breathing 5 s in and 5 s out, and the words with it. */
+.dial-break {
+  --dial-arc: var(--ink-2);
+}
+
+.dial-breath {
+  position: absolute;
+  inset: 10.8333%;
   border-radius: 999px;
-  background: var(--warm);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  animation: dial-breath 10s ease-in-out infinite;
+}
+
+@keyframes dial-breath {
+  0%,
+  100% {
+    transform: scale(0.78);
+  }
+  50% {
+    transform: scale(1);
+  }
+}
+
+.dial-breathe-words {
+  position: relative;
+  display: block;
+  width: 120px;
+  height: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.dial-breathe-words > span {
+  position: absolute;
+  inset: 0;
+  animation: dial-inhale 10s ease-in-out infinite;
+}
+
+.dial-breathe-words > span + span {
+  animation-name: dial-exhale;
+}
+
+@keyframes dial-inhale {
+  0%,
+  44% {
+    opacity: 1;
+  }
+  50%,
+  94% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes dial-exhale {
+  0%,
+  44% {
+    opacity: 0;
+  }
+  50%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.dial-over-title {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  animation: rise 0.5s var(--ease) backwards;
+}
+
+.dial-note.dial-over-note {
+  margin-top: 4px;
+  animation: rise 0.5s var(--ease) 0.08s backwards;
+}
+
+.next-card {
+  margin-top: 20px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.next-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 30px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.next-card-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.next-card-go {
+  margin-top: 14px;
+}
+
+.next-card-go[data-ready] {
+  animation-duration: 1.2s;
+  animation-delay: 0.2s;
 }
 
 .queue-ask {
@@ -5862,167 +6506,171 @@ button.picker-room:hover .picker-go svg {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 16px;
+  margin-top: 12px;
   font-size: 13px;
+}
+
+.dial-later {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Done, for a moment: the arc sweeps shut, a tint pops, the dial rings once and a check draws. */
+.queue-done-moment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dial-title.dial-title-leaving {
+  animation: dial-title-leave 0.4s var(--ease) 0.95s forwards;
+}
+
+@keyframes dial-title-leave {
+  to {
+    opacity: 0;
+    transform: translateY(10px);
+    filter: blur(3px);
+  }
+}
+
+.dial-close {
+  stroke: var(--work);
+  stroke-dashoffset: 0;
+  animation: dial-close 0.55s cubic-bezier(0.65, 0, 0.35, 1) backwards;
+}
+
+@keyframes dial-close {
+  from {
+    stroke-dashoffset: var(--dial-from);
+  }
+}
+
+.dial-tint {
+  position: absolute;
+  inset: 10%;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--work) 14%, transparent);
+  animation: dial-pop 0.6s var(--ease) 0.45s backwards;
+}
+
+@keyframes dial-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dial-done .dial-ripple {
+  box-shadow: 0 0 0 3px var(--work);
+  animation-duration: 1.1s;
+  animation-delay: 0.5s;
+}
+
+.dial-check {
+  position: absolute;
+  top: 33.3333%;
+  left: 33.3333%;
+  width: 33.3333%;
+  height: 33.3333%;
+  color: var(--work);
+}
+
+.dial-check path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 40;
+  animation: dial-check 0.45s var(--ease) 0.6s backwards;
+}
+
+@keyframes dial-check {
+  from {
+    stroke-dashoffset: 40;
+  }
+}
+
+.dial-done-note {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  animation: rise 0.5s var(--ease) 0.7s backwards;
+}
+
+/* All done: the dial redraws as the whole queue, then sparks once. */
+.dial.dial-summary {
+  margin-top: 14px;
+}
+
+.dial-part {
+  stroke: var(--work);
+  stroke-width: 10;
+  animation: dial-part 0.7s var(--ease) backwards;
+}
+
+.dial-part[data-over] {
+  stroke: var(--warm);
+}
+
+@keyframes dial-part {
+  from {
+    stroke-dasharray: 0 760;
+  }
+}
+
+.dial-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background: var(--work);
+  opacity: 0;
+  pointer-events: none;
+  animation: dial-spark 1.1s var(--ease);
+}
+
+@keyframes dial-spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.3);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(1);
+  }
 }
 
 .queue-actions {
   display: flex;
   gap: 8px;
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 .queue-actions-even .button {
   flex: 1;
 }
 
-.queue-next-label {
-  margin: 22px 0 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.queue-next {
-  border-radius: 16px;
-  background: var(--sunken);
-  box-shadow: 0 0 0 1px var(--line);
-}
-
-.queue-next[data-open] {
-  box-shadow: 0 0 0 1px var(--line-strong);
-}
-
-.queue-next-button {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
-  min-height: 56px;
-  padding: 0 14px 0 16px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-  cursor: pointer;
-}
-
-.queue-next-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 500;
-}
-
-.queue-next-plan {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  color: var(--work);
-  font: 12px var(--font-mono);
-}
-
-.queue-next-plan[data-set] {
-  color: var(--muted);
-}
-
-.queue-later {
-  margin-top: 8px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.queue-rest {
-  padding: 6px 8px;
-  animation: rise 0.35s var(--ease) both;
-}
-
-.queue-rest .queue-row {
-  min-height: 48px;
-  padding: 0 6px 0 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.queue-rest .queue-row[data-next] .queue-name {
-  font-weight: 600;
-}
-
-.queue-rest .queue-break-row {
-  padding-left: 34px;
-}
-
-.queue-rest .break-pill {
-  background: var(--surface);
-}
-
-.queue-rest .time-field[data-set] {
-  background: var(--surface);
-}
-
-.queue-rest-foot {
-  padding: 4px 16px 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-/* All done: the queue's time big, then planned, over and breaks, then each task's bar with its plan as a tick. */
-.queue-confetti {
-  top: 0;
-  height: 180px;
-}
-
-.queue-done {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 22px;
-  text-align: center;
-}
-
-.queue-done-mark {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--work) 14%, transparent);
-  color: var(--work);
-}
-
-.queue-done-title {
-  margin-top: 14px;
-  font-size: 22px;
-  font-weight: 600;
-  letter-spacing: -0.03em;
-}
-
-.queue-done-sub {
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.queue-done-total {
-  margin-top: 18px;
-  color: var(--work);
-  font: 500 56px/1 var(--font-mono);
-  letter-spacing: -0.05em;
-  font-variant-numeric: tabular-nums;
-}
-
-.queue-done-total + .queue-done-sub {
-  margin-top: 6px;
-  font-size: 12px;
-}
-
 .queue-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .queue-stats > div {
@@ -6046,7 +6694,7 @@ button.picker-room:hover .picker-go svg {
 }
 
 .queue-report {
-  margin-top: 16px;
+  margin-top: 10px;
 }
 
 .queue-report-row {
@@ -6101,7 +6749,8 @@ button.picker-room:hover .picker-go svg {
   width: calc(var(--spent-share) * 100%);
   border-radius: 999px;
   background: var(--work);
-  animation: grow 0.8s var(--ease) both;
+  transform-origin: left;
+  animation: grow-x 0.8s var(--ease) var(--bar-delay, 0s) backwards;
 }
 
 .queue-report-row[data-over] .queue-report-fill {
@@ -6116,12 +6765,6 @@ button.picker-room:hover .picker-go svg {
   height: 10px;
   border-radius: 2px;
   background: var(--muted);
-}
-
-.queue-note {
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 11px;
 }
 
 /* Below 1280 px: the same notepad as a sheet over the scrim, from the right edge, or from the bottom on a phone. */

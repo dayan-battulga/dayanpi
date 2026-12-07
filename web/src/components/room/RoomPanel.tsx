@@ -1,5 +1,6 @@
-import { m } from "motion/react";
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { m, useReducedMotionConfig } from "motion/react";
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import type { DialMotion } from "@/components/queue/Dial";
 import { QueueContents, QueueStripButton } from "@/components/queue/FocusQueue";
 import { NotepadContents, NotepadIcon, countShown } from "@/components/room/Notepad";
 import { EdgePanel } from "@/components/shared/EdgePanel";
@@ -13,6 +14,8 @@ export const NOTEPAD_PX = 340; // its width until you drag it
 const NOTEPAD_MIN_PX = 260;
 const NOTEPAD_MAX_SHARE = 0.25; // of the window, and never narrower than NOTEPAD_PX
 const RESIZE_KEYS: Partial<Record<string, number>> = { ArrowLeft: 20, ArrowRight: -20 }; // the handle is on the left
+const FOLD_MS = 320; // the queue's dial shrinks toward the strip's ring, then the panel folds
+const ARRIVE_MS = 800; // opened from the strip, the dial grows out of where its ring was
 
 // The notepad's width, kept between its narrowest and a quarter of the window.
 export function fitNotepadWidth(width: number, windowWidth: number): number {
@@ -90,16 +93,39 @@ interface RoomPanelProps {
 }
 
 // From 1280 px, on the Room: your notepad or your focus queue, pinned to the window's right edge in the room sidebar's
-// panel, as wide as you drag it, with To-dos and Focus queue tabs in its head (RoomFill.dc.html). Folded (Folded.dc.html), two labeled
+// panel, as wide as you drag it, with To-dos and Focus queue tabs in its head (RoomFill.dc.html). Folded (FocusQ.dc.html's Folded moment), two labeled
 // buttons: To-dos with how many the notepad lists, and FocusQ with the running task's ring.
 export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCollapse, width, onResize }: RoomPanelProps) {
   const [kept, setKept] = useState<string[]>([]);
   const control = useFocusQueue(focus, now, receivedAt);
   const order = listQueueOrder(control.todos, focus?.notepad ?? SHOW_EVERY_PRIORITY, kept, control.queue.task_id);
   const count = countShown(focus, kept);
+  const reduced = useReducedMotionConfig();
+  const [motion, setMotion] = useState<DialMotion>(null);
+  const collapse = useRef(onCollapse);
+  collapse.current = onCollapse;
+  useEffect(() => {
+    const finish = () => {
+      setMotion(null);
+      if (motion === "leave") {
+        collapse.current(true);
+      }
+    };
+    const timer = motion == null ? undefined : window.setTimeout(finish, motion === "leave" ? FOLD_MS : ARRIVE_MS);
+    return () => window.clearTimeout(timer);
+  }, [motion]);
   const open = (picked: RoomApp) => {
     onApp(picked);
     onCollapse(false);
+    setMotion(picked === "queue" && !reduced ? "arrive" : null);
+  };
+  // The focus queue folds after its dial has shrunk away; the notepad folds at once.
+  const fold = (folding: boolean) => {
+    if (folding && app === "queue" && !reduced) {
+      setMotion("leave");
+    } else {
+      onCollapse(folding);
+    }
   };
   const strip = (
     <>
@@ -138,11 +164,11 @@ export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCol
       width={width}
       edge={<ResizeHandle width={width} onResize={onResize} />}
       collapsed={collapsed}
-      onCollapse={onCollapse}
+      onCollapse={fold}
       strip={strip}
     >
       <div key={app} className="rail-app">
-        {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} />}
+        {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} motion={motion} />}
       </div>
     </EdgePanel>
   );

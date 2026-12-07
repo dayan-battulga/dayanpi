@@ -92,7 +92,9 @@ it("picks a time from the list, sets a break, and starts at the top once every t
   const panel = await panelOf();
   await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
   expect(within(panel).getByText("4 of 4 set")).toBeInTheDocument();
-  expect(within(panel).getByText("All done around · 2h 20m with breaks")).toBeInTheDocument();
+  expect(within(panel).getByText("2h 20m with breaks")).toBeInTheDocument();
+  expect(panel.querySelectorAll(".plan-ring-part")).toHaveLength(4);
+  expect(within(panel).getByRole("button", { name: "Start focus queue" })).toHaveAttribute("data-ready");
 
   await user.click(within(panel).getByRole("button", { name: "Pick a time for CS 571 project demo" }));
   await user.click(await screen.findByRole("menuitemradio", { name: "1h" }));
@@ -103,35 +105,54 @@ it("picks a time from the list, sets a break, and starts at the top once every t
 
   await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
   expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "start", id: "t2" });
-  expect(await within(panel).findByText("Working on")).toBeInTheDocument();
+  expect(await within(panel).findByRole("timer", { name: "00:00 on Problem set 3" })).toBeInTheDocument();
 });
 
-it("runs a task on a stopwatch against its time, and Done goes on to what's next", async () => {
+it("runs a task on the dial against its time, and Done closes the dial before the break", async () => {
+  const finished = { id: "t2", text: "Problem set 3", priority: "high" as const, plan_minutes: 30, spent_s: 18 * 60 + 5 };
+  const onBreak = { ...running({}), phase: "break" as const, task_id: null, elapsed_s: 0, finished: [finished] };
   const { sent, user } = openQueue(
     { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 18 * 60 + 5 }) },
-    { "POST /api/queue": answer({ queue: { ...running({}), phase: "break", task_id: null, elapsed_s: 0 }, todos: { ...TIMED, open: TIMED.open.filter((entry) => entry.id !== "t2") } }) },
+    { "POST /api/queue": answer({ queue: onBreak, todos: { ...TIMED, open: TIMED.open.filter((entry) => entry.id !== "t2") } }) },
   );
   const panel = await panelOf();
-  expect(within(panel).getByText("Problem set 3")).toHaveClass("queue-task");
-  expect(within(panel).getByRole("timer")).toHaveTextContent("18:05");
-  expect(within(panel).getByText("of 30m planned")).toBeInTheDocument();
-  expect(within(panel).getByText("4 tasks left")).toBeInTheDocument();
-  expect(within(panel).getByRole("button", { name: "Next: CS 571 project demo. Show everything left" })).toHaveTextContent("45m");
-  expect(within(panel).getByText("then 2 more · click to see them all")).toBeInTheDocument();
+  expect(within(panel).getByText("Problem set 3")).toHaveClass("dial-title-text");
+  expect(within(panel).getByRole("timer", { name: "18:05 on Problem set 3" })).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Planned time for Problem set 3: 30m" })).toHaveTextContent("of 30m");
+  expect(within(panel).getByText("0 of 4 done")).toBeInTheDocument();
+  expect(panel.querySelector(".dial")).not.toHaveAttribute("data-over");
+  const upNext = within(within(panel).getByRole("list", { name: "Up next" })).getAllByRole("listitem");
+  const names = upNext.map((row) => row.querySelector(".up-next-name")?.textContent).filter((name) => name != null);
+  expect(names).toEqual(["CS 571 project demo", "Email TA about lab grade", "Lab report outline"]);
+  expect(upNext.find((row) => row.hasAttribute("data-next"))).toHaveTextContent("CS 571 project demo");
+  expect(within(panel).getByText("1h 50m after this")).toBeInTheDocument();
 
   await user.click(within(panel).getByRole("button", { name: "Done" }));
   expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "done", next: "t4" });
-  expect(await within(panel).findByText("Stretch, get water")).toBeInTheDocument();
-  expect(within(panel).getByText("of a 10m break")).toBeInTheDocument();
+  expect(await within(panel).findByText("Done · 18:05 · break next")).toBeInTheDocument();
+  expect(panel.querySelector(".dial-done")).toBeInTheDocument();
+  expect(await within(panel).findByText("left of a 10m break", {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(within(panel).getByRole("timer", { name: /^(10:00|09:5\d) left of your break$/ })).toBeInTheDocument();
+  expect(within(panel).getByText("then 2 more · all done around", { exact: false })).toBeInTheDocument();
 });
 
-it("turns amber past its time and pushes All done around later", async () => {
+it("steps out onto a warm lap past its time, and pushes All done around later", async () => {
   openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 40 * 60 + 18 }) });
   const panel = await panelOf();
-  expect(within(panel).getByRole("timer")).toHaveAttribute("data-over");
-  expect(within(panel).getByText("+10:18 over")).toBeInTheDocument();
-  expect(within(panel).getByText("+10m from running over")).toBeInTheDocument();
-  expect(panel.querySelector(".queue-end")).toHaveAttribute("data-slip");
+  expect(panel.querySelector(".dial")).toHaveAttribute("data-over");
+  expect(panel.querySelector(".dial-lap")).toBeInTheDocument();
+  expect(panel.querySelector(".dial-ripple")).toBeNull(); // it was already over when the page opened
+  expect(within(panel).getByRole("button", { name: "Planned time for Problem set 3: 30m" })).toHaveTextContent("+10:18 over");
+  expect(panel.querySelector(".queue-end-chip")).toHaveAttribute("data-slip");
+  expect(within(panel).getByText("+10m")).toBeInTheDocument();
+});
+
+it("ripples once when the plan runs out while you watch", async () => {
+  const { send } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 30 * 60 - 1 }) });
+  const panel = await panelOf();
+  expect(panel.querySelector(".dial-ripple")).toBeNull();
+  send({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 30 * 60 + 1 }) });
+  await waitFor(() => expect(panel.querySelector(".dial-ripple")).toBeInTheDocument());
 });
 
 it("pauses at once and says so, then resumes", async () => {
@@ -142,34 +163,26 @@ it("pauses at once and says so, then resumes", async () => {
   const panel = await panelOf();
   await user.click(within(panel).getByRole("button", { name: "Pause" }));
   expect(within(panel).getByRole("button", { name: "Resume" })).toBeInTheDocument();
-  expect(within(panel).getByText("Paused · of 30m planned")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Planned time for Problem set 3: 30m" })).toHaveTextContent("Paused · of 30m");
+  expect(panel.querySelector(".dial")).toHaveAttribute("data-paused");
   expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "pause" });
   await user.click(within(panel).getByRole("button", { name: "Resume" }));
   expect(sent.filter((request) => request.path === "/api/queue").at(-1)?.body).toEqual({ action: "resume" });
 });
 
-it("opens everything left with its times and breaks, and closes again on a click anywhere else", async () => {
+it("changes a later task's time and the break before it right where it's listed", async () => {
   const { sent, user } = openQueue(
     { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 60 }) },
-    { "PATCH /api/todos/t3": answer({ todos: TIMED }) },
+    { "PATCH /api/todos/t3": answer({ todos: TIMED }), "PATCH /api/todos/t4": answer({ todos: TIMED }) },
   );
   const panel = await panelOf();
-  await user.click(within(panel).getByRole("button", { name: "Next: CS 571 project demo. Show everything left" }));
-  const rest = within(panel).getByRole("list", { name: "Everything left" });
-  expect(within(rest).getAllByRole("textbox").map((box) => box.getAttribute("aria-label"))).toEqual([
-    "Time for CS 571 project demo, hours and minutes",
-    "Time for Email TA about lab grade, hours and minutes",
-    "Time for Lab report outline, hours and minutes",
-  ]);
-  expect(within(rest).getByRole("button", { name: "Break before CS 571 project demo: 10m break" })).toBeInTheDocument();
-  expect(within(panel).getByText("1h 50m left after this, breaks included · click anywhere to close")).toBeInTheDocument();
-  await user.click(within(rest).getByRole("button", { name: "Pick a time for Email TA about lab grade" }));
+  const upNext = within(panel).getByRole("list", { name: "Up next" });
+  await user.click(within(upNext).getByRole("button", { name: "Planned time for Email TA about lab grade: 15m" }));
   await user.click(await screen.findByRole("menuitemradio", { name: "20m" }));
   expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ plan_minutes: 20 });
-  expect(within(panel).getByRole("list", { name: "Everything left" })).toBeInTheDocument(); // picking didn't close it
-
-  await user.click(within(panel).getByRole("timer"));
-  expect(within(panel).queryByRole("list", { name: "Everything left" })).toBeNull();
+  await user.click(within(upNext).getByRole("button", { name: "Break before CS 571 project demo: 10m break" }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "No break" }));
+  expect(sent.filter((request) => request.method === "PATCH").at(-1)?.body).toEqual({ break_minutes: 0 });
 });
 
 it("takes a to-do added mid-queue in its place, and leaves it out of the end time until it has one", async () => {
@@ -177,8 +190,9 @@ it("takes a to-do added mid-queue in its place, and leaves it out of the end tim
   const { send } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 60 }) });
   const panel = await panelOf();
   send({ todos: { ...TIMED, current: "t2", open: [...TIMED.open, added] }, queue: running({ elapsed_s: 61 }) });
-  expect(await within(panel).findByText("5 tasks left · +1 without a time")).toBeInTheDocument();
-  expect(within(panel).getByText("then 3 more · click to see them all")).toBeInTheDocument();
+  expect(await within(panel).findByText("1h 55m after this · 1 without a time")).toBeInTheDocument();
+  expect(within(panel).getByText("then 1 more")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Planned time for Quiz review: none" })).toHaveTextContent("Set time");
 });
 
 it("asks for the next one's time on the break when it has none, and only then starts it", async () => {
@@ -213,7 +227,9 @@ it("sums the queue up at the end, and starts a new one or closes it", async () =
   const panel = await panelOf();
   expect(within(panel).getByText("All done")).toBeInTheDocument();
   expect(within(panel).getByText("2 tasks, start to finish")).toBeInTheDocument();
-  expect(within(panel).getByText("1:23:00")).toBeInTheDocument();
+  expect(within(panel).getByRole("timer", { name: "1:23:00" })).toBeInTheDocument();
+  expect(panel.querySelectorAll(".dial-part")).toHaveLength(3); // Problem set 3 ran 11 minutes over, so it has an amber part
+  expect(panel.querySelectorAll(".dial-part[data-over]")).toHaveLength(1);
   const stats = panel.querySelector(".queue-stats") as HTMLElement;
   expect(stats).toHaveTextContent("Planned1h 15mOver+8mBreaks15m");
   const report = within(within(panel).getByRole("list", { name: "Each task" })).getAllByRole("listitem");
@@ -238,6 +254,17 @@ it("folds to a FocusQ button with the running task's ring, and the head's tabs s
   await user.click(queueButton);
   expect(await panelOf()).not.toHaveClass("rail-collapsed");
   expect(window.localStorage.getItem("dayanpi.room-panel")).toBe("queue");
+});
+
+it("folds the focus queue once its dial has shrunk away, to a strip ring that opens it again", async () => {
+  const { user } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 18 * 60 + 5 }) });
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Fold the focus queue" }));
+  expect(panel.querySelector(".dial")).toHaveAttribute("data-motion", "leave");
+  const queueButton = await screen.findByRole("button", { name: "Open the focus queue: 18:05 on Problem set 3" });
+  expect(queueButton.querySelector(".mini-ring")).toBeInTheDocument();
+  await user.click(queueButton);
+  expect((await panelOf()).querySelector(".dial")).toHaveAttribute("data-motion", "arrive");
 });
 
 it("opens as a sheet next to the notepad below 1280 px", async () => {

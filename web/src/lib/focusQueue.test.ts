@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFF_QUEUE, describeOver, formatMinutes, formatPlanField, listQueueOrder, planQueue, readPlanText, summarizeQueue } from "@/lib/focusQueue";
+import { OFF_QUEUE, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
 import { SHOW_EVERY_PRIORITY } from "@/lib/todos";
 import type { FocusQueue, TodoItem, Todos } from "@/lib/types";
 
@@ -91,4 +91,33 @@ it("sums up a queue: time on its tasks, planned, over and breaks", () => {
     ],
   };
   expect(summarizeQueue(queue)).toEqual({ count: 2, focusS: 83 * 60, plannedS: 75 * 60, overS: 8 * 60, breakS: 900 });
+});
+
+describe("the dial", () => {
+  it("fills against the planned time, then fills a warm lap over ten minutes past it and stays full", () => {
+    expect(readDial(900, 1800)).toEqual({ progress: 0.5, overS: 0, overShare: 0 });
+    expect(readDial(2100, 1800)).toEqual({ progress: 1, overS: 300, overShare: 0.5 });
+    expect(readDial(4000, 1800)).toEqual({ progress: 1, overS: 2200, overShare: 1 });
+    expect(readDial(600, 0)).toEqual({ progress: 0, overS: 0, overShare: 0 }); // no time: nothing to fill against
+  });
+
+  it("splits setup's ring by each time, with a gap after each one that has a time", () => {
+    const parts = layoutPlanRing([30, 0, 90], 100, 4);
+    expect(parts.map((part) => part.length)).toEqual([23, 0, 69]);
+    expect(parts.map((part) => part.offset)).toEqual([0, 27, 27]);
+    expect(layoutPlanRing([0, 0], 100, 4).map((part) => part.length)).toEqual([0, 0]);
+  });
+
+  it("splits All done's ring by the time each task took, with what ran past its plan in amber", () => {
+    const finished = [
+      { id: "a", text: "a", priority: "none" as const, plan_minutes: 10, spent_s: 1200 },
+      { id: "b", text: "b", priority: "none" as const, plan_minutes: 30, spent_s: 1200 },
+    ];
+    const parts = layoutSummaryRing(finished, 120, 10);
+    expect(parts).toEqual([
+      { length: 25, offset: 0, over: false },
+      { length: 25, offset: 25, over: true },
+      { length: 50, offset: 60, over: false },
+    ]);
+  });
 });
