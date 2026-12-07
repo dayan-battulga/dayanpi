@@ -17,7 +17,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.websockets import WebSocketClose, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StringConstraints
 
 from typing import Annotated, Literal
 
@@ -30,7 +30,7 @@ from dayanpi.hardware.camera import CameraStream, create_side_stream, create_str
 from dayanpi.focus.browser_camera import BrowserCheck
 from dayanpi.focus.camera_source import PI_CAMERAS, SOURCES
 from dayanpi.focus.voice_setting import OUTPUTS
-from dayanpi.focus.desks import Desk, Desks, move_owner_data
+from dayanpi.focus.desks import Desk, Desks, find_seated_room, move_owner_data, seat_desks
 from dayanpi.focus.pictures import LIVE_FPS, PICTURE_MAX_BASE64, LiveShrinker, read_browser_picture, shrink_frame
 from dayanpi.focus.sharing import AT_DESK_STATES, LAMP_COLORS, NUDGE_EVERY_S, build_seat, can_nudge, find_fresh_picture, is_here, share_parts
 from dayanpi.focus.tracker import FocusUpdate, find_data_dir, format_day
@@ -38,6 +38,7 @@ from dayanpi.focus.coach import BEDTIME_PATTERN, DEFAULT_BEDTIME, CoachWriter, T
 from dayanpi.focus.smooth_video import read_smooth_video
 from dayanpi.focus.talk import TALK_PATH, Listener, TalkError, TalkRoom, read_frame, read_signal
 from dayanpi.focus.queue import QueueRefused
+from dayanpi.focus.rooms import ROOM_IDS, ROOM_NAMES_FILE, ROOM_SEATS, RoomNames
 from dayanpi.focus.todos import BREAK_MAX_MINUTES, PLAN_MAX_MINUTES, PRIORITIES, TEXT_MAX, TODOS_MAX, TodoListFull, hide_own_fields
 from dayanpi.focus.worker import FocusWorker
 from dayanpi.hardware.llm import OllamaClient, read_llm_model
@@ -86,7 +87,7 @@ CODE_LINK = re.compile(r"(/|%2F)(join|reset)(/|%2F)[^?&\s]*", re.IGNORECASE)
 MEMBER_WRITES = re.compile(
     r"PATCH /api/me|POST /api/me/password|POST /api/tokens|DELETE /api/tokens/[0-9]+"
     r"|POST /api/todos|(PATCH|DELETE) /api/todos/[^/]+|POST /api/todos/[^/]+/move|POST /api/queue|POST /api/mac/app|POST /api/mac/tracking"
-    r"|POST /api/track/(reading|pause|source)|POST /api/voice(/test)?|POST /api/sharing|POST /api/nudge|POST /api/room/(hide|show)|POST /api/goal|POST /api/notepad"
+    r"|POST /api/track/(reading|pause|source)|POST /api/voice(/test)?|POST /api/sharing|POST /api/nudge|POST /api/room/(sit|leave)|POST /api/goal|POST /api/notepad"
 )
 OWNER_READS = {"/api/stats", "/api/invites", "/api/accounts"}
 INDEX_PAGE = STATIC_DIR / "index.html"
@@ -100,8 +101,10 @@ stream = create_stream()
 side_stream = create_side_stream()
 latest_snapshot: dict | None = None  # the Pi's numbers, which only the owner gets
 latest_focus: dict[str, dict] = {}  # every desk's focus status by username, made once a second
-latest_room: dict | None = None  # everyone's seat as the room sees it (build_room), made once a second
+latest_room: dict | None = None  # everyone's seat as the room sees it, and the rooms (build_room), made once a second
 desks = Desks(find_data_dir())
+room_names = RoomNames(find_data_dir() / ROOM_NAMES_FILE)  # the owner's names for the four rooms
+rooms_lock = threading.Lock()  # around seating: sitting down and the second's seat_desks
 owner_desk: Desk | None = None  # the desk the Pi's cameras and the voice can feed; opened at startup
 worker: FocusWorker | None = None
 voice = VoiceAnnouncer()
@@ -291,6 +294,9 @@ def build_desk_status(desk: Desk, now: float) -> dict:
         "sharing": desk.sharing.read(),
         "goal_minutes": desk.goal.read()["minutes"],  # your own; never in a seat, so nobody else sees it
         "notepad": desk.notepad.read(),  # which priorities your Room notepad shows; yours alone too
+        # The room you picked and the last one you sat in (the picker's "Last time"); your seat says where you're sitting.
+        "room": desk.room.read()["room"],
+        "last_room": desk.room.read()["last"],
         # Why the Pi's voice can't run is about the Pi, so it's mine to see.
         "voice": {"enabled": voice.enabled, "backend": voice.backend, "problem": voice.problem if desk is owner_desk else None},
     }
@@ -302,12 +308,9 @@ def build_desk_status(desk: Desk, now: float) -> dict:
 
 
 def seat_desk(desk: Desk, name: str, status: dict, now: float) -> dict:
-    """One desk's seat, through sharing.build_seat: what anyone else may see of it. Being here brings a hidden seat back
-    (build_room makes every seat each second, so that's within a second of them coming back)."""
+    """One desk's seat, through sharing.build_seat: what anyone else may see of it, with the room it sits in."""
     here = is_here(desk.seen_at, status, now)
-    if here:
-        desk.seat.update({"hidden": False})  # only writes seat.json when it was hidden
-    seat = build_seat(desk.username, name, status, desk.sharing.read(), here, desk.last_nudged, now, desk.picture, desk.seat.read()["hidden"])
+    seat = build_seat(desk.username, name, status, desk.sharing.read(), here, desk.last_nudged, now, desk.picture, find_seated_room(desk))
     return seat
 
 
@@ -380,15 +383,20 @@ def build_their_desk(user: User, now: float) -> dict:
 
 
 def build_room(statuses: dict[str, dict], now: float) -> dict:
-    """Everyone's seat, oldest account first, the same for every viewer (their own seat too, so it matches Settings'
-    preview). An account whose desk has no status yet (it joined this second) gets its seat next time."""
-    seats = [
-        seat_desk(desks.open(user.username, now), user.display_name, statuses[user.username], now)
-        for user in auth_routes.accounts.list_users()
-        if user.username in statuses
-    ]
-    room = {"seats": seats}
-    return room
+    """Who sits where this second (desks.seat_desks), then everyone's seat, oldest account first, the same for every
+    viewer (their own seat too, so it matches Settings' preview), and the four rooms. Each seat says its room, and the
+    page shows yours. An account whose desk has no status yet (it joined this second) gets its seat next time."""
+    users = [user for user in auth_routes.accounts.list_users() if user.username in statuses]
+    opened = {user.username: desks.open(user.username, now) for user in users}
+    here = {name: is_here(desk.seen_at, statuses[name], now) for name, desk in opened.items()}
+    with rooms_lock:
+        seated = seat_desks(list(opened.values()), here, now)
+    seats = [seat_desk(opened[user.username], user.display_name, statuses[user.username], now) for user in users]
+    talking = talk_room.list_talking(now)
+    names = room_names.read()
+    rooms = [{"id": room, "name": names[str(room)], "talking": any(seated.get(name) == room for name in talking)} for room in ROOM_IDS]
+    built = {"seats": seats, "rooms": rooms, "seats_per_room": ROOM_SEATS}
+    return built
 
 
 def find_desk(request: Request) -> Desk:
@@ -815,6 +823,13 @@ async def pass_frames_on(websocket: WebSocket, listener: Listener, token: str) -
         pass  # it closed under us; take_talk is ending too
 
 
+def find_room_of(username: str) -> int | None:
+    """The room someone holds a seat in, for the talk socket; never opens a desk for a name."""
+    desk = desks.find(username)
+    room = None if desk is None else find_seated_room(desk)
+    return room
+
+
 async def take_talk(websocket: WebSocket, username: str, token: str) -> None:
     """Routes the talker's frames (talk_room.route) and, with smooth video on, their signaling (talk_room.relay) while
     pass_frames_on sends them theirs, until either side closes. Anything malformed closes the socket, and so does text
@@ -828,10 +843,10 @@ async def take_talk(websocket: WebSocket, username: str, token: str) -> None:
                 break
             text = message.get("text")
             if text is not None and smooth_video.enabled:
-                talk_room.relay(listener, read_signal(text), time.time())
+                talk_room.relay(listener, read_signal(text), find_room_of, time.time())
             else:
                 frame = read_frame(message.get("bytes") or b"")
-                talk_room.route(listener, frame, lambda name: desks.open(name, time.time()).sharing.read(), time.time())
+                talk_room.route(listener, frame, lambda name: desks.open(name, time.time()).sharing.read(), find_room_of, time.time())
     except TalkError:
         await close_quietly(websocket, status.WS_1007_INVALID_FRAME_PAYLOAD_DATA)
     except (WebSocketDisconnect, RuntimeError):
@@ -1375,6 +1390,9 @@ def nudge(request: Request, asked: PersonRequest):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="that's you")
     now = time.time()
     desk = desks.open(target.username, now)
+    room = find_seated_room(desk)
+    if room is None or room != find_seated_room(desks.open(sender.username, now)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="they're not in your room")
     seat = seat_desk(desk, target.display_name, build_desk_status(desk, now), now)
     wait = 0.0 if seat.get("nudge") is None else seat["nudge"]["wait_s"]
     if wait > 0:
@@ -1387,31 +1405,42 @@ def nudge(request: Request, asked: PersonRequest):
     return {"status": "ok", "wait_s": NUDGE_EVERY_S}
 
 
-def set_seat_hidden(request: Request, asked: PersonRequest, hidden: bool) -> dict:
-    """Tidies an offline seat out of the room for everyone, or puts it back. Their account, desk and data stay as they
-    are, and seat_desk brings the seat back by itself once they're here."""
-    viewer = auth_routes.read_viewer(request).user
-    target = find_user(asked.username)
-    if target.id == viewer.id:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="that's you")
+class RoomPick(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    room: StrictInt = Field(ge=min(ROOM_IDS), le=max(ROOM_IDS))
+
+
+@app.post("/api/room/sit")
+def sit_down(request: Request, pick: RoomPick):
+    """Takes a seat in a room (moving out of any other), if one of its ROOM_SEATS is free. A POST from the page is the
+    site open, so it counts as here at once, and the seat holds from this second."""
+    desk = find_desk(request)
     now = time.time()
-    desk = desks.open(target.username, now)
-    if hidden and is_here(desk.seen_at, desk.tracker.status(now), now):
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="they're here right now")
-    desk.seat.update({"hidden": hidden})
-    logger.info("%s %s %s's seat", viewer.username, "hid" if hidden else "showed", target.username)
-    return {"username": target.username, "hidden": hidden}
+    with rooms_lock:
+        others = [other for other in desks.list() if other is not desk and find_seated_room(other) == pick.room]
+        moving = find_seated_room(desk) != pick.room
+        if moving and len(others) >= ROOM_SEATS:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="that room is full")
+        desk.room.update({"room": pick.room, "last": pick.room})
+        desk.seen_at = now
+        desk.seated_at = now if moving else desk.seated_at
+    if moving:
+        logger.info("%s sat down in room %s", desk.username, pick.room)
+    return {"room": pick.room, "last_room": pick.room}
 
 
-@app.post("/api/room/hide")
-def hide_seat(request: Request, asked: PersonRequest):
-    return set_seat_hidden(request, asked, True)
-
-
-@app.post("/api/room/show")
-def show_seat(request: Request, asked: PersonRequest):
-    """The toast's Undo."""
-    return set_seat_hidden(request, asked, False)
+@app.post("/api/room/leave")
+def leave_room(request: Request):
+    """Gets up: no room until the picker gives you one. The room stays your "Last time"."""
+    desk = find_desk(request)
+    with rooms_lock:
+        left = desk.room.read()["room"]
+        desk.room.update({"room": None})
+        desk.seated_at = None
+    if left is not None:
+        logger.info("%s left room %s", desk.username, left)
+    return {"room": None, "last_room": desk.room.read()["last"]}
 
 
 class NotepadChange(BaseModel):
@@ -1581,6 +1610,7 @@ def model_file(name: str):
 @app.get("/track")
 @app.get("/track/test")
 @app.get("/sign")
+@app.get("/rooms")
 @app.get("/people/{username}")
 def page():
     """The page's own routes; the page picks what to show from the address. "/" comes from the static mount."""

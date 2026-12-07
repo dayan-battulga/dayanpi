@@ -4,14 +4,14 @@ import { AuthFrame } from "@/components/auth/AuthFrame";
 import { AuthGone } from "@/components/auth/AuthGone";
 import { Field } from "@/components/shared/Field";
 import { FormNote, buildErrorNote, type Note } from "@/components/shared/FormNote";
-import { NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, ROOM_SIZE, USERNAME_MAX } from "@/lib/account";
+import { ACCOUNTS_MAX, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, USERNAME_MAX } from "@/lib/account";
 import { request } from "@/lib/http";
 import { loadPage } from "@/lib/navigation";
 
-// Why a link doesn't work: used up or past its week (404), every seat taken (403), or no answer at all (0).
+// Why a link doesn't work: used up or past its week (404), every account taken (403), or no answer at all (0).
 const GONE = {
   404: { title: "This invite expired", text: "Invites work once and last a week. Ask the owner for a new one." },
-  403: { title: "The room is full", text: `All ${ROOM_SIZE} seats are taken. Ask the owner to open one up.` },
+  403: { title: "No room for another account", text: `All ${ACCOUNTS_MAX} accounts are taken. Ask the owner to free one up.` },
   0: { title: "Couldn’t open the invite", text: "The Pi didn’t answer. Reload the page in a moment." },
 } as const;
 
@@ -81,7 +81,7 @@ export function JoinPage() {
           <span className="auth-dot" aria-hidden="true" />
           <p className="auth-kicker">{invite.invite.by} invited you</p>
           <h1 className="auth-title">Hi, {invite.invite.label}</h1>
-          <p className="auth-intro">Make your account to take your seat.</p>
+          <p className="auth-intro">Make your account, then pick a room to sit in.</p>
           <div className="auth-fields">
             <Field
               label="Name"

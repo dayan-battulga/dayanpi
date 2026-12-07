@@ -100,7 +100,7 @@ function PeekCard({ seat, username, nudger, now, elapsed, talk }: Omit<PeekDialo
               {talk.on ? `Mic on · ${seat.name} only (stop)` : `Talk to ${seat.name}`}
             </button>
           )}
-          {isNudgeable(seat, username) ? <NudgeButton seat={seat} username={username} nudger={nudger} elapsed={elapsed} now={now} kind="text" /> : <p className="peek-meta">{describeFor(seat, elapsed)}</p>}
+          {isNudgeable(seat, username, nudger.room) ? <NudgeButton seat={seat} username={username} nudger={nudger} elapsed={elapsed} now={now} kind="text" /> : <p className="peek-meta">{describeFor(seat, elapsed)}</p>}
         </div>
       </div>
     </>

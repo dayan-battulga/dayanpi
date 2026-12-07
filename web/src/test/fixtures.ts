@@ -1,4 +1,4 @@
-import type { FocusStatus, Seat, Snapshot, Todos, User } from "@/lib/types";
+import type { FocusStatus, Room, Seat, Snapshot, Todos, User } from "@/lib/types";
 
 export const OWNER: User = { id: 1, username: "dayan", display_name: "Dayan", role: "owner" };
 export const MEMBER: User = { id: 2, username: "sam", display_name: "Sam", role: "member" };
@@ -34,6 +34,8 @@ export function makeFocus(changes: Partial<FocusStatus> = {}): FocusStatus {
     side_overlay: null,
     voice: { enabled: false, backend: "off", problem: null },
     todos: TODOS,
+    room: 1,
+    last_room: 1,
     ...changes,
   };
   return focus;
@@ -60,7 +62,7 @@ export function makeSeat(changes: Partial<Seat> = {}): Seat {
     state: "working",
     seconds_in_state: 125,
     shares: ["focus", "todos", "history"],
-    hidden: false,
+    room: 1,
     lamp: "teal",
     focus_seconds: 3900,
     todos: { current: "finish the report", current_seconds: 754, done: 1, total: 4 },
@@ -68,4 +70,18 @@ export function makeSeat(changes: Partial<Seat> = {}): Seat {
     ...changes,
   };
   return seat;
+}
+
+// The four rooms as the stream sends them (focus/rooms.py's default names); talking is the Library unless you say.
+export const ROOM_LIST = [
+  { id: 1, name: "Library", talking: false },
+  { id: 2, name: "Café", talking: false },
+  { id: 3, name: "Studio", talking: false },
+  { id: 4, name: "Late night", talking: false },
+];
+
+// The stream's room: every seat (each carrying its own room), the four rooms and how many seats each has.
+export function makeRoom(seats: Seat[], rooms = ROOM_LIST): Room {
+  const room: Room = { seats, rooms, seats_per_room: 6 };
+  return room;
 }

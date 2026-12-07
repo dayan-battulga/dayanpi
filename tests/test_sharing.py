@@ -67,14 +67,14 @@ def test_a_switched_off_part_is_nowhere_in_the_seat(switch):
 
 def test_status_always_shows_and_nothing_else_of_the_desk_ever_does():
     everything = share(**{key: True for key in DEFAULT_SHARING})
-    assert build_seat("sam", "Sam", STATUS, everything, here=True, now=NOW) == {
+    assert build_seat("sam", "Sam", STATUS, everything, here=True, now=NOW, room=2) == {
         "username": "sam",
         "name": "Sam",
         "here": True,
         "state": "phone",
         "seconds_in_state": 365.0,
         "shares": ["focus", "todos", "apps", "sites", "video", "history"],
-        "hidden": False,
+        "room": 2,
         "lamp": "teal",
         "focus_seconds": 6480.0,
         "todos": {"current": "current thing", "current_seconds": 2, "done": 1, "total": 3},
@@ -84,7 +84,7 @@ def test_status_always_shows_and_nothing_else_of_the_desk_ever_does():
         "talk": True,
         "picture": None,  # shares video, but no picture right now
     }
-    status_only = {"username": "sam", "name": "Sam", "here": True, "state": "phone", "seconds_in_state": 365.0, "shares": [], "hidden": False, "lamp": "pink"}
+    status_only = {"username": "sam", "name": "Sam", "here": True, "state": "phone", "seconds_in_state": 365.0, "shares": [], "room": None, "lamp": "pink"}
     assert build_seat("sam", "Sam", STATUS, share(lamp="pink"), here=True) == status_only, "the lamp's color goes out with everything else off"
 
 
@@ -180,3 +180,19 @@ def test_with_video_off_the_seat_says_nothing_about_a_picture():
     seat = build_seat("sam", "Sam", STATUS, share(focus=True), True, None, NOW, {"jpeg": b"x", "at": NOW})
     assert "picture" not in seat
     assert NEEDS["picture"] == ("video",)
+
+
+def test_a_room_is_one_of_four_and_a_name_is_short_text(tmp_path):
+    from dayanpi.focus.rooms import DEFAULT_ROOM_NAMES, RoomNames, RoomSetting
+
+    picks = RoomSetting(tmp_path / "room.json")
+    assert picks.read() == {"room": None, "last": None}
+    assert picks.update({"room": 3, "last": 3})
+    assert RoomSetting(tmp_path / "room.json").read() == {"room": 3, "last": 3}, "read back as a restart would"
+    for saved in ('{"room": true}', '{"room": 5}', '{"room": "2"}', '{"last": 0}'):
+        (tmp_path / "room.json").write_text(saved)
+        assert RoomSetting(tmp_path / "room.json").read() == {"room": None, "last": None}, saved
+    names = RoomNames(tmp_path / "rooms.json")
+    assert names.read() == DEFAULT_ROOM_NAMES == {"1": "Library", "2": "Café", "3": "Studio", "4": "Late night"}
+    (tmp_path / "rooms.json").write_text('{"1": "Quiet", "2": "  ", "3": "' + "x" * 33 + '", "4": 7}')
+    assert RoomNames(tmp_path / "rooms.json").read() == DEFAULT_ROOM_NAMES | {"1": "Quiet"}

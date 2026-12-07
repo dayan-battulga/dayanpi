@@ -2,14 +2,16 @@
 
 Every browser in the Room keeps one WebSocket open (app.py's /api/talk). A talker's frames come in as
 [target length][target username, empty for everyone][one Opus frame] and go out to each listener as
-[kind: TO_EVERYONE or TO_YOU][sender length][sender username][the same frame]. Who hears what is each listener's own
+[kind: TO_EVERYONE or TO_YOU][sender length][sender username][the same frame], and only to people with a seat in
+the talker's room (focus/rooms.py): "everyone" is everyone in your room. Who of them hears what is each listener's own
 Settings → Sharing: "hear_room" off and the Pi sends them nothing, "direct_talk" off and frames meant for them alone
 are dropped. The Pi never decodes, keeps, logs or writes audio anywhere: a frame lives in memory for as long as it takes
 to hand it on, in a short queue per listener.
 
 With smooth video on (focus/smooth_video.py) the same socket carries the browsers' WebRTC signaling as text,
 {"to": username, "signal": {...}} in and {"from": username, "signal": {...}} out, passed along unread between the
-people connected: the offers, answers and ICE candidates that let two browsers send each other their camera directly.
+people connected in the same room: the offers, answers and ICE candidates that let two browsers send each other their
+camera directly.
 """
 
 import asyncio
@@ -32,6 +34,7 @@ TO_YOU = 1
 SIGNAL_MAX_CHARS = 16_384  # an offer with its video codecs is a few KB; anything this long isn't one
 SIGNALS_PER_S = 20.0  # a connection's setup is an offer, an answer and a few dozen candidates
 SIGNAL_BURST = 100.0
+TALKING_S = 1.0  # a room is "talking" for the picker while someone sent everyone a frame this recently
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +114,7 @@ class TalkRoom:
     def __init__(self) -> None:
         self._listeners: dict[str, Listener] = {}
         self._refusals = RefusalNote()
+        self._spoke_at: dict[str, float] = {}  # each talker's last frame to everyone in their room
 
     def join(self, username: str) -> Listener:
         joined = Listener(username)
@@ -123,17 +127,23 @@ class TalkRoom:
     def leave(self, listener: Listener) -> None:
         if self._listeners.get(listener.username) is listener:
             del self._listeners[listener.username]
+            self._spoke_at.pop(listener.username, None)
 
-    def route(self, talker: Listener, frame: TalkFrame, sharing_of: Callable[[str], dict], now: float) -> int:
-        """Hands the frame to everyone it's for and returns how many: everyone here but the talker who hears the room,
-        or the one person, if they hear the room and take direct talk. Past the talker's allowance it goes nowhere."""
+    def route(self, talker: Listener, frame: TalkFrame, sharing_of: Callable[[str], dict], room_of: Callable[[str], int | None], now: float) -> int:
+        """Hands the frame to everyone it's for and returns how many: everyone in the talker's room but the talker who
+        hears the room, or the one person, if they're in that room, hear it and take direct talk. Past the talker's
+        allowance, or from someone without a seat, it goes nowhere."""
         recipients: list[Listener] = []
+        room = room_of(talker.username)
         if talker.allowance.take(now) > 0:
             if count := self._refusals.count(talker.username, now):
                 logger.warning("talk limit hit for %s (%s frames dropped)", talker.username, count)
-        elif frame.target is None:
-            recipients = [listener for name, listener in self._listeners.items() if name != talker.username and sharing_of(name)["hear_room"]]
-        elif frame.target != talker.username and (listener := self._listeners.get(frame.target)) is not None:
+        elif room is not None and frame.target is None:
+            self._spoke_at[talker.username] = now
+            recipients = [
+                listener for name, listener in self._listeners.items() if name != talker.username and room_of(name) == room and sharing_of(name)["hear_room"]
+            ]
+        elif room is not None and frame.target != talker.username and (listener := self._listeners.get(frame.target)) and room_of(listener.username) == room:
             sharing = sharing_of(frame.target)
             recipients = [listener] if sharing["hear_room"] and sharing["direct_talk"] else []
         message = pack_frame(TO_EVERYONE if frame.target is None else TO_YOU, talker.username, frame.opus)
@@ -141,11 +151,17 @@ class TalkRoom:
             listener.offer(message)
         return len(recipients)
 
-    def relay(self, talker: Listener, signal: TalkSignal, now: float) -> bool:
-        """Passes a signaling message to the one person it's for, if they're connected and it isn't the talker, within
-        the talker's signal allowance. Returns whether it went."""
-        listener = self._listeners.get(signal.to) if signal.to != talker.username else None
-        sent = listener is not None and talker.signal_allowance.take(now) == 0
+    def relay(self, talker: Listener, signal: TalkSignal, room_of: Callable[[str], int | None], now: float) -> bool:
+        """Passes a signaling message to the one person it's for, if they're connected, in the talker's room and not the
+        talker, within the talker's signal allowance. Returns whether it went."""
+        room = room_of(talker.username)
+        listener = self._listeners.get(signal.to) if signal.to != talker.username and room is not None else None
+        sent = listener is not None and room_of(listener.username) == room and talker.signal_allowance.take(now) == 0
         if sent:
             listener.offer(json.dumps({"from": talker.username, "signal": signal.signal}))
         return sent
+
+    def list_talking(self, now: float) -> set[str]:
+        """Who sent their room a frame within TALKING_S: the picker's "Talking" on that room."""
+        talking = {name for name, at in self._spoke_at.items() if now - at < TALKING_S}
+        return talking

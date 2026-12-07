@@ -46,7 +46,7 @@ SESSION_COOKIE = "__Host-dayanpi_session"
 MAC_PREFIX = "/api/mac/"
 WRONG_LOGIN = "wrong username or password"
 TOO_MANY_TRIES = "too many tries, wait a bit"
-ROOM_FULL = "the room is full"
+ROOM_FULL = "there's no room for another account"
 RESET_GONE = "this reset link doesn't work any more"
 # Tailscale Serve sets Tailscale-User-Login on requests from your own tailnet devices and drops any copy a
 # client sends; Funnel (the public internet) never has it. The camera lock and the sign-in both go by it.

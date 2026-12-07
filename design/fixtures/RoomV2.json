@@ -166,7 +166,9 @@
         "break_s": 0,
         "finished": []
       },
-      "picture_live": false
+      "picture_live": false,
+      "room": 1,
+      "last_room": 1
     },
     "room": {
       "seats": [
@@ -183,7 +185,7 @@
             "video",
             "history"
           ],
-          "hidden": false,
+          "room": 1,
           "lamp": "teal",
           "focus_seconds": 9600,
           "todos": {
@@ -216,7 +218,7 @@
             "video",
             "history"
           ],
-          "hidden": false,
+          "room": 1,
           "lamp": "teal",
           "focus_seconds": 10080,
           "todos": {
@@ -248,7 +250,7 @@
             "video",
             "history"
           ],
-          "hidden": false,
+          "room": 1,
           "lamp": "teal",
           "focus_seconds": 5820,
           "todos": {
@@ -278,7 +280,7 @@
             "todos",
             "history"
           ],
-          "hidden": false,
+          "room": 1,
           "lamp": "teal",
           "focus_seconds": 2700,
           "todos": {
@@ -293,7 +295,30 @@
           },
           "talk": true
         }
-      ]
+      ],
+      "rooms": [
+        {
+          "id": 1,
+          "name": "Library",
+          "talking": false
+        },
+        {
+          "id": 2,
+          "name": "Café",
+          "talking": false
+        },
+        {
+          "id": 3,
+          "name": "Studio",
+          "talking": false
+        },
+        {
+          "id": 4,
+          "name": "Late night",
+          "talking": false
+        }
+      ],
+      "seats_per_room": 6
     }
   },
   "routes": {

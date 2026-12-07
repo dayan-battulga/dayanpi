@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router";
 import { toast } from "sonner";
@@ -239,52 +239,33 @@ it("has no video button on your own seat: Settings → Sharing → Video is the 
   expect(document.querySelector(".video-toggle")).toBeNull();
 });
 
-// ----- hiding an offline seat -----
+// ----- only your room -----
 
-const AWAY_FOR_DAYS = makeSeat({ username: "alex", name: "Alex", here: false, state: "offline", seconds_in_state: null });
-const roomSeats = () => within(screen.getByRole("region", { name: "Seats" })).getAllByRole("article").map((seat) => seat.getAttribute("aria-label"));
+const KAI = makeSeat({ username: "kai", name: "Kai", room: 2 });
+const AWAY_FOR_DAYS = makeSeat({ username: "alex", name: "Alex", here: false, state: "offline", seconds_in_state: null, room: null });
 
-it("hides an offline seat for everyone with its ×, and Undo brings it back", async () => {
-  const routes = { "POST /api/room/hide": answer({ username: "alex", hidden: true }), "POST /api/room/show": answer({ username: "alex", hidden: false }) };
-  const { user, sent } = openApp("/", [ME, SAM, AWAY_FOR_DAYS], { routes });
-  await user.click(await screen.findByRole("button", { name: "Hide Alex’s seat" }));
-  expect(screen.queryByRole("button", { name: "Hide Sam’s seat" })).toBeNull(); // here
-  expect(screen.queryByRole("button", { name: "Hide Dayan’s seat" })).toBeNull(); // yours
-
-  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/hide", body: { username: "alex" } });
-  expect(roomSeats()).toEqual(["Dayan, you", "Sam, on the phone", "Open seat"]); // Alex's place isn't an open seat
-  expect(await screen.findByText("Hid Alex’s seat")).toBeInTheDocument();
-
-  fireEvent.click(screen.getByRole("button", { name: "Undo" })); // jsdom has no setPointerCapture for Sonner's pointerdown
-  await waitFor(() => expect(sent.at(-1)?.path).toBe("/api/room/show"));
-  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/show", body: { username: "alex" } });
-  expect(roomSeats()).toEqual(["Dayan, you", "Sam, on the phone", "Alex, offline", "Open seat"]);
-});
-
-it("says so and keeps the seat when the Pi turns the hide down", async () => {
-  const { user } = openApp("/", [ME, SAM, AWAY_FOR_DAYS], { routes: { "POST /api/room/hide": answer({ detail: "they're here right now" }, 409) } });
-  await user.click(await screen.findByRole("button", { name: "Hide Alex’s seat" }));
-  expect(await screen.findByText("Couldn’t hide Alex’s seat")).toBeInTheDocument();
-  expect(roomSeats()).toContain("Alex, offline");
-});
-
-it("leaves a hidden seat out of the room, the sidebar and the bottom bar until they're here, but never your own", async () => {
+it("keeps the sidebar and the bottom bar to your room: nobody in another room, nobody who left", async () => {
   sizeWindow(WIDE_QUERY);
-  openApp("/me", [{ ...ME, hidden: true }, SAM, { ...AWAY_FOR_DAYS, hidden: true }]);
+  openApp("/me", [ME, SAM, KAI, AWAY_FOR_DAYS]);
   const rail = await screen.findByRole("complementary", { name: "In the room" });
   expect(within(rail).getAllByRole("link", { name: /^Open .*’s desk$/ }).map((link) => link.getAttribute("href"))).toEqual(["/people/sam"]);
 
   cleanup();
   sizeWindow(null);
-  openApp("/settings", [ME, { ...AWAY_FOR_DAYS, hidden: true }]);
+  openApp("/settings", [ME, KAI, AWAY_FOR_DAYS]);
   await screen.findByRole("heading", { level: 1 });
   expect(screen.queryByRole("navigation", { name: "The room" })).toBeNull();
+});
 
-  cleanup();
-  openApp("/", [{ ...ME, hidden: true }, { ...AWAY_FOR_DAYS, hidden: true }]);
-  await screen.findByRole("region", { name: "Seats" });
-  expect(roomSeats()).toEqual(["Dayan, you", "Open seat", "Open seat"]); // still two accounts, so not "Just you"
+it("holds no sidebar while you're in no room", async () => {
+  sizeWindow(WIDE_QUERY);
+  openApp("/me", [{ ...ME, room: null }, SAM], { focus: { room: null } });
+  await screen.findByRole("heading", { level: 1 });
+  expect(screen.queryByRole("complementary", { name: "In the room" })).toBeNull();
+});
 
-  FakeEventSource.latest?.send({ ...makeSnapshot(), room: { seats: [ME, { ...AWAY_FOR_DAYS, here: true, state: "unknown", seconds_in_state: 3 }] } });
-  expect(await screen.findByRole("article", { name: "Alex, here" })).toBeInTheDocument();
+it("nudges only someone in your room: a seat in another room has no bell anywhere", async () => {
+  openApp("/people/kai", [ME, { ...KAI, state: "phone", seconds_in_state: 400 }], { routes: { "GET /api/people/kai": answer({ ...KAI, state: "phone", seconds_in_state: 400, here_since: null }) } });
+  expect(await screen.findByRole("heading", { level: 1, name: "On the phone" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Nudge/ })).toBeNull();
 });

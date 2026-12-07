@@ -50,7 +50,7 @@ BACKENDS = (OFF, PIPER)
 SPEAKER_QUEUE = 3  # the Pi speaker's lines that may wait at once; one more is dropped
 # Each person has at most one clip waiting or being made (auth.accounts.MAX_ACCOUNTS of them), and the queue has a
 # place for each on top of the speaker's, so nobody's clips can push out anyone else's lines, mine on the speaker too.
-CLIP_SLOTS = 4
+CLIP_SLOTS = 24
 QUEUE_SIZE = SPEAKER_QUEUE + CLIP_SLOTS
 STEP_TIMEOUT_S = 20.0
 STOP_JOIN_TIMEOUT_S = 1.0

@@ -131,11 +131,11 @@ function Pieces({ desk, now }: { desk: TheirDesk; now: number }) {
 // are live off the room stream; the pieces come from /api/people/<username>, asked again when what they share changes.
 export function TheirDeskPage() {
   const username = useParams().username ?? "";
-  const { snapshot, user, now, receivedAt } = useFrame();
+  const { snapshot, user, now, receivedAt, roomSeat } = useFrame();
   const live = snapshot?.room?.seats.find((entry) => entry.username === username);
   // Not until /api/me says who you are: your own name goes to /me instead.
   const { desk, missing } = useTheirDesk(user == null || user.username === username ? null : username, live?.shares.join() ?? "", now);
-  const nudger = useNudge();
+  const nudger = useNudge(roomSeat.room);
   const elapsed = Math.max(0, now - receivedAt);
   const seat: Seat | null = live ?? desk;
   const seconds = seat?.seconds_in_state == null ? null : seat.seconds_in_state + elapsed;

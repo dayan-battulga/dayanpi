@@ -81,7 +81,7 @@ it("shows the owner the invites and the accounts", async () => {
   const user = renderSettings();
   const room = await openSection(user, "People and invites");
   expect(await room.findByText("Sam")).toBeInTheDocument();
-  expect(room.getByText("2 of 4 accounts")).toBeInTheDocument();
+  expect(room.getByText("2 of 24 accounts")).toBeInTheDocument();
   expect(within(room.getByRole("list", { name: "Invites" })).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["For Kim6 days leftCancel"]);
 });
 
@@ -305,12 +305,13 @@ it("makes a member a reset link to send them, and never one for the owner", asyn
 });
 
 it("says when every account is taken", async () => {
-  const four = [OWNER, MEMBER, { ...MEMBER, id: 3, username: "kim" }, { ...MEMBER, id: 4, username: "lee" }].map((account) => ({ ...account, created_at: MADE }));
-  serveSettings(OWNER, four);
+  const members = Array.from({ length: 22 }, (_, index) => ({ ...MEMBER, id: index + 3, username: `member${index + 3}` }));
+  const everyone = [OWNER, MEMBER, ...members].map((account) => ({ ...account, created_at: MADE }));
+  serveSettings(OWNER, everyone);
   const user = renderSettings();
   const room = await openSection(user, "People and invites");
   expect(await room.findByText(/Every account is taken/)).toBeInTheDocument();
-  expect(room.getByText("4 of 4 accounts")).toBeInTheDocument();
+  expect(room.getByText("24 of 24 accounts")).toBeInTheDocument();
   expect(room.getByRole("button", { name: "Make invite" })).toBeDisabled();
 });
 

@@ -2,15 +2,16 @@
 per account.
 
 A desk lives in data/users/<username>/ (DAYANPI_DATA_DIR overrides data/), with focus_log/, todos.json,
-days/, mac_tracking.json, camera_source.json, voice.json, sharing.json, seat.json, goal.json, notepad.json and queue.json in it. Usernames can't change, so neither does the folder.
+days/, mac_tracking.json, camera_source.json, voice.json, sharing.json, room.json, goal.json, notepad.json and queue.json in it. Usernames can't change, so neither does the folder.
 A removed account's folder moves to data/users/removed/<username>-<date>/ and stays there until someone
 deletes it by hand, so whoever picks that username next starts empty. The classes in tracker.py, todos.py,
-mac_tracking.py, camera_source.py, voice_setting.py, sharing.py and queue.py don't know about desks; they just get their paths from here.
+mac_tracking.py, camera_source.py, voice_setting.py, sharing.py, rooms.py and queue.py don't know about desks; they just get their paths from here.
 """
 
 import logging
 import re
 import threading
+from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -20,7 +21,8 @@ from dayanpi.focus.coach import TodoCoach
 from dayanpi.focus.days import DAYS_DIR_NAME, GOAL_FILE, GoalSetting
 from dayanpi.focus.mac_tracking import MAC_TRACKING_FILE, MacTrackingSetting
 from dayanpi.focus.queue import QUEUE_FILE, FocusQueue
-from dayanpi.focus.sharing import SEAT_FILE, SHARING_FILE, SeatSetting, SharingSetting
+from dayanpi.focus.rooms import ROOM_FILE, ROOM_SEATS, RoomSetting
+from dayanpi.focus.sharing import SHARING_FILE, SharingSetting
 from dayanpi.focus.todos import NOTEPAD_FILE, TODO_FILE, NotepadSetting, TodoList
 from dayanpi.focus.tracker import FOCUS_LOG_DIR_NAME, FocusLog, FocusTracker, format_day
 from dayanpi.focus.voice_setting import VOICE_FILE, VoiceSetting
@@ -47,7 +49,7 @@ class Desk:
     browser: BrowserCamera  # /track's checks, for a desk on a browser's camera
     voice: VoiceSetting  # bedtime and where the peace sign speaks
     sharing: SharingSetting  # what the room sees (focus/sharing.py)
-    seat: SeatSetting  # whether someone hid this seat from the room while it was offline (focus/sharing.py)
+    room: RoomSetting  # the room it sits in and the last one it sat in (focus/rooms.py)
     goal: GoalSetting  # the daily focus goal, Settings → Profile (focus/days.py)
     notepad: NotepadSetting  # which priorities the Room's notepad shows, Settings → To-dos (focus/todos.py)
     queue: FocusQueue  # the focus queue over the to-dos (focus/queue.py)
@@ -57,6 +59,7 @@ class Desk:
     picture: dict | None = None  # {"jpeg", "at"}: their seat's latest small picture (focus/pictures.py); memory only, never on disk
     last_spoken: dict | None = None  # {"text", "at"}: what the peace sign said last, for the page's pill; never logged
     coach: TodoCoach | None = None  # made by app.find_coach the first time it's needed
+    seated_at: float | None = None  # since when it holds a seat in its room (seat_desks); memory only
 
     @property
     def days_dir(self) -> Path:
@@ -73,10 +76,43 @@ def open_desk(folder: Path, username: str, now: float) -> Desk:
     todos = TodoList(folder / TODO_FILE, log)
     desk = Desk(
         username, folder, log, tracker, todos, mac_tracking, CameraSourceSetting(folder / CAMERA_SOURCE_FILE), BrowserCamera(tracker), VoiceSetting(folder / VOICE_FILE),
-        SharingSetting(folder / SHARING_FILE), SeatSetting(folder / SEAT_FILE), GoalSetting(folder / GOAL_FILE),
+        SharingSetting(folder / SHARING_FILE), RoomSetting(folder / ROOM_FILE), GoalSetting(folder / GOAL_FILE),
         NotepadSetting(folder / NOTEPAD_FILE), FocusQueue(folder / QUEUE_FILE, todos),
     )
     return desk
+
+
+def find_seated_room(desk: Desk) -> int | None:
+    """The room this desk holds a seat in right now, or None."""
+    room = desk.room.read()["room"] if desk.seated_at is not None else None
+    return room
+
+
+def seat_desks(desks: list[Desk], here: dict[str, bool], now: float) -> dict[str, int | None]:
+    """Who holds a seat where this second, by username (None: no seat). Someone here with a room takes a seat (from
+    now, if they just came), first come first served up to ROOM_SEATS a room, and anyone past that has their room
+    cleared, so the picker asks them again. Someone who isn't here loses their seat but keeps their room for when
+    they're back. The caller holds the lock that sitting down takes too."""
+    seated: dict[str, int | None] = {}
+    sitting: dict[int, list[Desk]] = defaultdict(list)
+    for desk in desks:
+        room = desk.room.read()["room"]
+        if room is None or not here.get(desk.username, False):
+            desk.seated_at = None
+            seated[desk.username] = None
+        else:
+            desk.seated_at = now if desk.seated_at is None else desk.seated_at
+            sitting[room].append(desk)
+    for room, people in sitting.items():
+        people.sort(key=lambda desk: desk.seated_at)
+        for desk in people[:ROOM_SEATS]:
+            seated[desk.username] = room
+        for desk in people[ROOM_SEATS:]:
+            desk.room.update({"room": None})
+            desk.seated_at = None
+            seated[desk.username] = None
+            logger.info("room %s was full when %s came back, so they're in none", room, desk.username)
+    return seated
 
 
 def find_free_path(parent: Path, stem: str) -> Path:
@@ -132,6 +168,12 @@ class Desks:
             if desk is None:
                 desk = open_desk(self.find_folder(username), username, now)
                 self._desks[username] = desk
+        return desk
+
+    def find(self, username: str) -> Desk | None:
+        """The desk if it's open already; never opens one, so any name is safe to ask about."""
+        with self._lock:
+            desk = self._desks.get(username)
         return desk
 
     def list(self) -> list[Desk]:

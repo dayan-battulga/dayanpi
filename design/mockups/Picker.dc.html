@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dayanpi · pick a room</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+button { font-family: inherit; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes bar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
+.rp-card { transition: box-shadow 0.3s cubic-bezier(0.16, 1, 0.3, 1), transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.rp-card:hover { box-shadow: 0 0 0 1px var(--line2), 0 30px 60px -42px rgba(0, 0, 0, 0.55) !important; transform: translateY(-2px); }
+.rp-card:hover .rp-go { background: var(--ink) !important; color: var(--bg) !important; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</helmet>
+<div style="position: relative; min-height: {{rootH}}; display: flex; flex-direction: column; box-sizing: border-box; background: var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --muted: {{t.muted}}; --work: {{t.work}}; --phone: {{t.phone}}; --away: {{t.away}}; --glass: {{t.glass}};">
+
+  <!-- Top bar -->
+  <header style="width: 100%; max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: {{headPad}}; display: flex; align-items: center; justify-content: space-between; gap: 16px;">
+    <span role="img" aria-label="dayanpi" style="font-size: {{markSize}}; font-weight: 600; letter-spacing: -0.04em; white-space: nowrap;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="var(--work)"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+    <sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+      <nav aria-label="Pages" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+        <a href="#" aria-current="page" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 500; text-decoration: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);">Room</a>
+        <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Desk</a>
+        <a href="#" style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500; text-decoration: none;">Pi</a>
+      </nav>
+    </sc-if>
+    <div style="display: flex; gap: 10px;">
+      <sc-if value="{{wide}}" hint-placeholder-val="{{true}}"><button type="button" aria-label="{{themeLabel}}" onClick="{{toggleTheme}}" style="display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); cursor: pointer;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path></svg></button></sc-if>
+      <span aria-label="Your account" role="img" style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600;">D</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; width: 100%; max-width: 1180px; box-sizing: border-box; margin: 0 auto; padding: {{mainPad}};">
+    <h1 style="margin: 0; font-size: {{h1Size}}; font-weight: 600; letter-spacing: -0.05em; line-height: 1; animation: rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;">Pick a room</h1>
+    <p style="margin: 10px 0 0; font-size: {{capSize}}; color: var(--muted); animation: rise 0.7s 0.05s cubic-bezier(0.16, 1, 0.3, 1) both;">Six seats in each. Your desk comes with you wherever you sit.</p>
+
+    <section aria-label="Rooms" style="display: grid; grid-template-columns: {{cols}}; gap: {{gap}}; margin-top: {{gridTop}};">
+      <sc-for list="{{rooms}}" as="r" hint-placeholder-count="4">
+
+        <!-- A room you can walk into -->
+        <sc-if value="{{r.open}}" hint-placeholder-val="{{true}}">
+          <a class="rp-card" href="Room.dc.html" aria-label="{{r.aria}}" style="{{r.cardStyle}}">
+            <div style="display: flex; flex-direction: column; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <span style="font-size: {{nameSize}}; font-weight: 600; letter-spacing: -0.03em;">{{r.title}}</span>
+                <sc-if value="{{r.last}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 12px;">Last time</span></sc-if>
+                <sc-if value="{{r.talking}}" hint-placeholder-val="{{false}}"><span style="display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 9px; border-radius: 999px; background: color-mix(in srgb, var(--work) 12%, transparent); color: var(--work); font-size: 12px; font-weight: 500;"><span aria-hidden="true" style="display: inline-flex; align-items: center; gap: 2px; height: 10px;"><span style="width: 2px; height: 10px; border-radius: 2px; background: currentColor; animation: bar 0.9s ease-in-out infinite;"></span><span style="width: 2px; height: 10px; border-radius: 2px; background: currentColor; animation: bar 0.9s ease-in-out -0.3s infinite;"></span><span style="width: 2px; height: 10px; border-radius: 2px; background: currentColor; animation: bar 0.9s ease-in-out -0.6s infinite;"></span></span>Talking</span></sc-if>
+                <span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 13px; color: var(--muted);">{{r.count}}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 14px; margin-top: {{faceTop}};">
+                <sc-if value="{{r.anyone}}" hint-placeholder-val="{{true}}">
+                  <span aria-hidden="true" style="display: flex; padding-left: 4px;"><sc-for list="{{r.people}}" as="p" hint-placeholder-count="4"><span style="{{p.face}}">{{p.initial}}</span></sc-for></span>
+                </sc-if>
+                <span style="min-width: 0; font-size: 13px; color: var(--muted);">{{r.names}}</span>
+              </div>
+              <sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 18px;">
+                  <span style="font-size: 13px; color: var(--muted);">{{r.today}}</span>
+                  <span class="rp-go" style="display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; border-radius: 999px; background: var(--sunken); color: var(--ink); font-size: 14px; font-weight: 600;">Take a seat<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path></svg></span>
+                </div>
+              </sc-if>
+            </div>
+            <sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+              <div aria-hidden="true" style="position: relative; width: 260px; height: 172px; border-radius: 18px; background: var(--sunken); overflow: hidden;">
+                <sc-for list="{{r.tiles}}" as="m" hint-placeholder-count="4"><span style="{{m.style}}">{{m.initial}}</span></sc-for>
+                <sc-if value="{{r.empty}}" hint-placeholder-val="{{false}}"><span style="position: absolute; inset: 14px; display: grid; place-items: center; border-radius: 12px; border: 1px dashed var(--line2); color: var(--muted); font-size: 13px;">Nobody yet</span></sc-if>
+              </div>
+            </sc-if>
+          </a>
+        </sc-if>
+
+        <!-- A full room: not a link -->
+        <sc-if value="{{r.full}}" hint-placeholder-val="{{false}}">
+          <div aria-label="{{r.aria}}" aria-disabled="true" style="{{r.cardStyle}}">
+            <div style="display: flex; flex-direction: column; min-width: 0;">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: {{nameSize}}; font-weight: 600; letter-spacing: -0.03em; color: var(--muted);">{{r.title}}</span>
+                <span style="display: inline-flex; align-items: center; min-height: 24px; padding: 0 9px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line2); color: var(--muted); font-size: 12px;">Full</span>
+                <span style="margin-left: auto; font-family: 'Geist Mono', monospace; font-size: 13px; color: var(--muted);">{{r.count}}</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 14px; margin-top: {{faceTop}}; opacity: 0.6;">
+                <span aria-hidden="true" style="display: flex; padding-left: 4px;"><sc-for list="{{r.people}}" as="p" hint-placeholder-count="6"><span style="{{p.face}}">{{p.initial}}</span></sc-for></span>
+              </div>
+              <p style="margin: auto 0 0; padding-top: 18px; font-size: 13px; color: var(--muted);">A seat opens when someone leaves.</p>
+            </div>
+            <sc-if value="{{wide}}" hint-placeholder-val="{{true}}">
+              <div aria-hidden="true" style="position: relative; width: 260px; height: 172px; border-radius: 18px; background: var(--sunken); overflow: hidden; opacity: 0.55;">
+                <sc-for list="{{r.tiles}}" as="m" hint-placeholder-count="6"><span style="{{m.style}}">{{m.initial}}</span></sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </sc-if>
+
+      </sc-for>
+    </section>
+  </main>
+
+  <!-- Phone dock -->
+  <sc-if value="{{narrow}}" hint-placeholder-val="{{false}}">
+    <nav aria-label="Pages" style="position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 999px; background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); box-shadow: 0 20px 44px -24px rgba(0, 0, 0, 0.45);">
+      <a href="#" aria-current="page" aria-label="Room" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"></rect><rect x="14" y="3" width="7" height="7" rx="2"></rect><rect x="3" y="14" width="7" height="7" rx="2"></rect><rect x="14" y="14" width="7" height="7" rx="2"></rect></svg></a>
+      <a href="#" aria-label="Desk" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg></a>
+      <button type="button" aria-label="New to-do" style="display: grid; place-items: center; width: 48px; height: 48px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); cursor: pointer;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="M12 5v14"></path></svg></button>
+      <a href="People.dc.html" aria-label="Settings" style="display: grid; place-items: center; width: 52px; height: 48px; border-radius: 999px; color: var(--muted);"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7h-9"></path><path d="M14 17H5"></path><circle cx="17" cy="17" r="3"></circle><circle cx="7" cy="7" r="3"></circle></svg></a>
+    </nav>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Preview"},"frameW":{"editor":null},"frameH":{"editor":null},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() {
+    if (!this.props.frameW) {
+      this.onResize = () => this.setState({ vw: window.innerWidth, vh: window.innerHeight });
+      window.addEventListener('resize', this.onResize);
+      this.onResize();
+    }
+  }
+  componentWillUnmount() { if (this.onResize) window.removeEventListener('resize', this.onResize); }
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', muted: '#8e8e96', work: '#34d3b9', phone: '#ff8a4c', away: '#a99bff', glass: 'rgba(24, 24, 28, 0.76)', sky: '#5cb8ff', pink: '#ff7ac6', green: '#7dd65a', yellow: '#f0e04a' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', muted: '#696970', work: '#0e6e63', phone: '#c2410c', away: '#6d5bd0', glass: 'rgba(255, 255, 255, 0.78)', sky: '#1f74c4', pink: '#c4307f', green: '#3a8a1f', yellow: '#8a7400' }
+    };
+    const st = this.state || {};
+    const themeName = st.theme || this.props.theme || 'dark';
+    const t = themes[themeName] || themes.dark;
+    const vw = Number(this.props.frameW) || st.vw || 1440;
+    const vh = Number(this.props.frameH) || st.vh || 900;
+    const wide = vw >= 760;
+
+    // The same fit as the room: the most tile area for n seats, each tile between 5:4 and 16:9.
+    const fit = (n, W, H, g, rMin, rMax) => {
+      let best = null;
+      for (let c = 1; c <= n; c++) {
+        const r = Math.ceil(n / c);
+        const cw = (W - (c - 1) * g) / c;
+        const ch = (H - (r - 1) * g) / r;
+        const w = Math.min(cw, ch * rMax);
+        const h = Math.min(ch, w / rMin);
+        if (!best || w * h > best.w * best.h + 1) best = { c: c, r: r, w: w, h: h };
+      }
+      return best;
+    };
+    const place = (n, W, H, g, rMin, rMax) => {
+      if (!n) return [];
+      const f = fit(n, W, H, g, n === 1 ? 1.7 : rMin, rMax);
+      const out = [];
+      const top = (H - (f.r * f.h + (f.r - 1) * g)) / 2;
+      for (let i = 0; i < n; i++) {
+        const row = Math.floor(i / f.c);
+        const inRow = Math.min(f.c, n - row * f.c);
+        const col = i - row * f.c;
+        const left = (W - (inRow * f.w + (inRow - 1) * g)) / 2 + col * (f.w + g);
+        out.push({ x: left, y: top + row * (f.h + g), w: f.w, h: f.h });
+      }
+      return out;
+    };
+    const lampOf = { working: null, phone: t.phone, away: t.away };
+    const person = (initial, state, lamp) => ({ initial: initial, state: state, color: state === 'working' ? t[lamp] : lampOf[state] });
+    const data = [
+      { title: 'Library', last: true, talking: false, today: '5h 10m focused here today', people: [person('S', 'working', 'sky'), person('A', 'phone'), person('J', 'away')], names: 'Sam, Alex and Jordan' },
+      { title: 'Café', last: false, talking: true, today: '3h 05m focused here today', people: [person('P', 'working', 'work'), person('L', 'working', 'green')], names: 'Priya and Leo' },
+      { title: 'Studio', last: false, talking: false, today: '14h 10m focused here today', people: [person('N', 'working', 'work'), person('A', 'working', 'yellow'), person('K', 'phone'), person('Z', 'working', 'sky'), person('B', 'away'), person('I', 'working', 'green')], names: 'Noah, Ava, Kai, Zoe, Ben and Ivy' },
+      { title: 'Late night', last: false, talking: false, today: 'Nobody’s been in today', people: [], names: 'Nobody yet. Be the first.' }
+    ];
+    const rooms = data.map((d) => {
+      const n = d.people.length;
+      const full = n >= 6;
+      const tiles = place(n, 240, 152, 6, 1.25, 1.78).map((p, i) => {
+        const pp = d.people[i];
+        const glow = pp.state === 'away' ? 'box-shadow: inset 0 0 0 1px ' + t.line + ';' : 'box-shadow: inset 0 0 0 1.5px ' + pp.color + ', 0 10px 24px -14px ' + pp.color + ';';
+        return { initial: pp.initial, style: 'position: absolute; left: ' + (p.x + 10).toFixed(1) + 'px; top: ' + (p.y + 10).toFixed(1) + 'px; width: ' + p.w.toFixed(1) + 'px; height: ' + p.h.toFixed(1) + 'px; display: grid; place-items: center; box-sizing: border-box; border-radius: 10px; background: ' + (pp.state === 'away' ? t.surface : 'linear-gradient(180deg, #2a2d35, #15161a)') + '; color: ' + (pp.state === 'away' ? t.muted : '#ffffff') + '; font-size: 13px; font-weight: 600; ' + glow };
+      });
+      const people = d.people.map((pp) => ({ initial: pp.initial, face: 'display: grid; place-items: center; width: 32px; height: 32px; margin-left: -6px; border-radius: 999px; background: ' + t.sunken + '; color: ' + t.ink + '; font-size: 12px; font-weight: 600; box-shadow: 0 0 0 2px ' + t.surface + ', 0 0 0 3.5px ' + (pp.state === 'away' ? t.line2 : pp.color) + ';' }));
+      const cardStyle = 'display: ' + (wide ? 'grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 22px;' : 'block;') + ' box-sizing: border-box; min-height: ' + (wide ? 220 : 0) + 'px; padding: ' + (wide ? '22px' : '16px 18px') + '; border-radius: ' + (wide ? 28 : 22) + 'px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); color: var(--ink); text-decoration: none;' + (full ? ' cursor: default;' : '');
+      return Object.assign({}, d, {
+        open: !full, full: full, anyone: n > 0, empty: n === 0, tiles: tiles, people: people, cardStyle: cardStyle,
+        count: n + ' of 6',
+        aria: d.title + ', ' + n + ' of 6 here' + (full ? ', full' : '')
+      });
+    });
+    return {
+      t: t,
+      rooms: rooms,
+      wide: wide,
+      narrow: !wide,
+      rootH: vh + 'px',
+      headPad: wide ? '22px 32px' : '14px 16px',
+      markSize: wide ? '24px' : '21px',
+      mainPad: wide ? '28px 32px 40px' : '6px 16px 110px',
+      h1Size: wide ? '56px' : '34px',
+      capSize: wide ? '15px' : '13px',
+      cols: wide ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)',
+      gap: wide ? '14px' : '10px',
+      gridTop: wide ? '36px' : '20px',
+      nameSize: wide ? '24px' : '18px',
+      faceTop: wide ? '18px' : '12px',
+      themeLabel: themeName === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+      toggleTheme: () => this.setState({ theme: themeName === 'dark' ? 'light' : 'dark' })
+    };
+  }
+}
+</script>
+</body>
+</html>

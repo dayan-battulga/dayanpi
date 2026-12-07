@@ -26,7 +26,8 @@ os.environ.setdefault("DAYANPI_DATA_DIR", tempfile.mkdtemp(prefix="dayanpi-test-
 
 from dayanpi import app  # noqa: E402  (auth env must be set before import)
 from dayanpi.auth import routes as auth_routes  # noqa: E402
-from dayanpi.auth.accounts import SESSION_TTL_S, AccountStore, LoginLockout, hash_secret  # noqa: E402
+from dayanpi.auth import accounts as account_store  # noqa: E402
+from dayanpi.auth.accounts import MAX_ACCOUNTS, SESSION_TTL_S, AccountStore, LoginLockout, hash_secret  # noqa: E402
 from dayanpi.hardware import camera  # noqa: E402
 from dayanpi.hardware import collector  # noqa: E402
 from dayanpi.focus import worker as focus_worker  # noqa: E402
@@ -86,6 +87,14 @@ def desk_of(user):
     return desk
 
 
+def seat_in(room, *users):
+    """Seats each one in that room this second, the way sitting down does."""
+    for user in users:
+        desk = desk_of(user)
+        desk.room.update({"room": room, "last": room})
+        desk.seated_at = time.time()
+
+
 def use_owner_desk(monkeypatch):
     """For a test that drives the camera's hooks without a startup: the owner's desk, as the startup would set it."""
     desk = desk_of(find_owner())
@@ -106,6 +115,15 @@ def add_member(username="bo"):
     invite = auth_routes.accounts.create_invite(username.title(), now)
     member = auth_routes.accounts.join(invite.code, username.title(), username, MEMBER_PASSWORD, now)
     return member
+
+
+def fill_accounts(monkeypatch):
+    """Members until there's no room for another account, on one hash so it doesn't take 20 scrypts."""
+    stored = account_store.hash_password(MEMBER_PASSWORD)
+    with monkeypatch.context() as patch:
+        patch.setattr(account_store, "hash_password", lambda password: stored)
+        while len(auth_routes.accounts.list_users()) < MAX_ACCOUNTS:
+            add_member(f"member{len(auth_routes.accounts.list_users())}")
 
 
 def let_in(client, user):
@@ -684,7 +702,7 @@ def test_a_hidden_part_is_in_no_stream_and_no_route(real_server, monkeypatch):
     for secret in ("secret plan", "SecretApp", "secret.example"):
         assert secret not in seen
     [mine] = [seat for seat in room["seats"] if seat["username"] == owner.username]
-    assert set(mine) == {"username", "name", "here", "state", "seconds_in_state", "shares", "hidden", "lamp", "nudge", "talk"}
+    assert set(mine) == {"username", "name", "here", "state", "seconds_in_state", "shares", "room", "lamp", "nudge", "talk"}
 
     desk.sharing.update({"focus": True, "todos": True, "apps": True})
     make_room(monkeypatch, now)
@@ -733,7 +751,7 @@ def test_the_sharing_route_saves_your_switches_and_your_seat_is_what_the_room_ge
     assert [seat["username"] for seat in room["seats"]] == [owner.username, member.username]
     without_timer = lambda seat: {key: value for key, value in seat.items() if key != "seconds_in_state"}  # noqa: E731
     assert without_timer(reply.json()["seat"]) == without_timer(room["seats"][1]), "Settings' preview is what the room gets"
-    assert set(reply.json()["seat"]) == {"username", "name", "here", "state", "seconds_in_state", "shares", "hidden", "lamp", "focus_seconds", "app", "nudge", "talk"}
+    assert set(reply.json()["seat"]) == {"username", "name", "here", "state", "seconds_in_state", "shares", "room", "lamp", "focus_seconds", "app", "nudge", "talk"}
     for bad in ({"status": False}, {"apps": "yes"}):
         assert client.post("/api/sharing", json=bad).status_code == 422
 
@@ -1190,7 +1208,7 @@ def test_a_sign_in_from_my_devices_skips_the_lockout(monkeypatch, caplog, lock, 
     assert caplog.records == [], "nothing new in the journal"
 
 
-def test_joining_from_an_invite_signs_the_member_in():
+def test_joining_from_an_invite_signs_the_member_in(monkeypatch):
     with open_client() as owner:
         made = owner.post("/api/invites", json={"label": " Bo "}).json()
         listed = owner.get("/api/invites").json()
@@ -1206,8 +1224,7 @@ def test_joining_from_an_invite_signs_the_member_in():
             stranger().post("/api/join", json={**body, "code": second, **change}).status_code
             for change in ({"password": "too short"}, {"username": "x"}, {"display_name": " "}, {"display_name": "a\x00b"})
         ]
-        add_member("cy")
-        add_member("di")
+        fill_accounts(monkeypatch)
         full = stranger().post("/api/join", json={**body, "code": second, "username": "ed"})
         no_more = owner.post("/api/invites", json={"label": "Ed"})
         used = owner.get("/api/invites").json()["invites"]
@@ -1222,11 +1239,11 @@ def test_joining_from_an_invite_signs_the_member_in():
     assert (reused.status_code, reused.json()) == (404, {"detail": "this invite doesn't work any more"})
     assert (taken.status_code, taken.json()) == (409, {"detail": "that username is taken"})
     assert bad == [422, 422, 422, 422]
-    assert (full.status_code, full.json()) == (403, {"detail": "the room is full"})
-    assert (no_more.status_code, no_more.json()) == (403, {"detail": "the room is full"})
+    assert (full.status_code, full.json()) == (403, {"detail": "there's no room for another account"})
+    assert (no_more.status_code, no_more.json()) == (403, {"detail": "there's no room for another account"})
 
 
-def test_a_labeled_invite_says_hi_on_its_join_page_and_nothing_to_anyone_else():
+def test_a_labeled_invite_says_hi_on_its_join_page_and_nothing_to_anyone_else(monkeypatch):
     with open_client() as owner:
         code = owner.post("/api/invites", json={"label": "Maya"}).json()["code"]
         checked = stranger().post("/api/join/check", json={"code": code})
@@ -1234,13 +1251,12 @@ def test_a_labeled_invite_says_hi_on_its_join_page_and_nothing_to_anyone_else():
         stranger().post("/api/join", json={"code": code, "display_name": "Maya", "username": "maya", "password": MEMBER_PASSWORD})
         used = stranger().post("/api/join/check", json={"code": code})
         last = owner.post("/api/invites", json={"label": "Noor"}).json()["code"]
-        add_member("cy")
-        add_member("di")
+        fill_accounts(monkeypatch)
         full = stranger().post("/api/join/check", json={"code": last})
     assert checked.json() == {"label": "Maya", "by": find_owner().display_name}
     assert (wrong.status_code, wrong.json()) == (404, {"detail": "this invite doesn't work any more"})
     assert (used.status_code, used.json()) == (404, {"detail": "this invite doesn't work any more"})
-    assert (full.status_code, full.json()) == (403, {"detail": "the room is full"}), "a full room says so before the form"
+    assert (full.status_code, full.json()) == (403, {"detail": "there's no room for another account"}), "a full room says so before the form"
 
 
 def test_a_reset_link_sets_a_new_password_once_and_signs_the_account_out_everywhere():
@@ -1478,8 +1494,8 @@ ACCESS = {
     ("GET", "/api/people/{username}/picture"): (f"/api/people/{AUTH[0]}/picture", None, 401, 404, 404),  # video starts off
     ("GET", "/api/people/{username}/live"): (f"/api/people/{AUTH[0]}/live", None, 401, 404, 404),  # smooth video starts off
     ("POST", "/api/nudge"): ("/api/nudge", {"username": ""}, 401, 422, 422),
-    ("POST", "/api/room/hide"): ("/api/room/hide", {"username": ""}, 401, 422, 422),
-    ("POST", "/api/room/show"): ("/api/room/show", {"username": ""}, 401, 422, 422),
+    ("POST", "/api/room/sit"): ("/api/room/sit", {"room": 9}, 401, 422, 422),
+    ("POST", "/api/room/leave"): ("/api/room/leave", {}, 401, 200, 200),
     ("GET", "/people/{username}"): ("/people/sam", None, 303, 200, 200),  # the voice is off in the tests, so nothing plays
     ("GET", "/api/voice/clip"): ("/api/voice/clip", None, 401, 404, 404),
     ("GET", "/api/stream"): ("/api/stream", None, 401, 200, 200),
@@ -1496,6 +1512,7 @@ ACCESS = {
     ("GET", "/track"): ("/track", None, 303, 200, 200),
     ("GET", "/track/test"): ("/track/test", None, 303, 200, 200),
     ("GET", "/sign"): ("/sign", None, 303, 200, 200),  # the desk sign: signed in only
+    ("GET", "/rooms"): ("/rooms", None, 303, 200, 200),  # the room picker
     ("GET", "/api/models/{name}"): ("/api/models/palm_detection_mediapipe_2023feb.onnx", None, 401, 200, 200),
     ("GET", "/"): ("/", None, 303, 200, 200),  # the static mount: the dashboard and its files (signed out, the welcome page)
 }
@@ -1530,12 +1547,14 @@ def test_the_owner_only_reads_turn_a_member_away():
         assert (reply.status_code, reply.json()) == (403, {"detail": "only the owner can do that"}), path
 
 
-@pytest.mark.parametrize("path", ["/login", "/welcome", "/forgot", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/people/sam"])
+@pytest.mark.parametrize(
+    "path", ["/login", "/welcome", "/forgot", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/rooms", "/people/sam"]
+)
 def test_the_page_routes_serve_the_page(path):
     signed_in = let_in(stranger(), find_owner()).get(path)
     signed_out = stranger().get(path, follow_redirects=False)
     assert (signed_in.status_code, signed_in.text) == (200, app.INDEX_PAGE.read_text())
-    if path in ("/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/people/sam"):
+    if path in ("/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/rooms", "/people/sam"):
         assert (signed_out.status_code, signed_out.headers["location"]) == (303, "/login?next=" + quote(path, safe=""))
     else:
         assert (signed_out.status_code, signed_out.text) == (200, app.INDEX_PAGE.read_text())
@@ -2299,7 +2318,7 @@ def test_their_desk_has_only_the_pieces_they_share(switches, pieces):
     desk.sharing.update(switches)
     reply = let_in(stranger(), find_owner()).get("/api/people/sam")
     their = reply.json()
-    seat_keys = {"username", "name", "here", "state", "seconds_in_state", "shares", "focus_seconds", "todos", "app", "site", "nudge", "talk", "here_since", "picture", "hidden", "lamp"}
+    seat_keys = {"username", "name", "here", "state", "seconds_in_state", "shares", "focus_seconds", "todos", "app", "site", "nudge", "talk", "here_since", "picture", "room", "lamp"}
     assert reply.status_code == 200
     assert set(their) - seat_keys == pieces
     for piece, texts in SECRETS.items():
@@ -2330,6 +2349,7 @@ def put_on_the_phone(monkeypatch, desk, seconds=400):
 def test_a_member_nudges_me_on_the_pis_speaker(monkeypatch):
     member = add_member()
     mine = use_owner_desk(monkeypatch)
+    seat_in(1, member, find_owner())
     put_on_the_phone(monkeypatch, mine)
     said = []
     monkeypatch.setattr(app.voice, "say", lambda text: said.append(text))
@@ -2343,6 +2363,7 @@ def test_a_member_nudges_me_on_the_pis_speaker(monkeypatch):
 def test_i_nudge_a_member_on_their_own_computer(monkeypatch):
     sam = add_member("sam")
     desk = desk_of(sam)
+    seat_in(3, sam, find_owner())
     put_on_the_phone(monkeypatch, desk)
     rendered = []
     monkeypatch.setattr(app.voice, "render", lambda text, sink, owner: rendered.append(text))
@@ -2358,8 +2379,10 @@ def test_nudges_wait_ten_minutes_per_person_and_only_on_the_phone(monkeypatch):
     sam = add_member("sam")
     desk = desk_of(sam)
     monkeypatch.setattr(app.voice, "render", lambda text, sink, owner: None)
+    al = add_member("al")
+    seat_in(1, sam, al, find_owner())
     owner = let_in(stranger(), find_owner())
-    other = let_in(stranger(), add_member("al"))
+    other = let_in(stranger(), al)
     assert owner.post("/api/nudge", json={"username": "sam"}).status_code == 409, "not on the phone"
     put_on_the_phone(monkeypatch, desk, seconds=299)
     assert owner.post("/api/nudge", json={"username": "sam"}).status_code == 409, "not for 5 minutes yet"
@@ -2379,6 +2402,7 @@ def test_nudges_wait_ten_minutes_per_person_and_only_on_the_phone(monkeypatch):
 def test_nobody_can_nudge_someone_who_turned_nudges_off(monkeypatch):
     sam = add_member("sam")
     desk = desk_of(sam)
+    seat_in(1, sam, find_owner())
     put_on_the_phone(monkeypatch, desk)
     let_in(stranger(), sam).post("/api/sharing", json={"nudges": False})
     reply = let_in(stranger(), find_owner()).post("/api/nudge", json={"username": "sam"})
@@ -2387,47 +2411,63 @@ def test_nobody_can_nudge_someone_who_turned_nudges_off(monkeypatch):
     assert "nudge" not in app.seat_desk(desk, "Sam", app.build_desk_status(desk, time.time()), time.time())
 
 
-# ----- hiding an offline seat -----
+def test_only_someone_in_your_room_can_be_nudged(monkeypatch):
+    sam, al = add_member("sam"), add_member("al")
+    put_on_the_phone(monkeypatch, desk_of(sam))
+    monkeypatch.setattr(app.voice, "render", lambda text, sink, owner: None)
+    seat_in(1, sam)
+    seat_in(2, al)
+    next_door = let_in(stranger(), al).post("/api/nudge", json={"username": "sam"})
+    no_seat = let_in(stranger(), find_owner()).post("/api/nudge", json={"username": "sam"})
+    assert (next_door.status_code, next_door.json()["detail"]) == (409, "they're not in your room")
+    assert no_seat.status_code == 409
+    seat_in(1, al)
+    assert let_in(stranger(), al).post("/api/nudge", json={"username": "sam"}).status_code == 200
 
 
-def test_anyone_hides_an_offline_seat_but_never_their_own_or_someone_here(monkeypatch, caplog):
+# ----- rooms -----
+
+
+def test_sitting_down_takes_one_of_six_seats_and_leaving_frees_it(monkeypatch, caplog):
     owner, sam = find_owner(), add_member("sam")
+    desk_of(owner)
     me, member = let_in(stranger(), owner), let_in(stranger(), sam)
     with caplog.at_level(logging.INFO):
-        assert member.post("/api/room/hide", json={"username": owner.username}).json() == {"username": owner.username, "hidden": True}
-        assert me.post("/api/room/show", json={"username": owner.username}).status_code == 400, "not yourself either"
-        assert me.post("/api/room/hide", json={"username": "sam"}).status_code == 200
-        assert me.post("/api/room/show", json={"username": "sam"}).json() == {"username": "sam", "hidden": False}
-    assert f"sam hid {owner.username}'s seat" in caplog.text
-    assert f"{owner.username} hid sam's seat" in caplog.text and f"{owner.username} showed sam's seat" in caplog.text
-    assert desk_of(owner).seat.read() == {"hidden": True} and desk_of(sam).seat.read() == {"hidden": False}
-
-    yours = member.post("/api/room/hide", json={"username": "sam"})
-    assert (yours.status_code, yours.json()["detail"]) == (400, "that's you")
-    assert member.post("/api/room/hide", json={"username": "nobody"}).status_code == 404
-    desk_of(sam).seen_at = time.time()
-    here = me.post("/api/room/hide", json={"username": "sam"})
-    assert (here.status_code, here.json()["detail"]) == (409, "they're here right now")
-    put_on_the_phone(monkeypatch, desk_of(owner))  # the camera just checked me: here without the site open
-    assert member.post("/api/room/hide", json={"username": owner.username}).status_code == 409
-
-
-def test_a_hidden_seat_stays_hidden_through_a_restart_and_comes_back_once_theyre_here(real_server, monkeypatch, tmp_path):
-    owner, sam = find_owner(), add_member("sam")
-    let_in(stranger(), owner).post("/api/room/hide", json={"username": "sam"})
-    monkeypatch.setattr(app, "desks", Desks(tmp_path))  # a restart: every desk opened again from its folder
-    desk_of(owner), desk_of(sam)
+        sat = member.post("/api/room/sit", json={"room": 2})
+        moved = member.post("/api/room/sit", json={"room": 3})
+    assert sat.json() == {"room": 2, "last_room": 2} and moved.json() == {"room": 3, "last_room": 3}
+    assert "sam sat down in room 2" in caplog.text and "sam sat down in room 3" in caplog.text
     room = make_room(monkeypatch, time.time())
-    assert [(seat["username"], seat["hidden"]) for seat in room["seats"]] == [(owner.username, False), ("sam", True)], "still a seat of its own"
-    with httpx.stream("GET", real_server + "/api/stream", headers=session_header(owner), timeout=3) as response:
+    assert {seat["username"]: seat["room"] for seat in room["seats"]} == {owner.username: None, "sam": 3}, "a POST from the page is here"
+    assert [(entry["id"], entry["name"]) for entry in room["rooms"]] == [(1, "Library"), (2, "Café"), (3, "Studio"), (4, "Late night")]
+    assert room["seats_per_room"] == 6 and not any(entry["talking"] for entry in room["rooms"])
+
+    for index in range(app.ROOM_SEATS - 1):
+        neighbor = app.desks.open(f"n{index}", time.time())
+        neighbor.room.update({"room": 3, "last": 3})
+        neighbor.seated_at = time.time()
+    full = me.post("/api/room/sit", json={"room": 3})
+    assert (full.status_code, full.json()) == (409, {"detail": "that room is full"})
+    assert member.post("/api/room/sit", json={"room": 3}).status_code == 200, "your own seat is still yours"
+    with caplog.at_level(logging.INFO):
+        left = member.post("/api/room/leave", json={})
+    assert left.json() == {"room": None, "last_room": 3} and "sam left room 3" in caplog.text
+    assert me.post("/api/room/sit", json={"room": 3}).status_code == 200, "the seat sam left"
+    assert app.build_desk_status(desk_of(owner), time.time())["room"] == 3
+    assert [member.post("/api/room/sit", json={"room": room}).status_code for room in (0, 5, True, "2", None)] == [422] * 5
+
+
+def test_the_stream_sends_every_seat_with_its_room_and_the_four_rooms(real_server, monkeypatch):
+    owner, sam = find_owner(), add_member("sam")
+    seat_in(1, owner)
+    desk_of(owner).seen_at = time.time()
+    seat_in(4, sam)  # but not here, so no seat
+    room = make_room(monkeypatch, time.time())
+    with httpx.stream("GET", real_server + "/api/stream", headers=session_header(sam), timeout=3) as response:
         [event] = read_events(response, 1)
     assert event["room"] == room
-
-    desk_of(sam).seen_at = time.time()  # their site opens
-    [_, seat] = make_room(monkeypatch, time.time())["seats"]
-    assert (seat["here"], seat["hidden"]) == (True, False)
-    assert json.loads((desk_of(sam).folder / "seat.json").read_text()) == {"hidden": False}
-    assert let_in(stranger(), owner).get("/api/people/sam").status_code == 200, "their desk opens all along"
+    assert [(seat["username"], seat["room"]) for seat in room["seats"]] == [(owner.username, 1), ("sam", None)]
+    assert (event["focus"]["room"], event["focus"]["last_room"]) == (4, 4), "sam's own pick waits for them"
 
 
 def write_focus(desk, day, *spans):
@@ -3093,9 +3133,11 @@ def test_an_open_talk_socket_closes_once_its_sign_in_is_gone(real_server, monkey
 
 
 def test_frames_reach_only_the_people_they_are_for(real_server):
-    owner, sam, al = find_owner(), add_member("sam"), add_member("al")
+    owner, sam, al, kai = find_owner(), add_member("sam"), add_member("al"), add_member("kai")
+    seat_in(1, owner, sam, al)
+    seat_in(2, kai)
     mine = bytes([len(owner.username)]) + owner.username.encode()
-    with open_talk(real_server, owner) as me, open_talk(real_server, sam) as sams, open_talk(real_server, al) as als:
+    with open_talk(real_server, owner) as me, open_talk(real_server, sam) as sams, open_talk(real_server, al) as als, open_talk(real_server, kai) as kais:
         time.sleep(0.2)  # all three in the room
         me.send(to(""))
         assert (sams.recv(timeout=2), als.recv(timeout=2)) == (b"\x00" + mine + b"\x0f\x0e",) * 2, "to everyone, tagged with who"
@@ -3107,10 +3149,17 @@ def test_frames_reach_only_the_people_they_are_for(real_server):
             als.recv(timeout=0.3)  # never got the frame for sam alone
         with pytest.raises(TimeoutError):
             sams.recv(timeout=0.3)  # nor its own
+        kais.send(to(""))
+        kais.send(to("sam"))
+        with pytest.raises(TimeoutError):
+            kais.recv(timeout=0.3)  # in another room, kai heard none of it
+        with pytest.raises(TimeoutError):
+            sams.recv(timeout=0.3)  # and nobody in this room hears kai
 
 
 def test_hear_the_room_off_gets_nothing_and_direct_talk_off_refuses_frames_for_them(real_server):
     owner, sam, al = find_owner(), add_member("sam"), add_member("al")
+    seat_in(1, owner, sam, al)
     desk_of(sam).sharing.update({"hear_room": False})
     desk_of(al).sharing.update({"direct_talk": False})
     with open_talk(real_server, owner) as me, open_talk(real_server, sam) as sams, open_talk(real_server, al) as als:
@@ -3164,7 +3213,7 @@ def test_one_talk_socket_each_the_newest_wins(real_server):
 
 def test_talking_writes_nothing_to_disk(real_server, tmp_path):
     owner, sam = find_owner(), add_member("sam")
-    desk_of(owner), desk_of(sam)
+    seat_in(1, owner, sam)
 
     def list_files() -> dict:
         return {str(path): (path.stat().st_size, path.stat().st_mtime_ns) for path in tmp_path.rglob("*") if path.is_file()}
@@ -3219,6 +3268,7 @@ def test_signaling_only_passes_between_signed_in_members_while_smooth_video_is_o
     from dayanpi.focus.smooth_video import SmoothVideo
 
     owner, sam, al = find_owner(), add_member("sam"), add_member("al")
+    seat_in(1, owner, sam, al)
     offer = {"to": "sam", "signal": {"description": {"type": "offer", "sdp": "v=0"}}}
     with open_talk(real_server, owner) as me, open_talk(real_server, sam) as sams:
         me.send(json.dumps(offer))

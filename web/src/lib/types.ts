@@ -120,6 +120,8 @@ export interface FocusStatus {
   voice_output?: "pi" | "computer"; // where the peace sign speaks
   sharing?: Sharing; // what the room sees of this desk (Settings → Share with the room)
   goal_minutes?: number | null; // your daily focus goal (Settings → Profile), null when off; never anyone else's
+  room?: number | null; // the room you picked (POST /api/room/sit), until you leave it; your seat says once you're in it
+  last_room?: number | null; // the last room you sat in, the picker's "Last time"
   notepad?: Record<Priority, boolean>; // which priorities the Room's notepad shows (Settings → To-dos)
   queue?: FocusQueue; // your own focus queue; never anyone else's
 }
@@ -153,7 +155,7 @@ export interface Seat {
   state: SeatState;
   seconds_in_state: number | null; // null while offline
   shares: SharedPart[]; // what they show, so a page can tell a piece turned on or off
-  hidden: boolean; // someone tidied this offline seat out of the Room (POST /api/room/hide); false again once they're here
+  room: number | null; // the room they hold a seat in right now (1 to 4), or none
   lamp: LampColor; // their lamp's color while focused; always sent, like their name
   focus_seconds?: number;
   todos?: { current: string | null; current_seconds: number | null; done: number; total: number };
@@ -178,8 +180,17 @@ export interface TheirDesk extends Seat {
   video?: true;
 }
 
+// One of the four rooms (focus/rooms.py). Who's in it comes from the seats.
+export interface RoomInfo {
+  id: number;
+  name: string; // the owner's name for it: Library, Café, Studio and Late night until renamed
+  talking: boolean; // someone in it is talking to everyone right now
+}
+
 export interface Room {
-  seats: Seat[]; // oldest account first; lib/account's ROOM_SIZE is the most there can be
+  seats: Seat[]; // every account's, oldest first, each with the room it sits in
+  rooms: RoomInfo[];
+  seats_per_room: number; // lib/account's ROOM_SIZE
 }
 
 export interface PiStats {

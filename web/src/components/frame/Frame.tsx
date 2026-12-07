@@ -19,12 +19,13 @@ import { useMicStops } from "@/hooks/useMicStops";
 import { PHONE_QUERY, WIDE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNudgeToast } from "@/hooks/useNudge";
 import { useNow } from "@/hooks/useNow";
+import { type RoomSeat, useRoomSeat } from "@/hooks/useRoomSeat";
 import { useSnapshot } from "@/hooks/useSnapshot";
 import { useRtc, useSmoothVideo } from "@/hooks/useSmoothVideo";
 import { type Talk, useTalk } from "@/hooks/useTalk";
 import { useTabIcon } from "@/hooks/useTabIcon";
 import { SPRINGS } from "@/lib/motion";
-import { listOthersHere, orderSeats, summarizeRoom } from "@/lib/room";
+import { listOthersHere, listRoomSeats, summarizeRoom } from "@/lib/room";
 import { findSendingTrack } from "@/lib/smoothVideo";
 import { readStored, writeStored } from "@/lib/storage";
 import type { Connection, Snapshot, User } from "@/lib/types";
@@ -37,7 +38,7 @@ const RAIL_PX = { open: 360, collapsed: 76 };
 const CommandPalette = lazy(() => import("@/components/palette/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 
 // What every page inside the frame gets: the one stream, who you are, a clock that never runs backwards, the Mac
-// tracking pick (shared with ⌘K), this browser's camera and the room's voices.
+// tracking pick (shared with ⌘K), the room you're in, this browser's camera and the room's voices.
 export interface FrameData {
   snapshot: Snapshot | null;
   connection: Connection;
@@ -46,6 +47,7 @@ export interface FrameData {
   user: User | null;
   setUser: (user: User) => void;
   macTracking: MacTracking;
+  roomSeat: RoomSeat;
   camera: Camera;
   talk: Talk;
   videos: Record<string, MediaStream>; // smooth video: each person's incoming camera while it's connected
@@ -74,6 +76,7 @@ export function Frame() {
   // A snapshot can land between two ticks of the clock; never show time running backwards.
   const now = Math.max(clock, receivedAt);
   const macTracking = useMacTracking(snapshot?.focus, now);
+  const roomSeat = useRoomSeat(snapshot?.focus, now);
   const commands = useCommands({ user, hasFocus: snapshot?.focus != null, macTracking });
   // The palette's code only downloads the first time it opens ("used"), and then stays.
   const [palette, setPalette] = useState({ open: false, used: false });
@@ -91,23 +94,25 @@ export function Frame() {
   // You hear the room on every page; only the Room's buttons turn your mic on, and it stays on until you turn it off.
   const rtc = useRtc();
   const talk = useTalk(rtc?.smooth_video === true);
-  const seats = orderSeats(snapshot?.room?.seats ?? [], user?.username);
+  // Your room's people: the Room, the faces in the top bar, who's here, the mic's listener and smooth video all go by it.
+  const everyone = snapshot?.room?.seats ?? [];
+  const seats = listRoomSeats(everyone, user?.username, roomSeat.room);
   useMicStops(talk, seats);
   const micTargetName = seats.find((seat) => seat.username === talk.target)?.name ?? null;
   // Smooth video, with everyone here, from every page (only the Room plays it): your camera's own track, or nothing.
   const peers = seats.filter((seat) => seat.here && seat.username !== user?.username).map((seat) => seat.username);
   const track = findSendingTrack(snapshot?.focus, camera.step === "on" ? camera.preview : null, rtc?.smooth_video === true);
   const videos = useSmoothVideo(rtc, { talk, me: user?.username, peers, track });
-  const frame: FrameData = { snapshot, connection, receivedAt, now, user, setUser, macTracking, camera, talk, videos };
+  const frame: FrameData = { snapshot, connection, receivedAt, now, user, setUser, macTracking, roomSeat, camera, talk, videos };
   const room = summarizeRoom(seats);
   const others = listOthersHere(seats, user?.username);
   const elapsed = Math.max(0, now - receivedAt);
-  // The sidebar holds its place once anyone else has an account, so the page doesn't jump as people come and go; the
-  // bottom bar floats, so it only comes when someone's here.
+  // While you sit in a room, the sidebar holds its place once anyone else has an account, so the page doesn't jump as
+  // people come and go; the bottom bar floats, so it only comes when someone's here.
   const withRoom = PAGES_WITH_ROOM.has(pathname);
-  // The Room has your notepad (or your focus queue) in the same place instead, from the same width.
-  const notepad = pathname === "/" && wide ? (notepadFolded ? "collapsed" : "open") : undefined;
-  const rail = notepad ?? (withRoom && wide && seats.length > 1 ? (collapsed ? "collapsed" : "open") : undefined);
+  // The Room has your notepad (or your focus queue) in the same place instead, from the same width; the picker has neither.
+  const notepad = pathname === "/" && wide && roomSeat.room != null ? (notepadFolded ? "collapsed" : "open") : undefined;
+  const rail = notepad ?? (withRoom && wide && roomSeat.room != null && everyone.length > 1 ? (collapsed ? "collapsed" : "open") : undefined);
   const bar = withRoom && !wide && !phone && others.length > 0;
   // Kept to a quarter of the window as it is now, so a width dragged on a big screen still fits a smaller one.
   const shownNotepadWidth = fitNotepadWidth(notepadWidth, document.documentElement.clientWidth);

@@ -11,6 +11,8 @@ const ROOM = {
     makeSeat({ focus_seconds: 11538 }),
     makeSeat({ username: "sam", name: "Sam", state: "phone", seconds_in_state: 365, focus_seconds: 6480 }),
     makeSeat({ username: "alex", name: "Alex", state: "away", seconds_in_state: 760, focus_seconds: 7500 }),
+    // In the Café, so not on your sign.
+    makeSeat({ username: "kai", name: "Kai", room: 2, focus_seconds: 3600 }),
   ],
 };
 const PROBLEM_SET = { current: "t1", open: [{ id: "t1", text: "Problem set 3", seconds: 2280, done_at: null }], done: [] };
@@ -55,7 +57,7 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "wakeLock");
 });
 
-it("shows my state, its timer, my current to-do and the room's lamps", async () => {
+it("shows my state, its timer, my current to-do and my room's lamps", async () => {
   openSign();
   expect(await screen.findByRole("list", { name: "The room" })).toBeInTheDocument();
   sendFocus({ state: "working", seconds_in_state: 2538, todos: PROBLEM_SET });
@@ -65,7 +67,7 @@ it("shows my state, its timer, my current to-do and the room's lamps", async () 
   expect(screen.getByText("7h 05m together")).toBeInTheDocument();
   expect(await screen.findByText(/^You/)).toBeInTheDocument();
   const lamps = within(screen.getByRole("list", { name: "The room" })).getAllByRole("listitem");
-  expect(lamps.map((lamp) => lamp.textContent)).toEqual(["You, focused", "Sam, on the phone", "Alex, away", "Open"]);
+  expect(lamps.map((lamp) => lamp.textContent)).toEqual(["You, focused", "Sam, on the phone", "Alex, away", "Open", "Open", "Open"]);
   expect(document.querySelector(".sign")).toHaveAttribute("data-state", "working");
 });
 

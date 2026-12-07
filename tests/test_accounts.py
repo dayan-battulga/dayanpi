@@ -11,6 +11,7 @@ from dayanpi.auth import accounts
 from dayanpi.auth.accounts import (
     INVITE_KEEP_USED_S,
     INVITE_TTL_S,
+    MAX_ACCOUNTS,
     RESET_TTL_S,
     SESSION_TTL_S,
     TOKENS_MAX,
@@ -40,6 +41,15 @@ def store(tmp_path):
 def add_member(store, username, now=NOW):
     invite = store.create_invite("Friend", now)
     return store.join(invite.code, username.title(), username, PASSWORD, now)
+
+
+def fill_up(store, monkeypatch, leave=0):
+    """Members until only `leave` accounts are left, with one hash for all of them so it doesn't take 20 scrypts."""
+    stored = hash_password(PASSWORD)
+    with monkeypatch.context() as patch:
+        patch.setattr(accounts, "hash_password", lambda password: stored)
+        while len(store.list_users()) < MAX_ACCOUNTS - leave:
+            add_member(store, f"member{len(store.list_users())}")
 
 
 def sign_in(store, user):
@@ -143,15 +153,14 @@ def test_one_invite_opened_at_once_by_many_makes_one_account(store, monkeypatch)
     assert len(store.list_users()) == 2
 
 
-def test_the_last_seat_taken_at_once_makes_no_fifth_account(store, monkeypatch):
+def test_the_last_account_taken_at_once_makes_no_more(store, monkeypatch):
     store.seed_owner("dayan", "pw", NOW)
-    for name in ("bo", "cy"):
-        add_member(store, name)
+    fill_up(store, monkeypatch, leave=1)
     invites = [store.create_invite("Friend", NOW).code for _ in range(4)]
     outcomes = join_at_once(store, invites, monkeypatch)
     assert sum(isinstance(outcome, accounts.User) for outcome in outcomes) == 1
     assert sum(isinstance(outcome, RoomFull) for outcome in outcomes) == 3
-    assert len(store.list_users()) == 4
+    assert len(store.list_users()) == MAX_ACCOUNTS
 
 
 def test_an_invite_works_once(store):
@@ -209,23 +218,27 @@ def test_a_taken_username_keeps_the_invite_for_another_try(store):
     assert store.join(invite.code, "Bo", "bo", PASSWORD, NOW).username == "bo"
 
 
-def test_no_fifth_account(store):
+def test_four_rooms_of_six_is_the_most_accounts():
+    assert MAX_ACCOUNTS == 24
+
+
+def test_no_account_past_the_most(store, monkeypatch):
     store.seed_owner("dayan", "pw", NOW)
     early = store.create_invite("Friend", NOW)  # made while there was room
-    for name in ("bo", "cy", "di"):
-        add_member(store, name)
+    fill_up(store, monkeypatch)
     with pytest.raises(RoomFull):
         store.create_invite("Friend", NOW)
     with pytest.raises(RoomFull):
         store.join(early.code, "Ed", "ed", PASSWORD, NOW)
-    assert len(store.list_users()) == 4
+    assert len(store.list_users()) == MAX_ACCOUNTS
     assert [invite.id for invite in store.list_invites(NOW) if invite.used_by is None] == [early.invite.id], "a refused join leaves the invite alone"
 
 
-def test_removing_a_member_frees_a_seat_but_the_owner_stays(store):
+def test_removing_a_member_frees_a_seat_but_the_owner_stays(store, monkeypatch):
     store.seed_owner("dayan", "pw", NOW)
     [owner] = store.list_users()
     members = [add_member(store, name) for name in ("bo", "cy", "di")]
+    fill_up(store, monkeypatch)
     assert store.delete_member(owner.id) is False
     assert store.delete_member(members[0].id) is True
     assert store.find_user(members[0].id) is None

@@ -22,18 +22,20 @@ interface HeaderProps {
 
 const PALETTE_KEY = /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K";
 
+export const ROOM_PAGES = ["/people/", "/rooms"];
+
 interface PillLinkProps {
   to: string;
   kind: "tab" | "dock";
   label?: string;
-  under?: string; // pages below this count too: someone's desk (/people/...) is part of the Room
+  under?: string[]; // pages that count too: someone's desk (/people/...) and the room picker are part of the Room
   children: ReactNode;
 }
 
 // A page link; the active one carries the pill, which slides over when you pick another (the toggle spring).
 export function PillLink({ to, kind, label, under, children }: PillLinkProps) {
   const { pathname } = useLocation();
-  const active = pathname === to || (under != null && pathname.startsWith(under));
+  const active = pathname === to || (under ?? []).some((start) => pathname.startsWith(start));
   return (
     <Link to={to} className={kind === "tab" ? "tab" : "dock-item"} aria-label={label} aria-current={active ? "page" : undefined}>
       {active && <m.span layoutId={`${kind}-pill`} className={`${kind}-pill`} transition={SPRINGS.toggle} />}
@@ -71,7 +73,7 @@ export function Header({ connection, lampState, lampColor, user, phone, here, he
       </span>
       {!phone && (
         <nav className="tabs" aria-label="Pages">
-          <PillLink to="/" kind="tab" under="/people/">
+          <PillLink to="/" kind="tab" under={ROOM_PAGES}>
             Room
           </PillLink>
           <PillLink to="/me" kind="tab">

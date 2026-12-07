@@ -7,7 +7,7 @@
     "POST /api/join/check": {
       "$status": 403,
       "body": {
-        "detail": "the room is full"
+        "detail": "there's no room for another account"
       }
     }
   }

@@ -12,7 +12,7 @@ interface NudgeButtonProps {
   kind: "bell" | "text"; // the seat's round bell, or the peek's and their desk's "Nudge Sam"
 }
 
-// Nudge, on someone who's been on their phone 5+ minutes and takes nudges. While the 10 minutes since the last one run
+// Nudge, on someone in your room who's been on their phone 5+ minutes and takes nudges. While the 10 minutes since the last one run
 // down it stays, greyed, and says how long is left.
 export function NudgeButton({ seat, username, nudger, elapsed, now, kind }: NudgeButtonProps) {
   const mine = nudger.sent[seat.username];
@@ -22,7 +22,7 @@ export function NudgeButton({ seat, username, nudger, elapsed, now, kind }: Nudg
   const waiting = wait > 0;
   const label = waiting ? `Nudge ${seat.name} again in ${minutes}m` : `Nudge ${seat.name}`;
   return (
-    isNudgeable(seat, username) && (
+    isNudgeable(seat, username, nudger.room) && (
       <button
         type="button"
         className={kind === "bell" ? "nudge-bell" : "nudge-button"}

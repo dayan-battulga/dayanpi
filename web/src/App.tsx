@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { DeskPage } from "@/components/desk/DeskPage";
 import { Frame } from "@/components/frame/Frame";
 import { RoomPage } from "@/components/room/RoomPage";
+import { RoomPicker } from "@/components/room/RoomPicker";
 
 // Downloaded only when you open them, so /me doesn't pay for them.
 const SettingsPage = lazy(() => import("@/components/settings/SettingsPage").then((module) => ({ default: module.SettingsPage })));
@@ -36,6 +37,7 @@ export function App() {
         <Route path="/sign" element={<SignPage />} />
         <Route element={<Frame />}>
           <Route path="/" element={<RoomPage />} />
+          <Route path="/rooms" element={<RoomPicker />} />
           <Route path="/me" element={<DeskPage />} />
           <Route path="/people/:username" element={<TheirDeskPage />} />
           <Route path="/pi" element={<PiPage />} />

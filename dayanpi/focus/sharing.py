@@ -18,7 +18,6 @@ from pathlib import Path
 from dayanpi.utils.files import JsonSetting
 
 SHARING_FILE = "sharing.json"
-SEAT_FILE = "seat.json"  # {"hidden": bool}: someone tidied this offline seat out of the room
 # Nudges isn't something you show; it's whether others may nudge you. hear_room is whether the Pi sends you the room's
 # voices at all, and direct_talk whether anyone may talk to you alone (focus/talk.py).
 DEFAULT_SHARING = {
@@ -43,7 +42,7 @@ NEEDS = {
     "state": (),
     "seconds_in_state": (),
     "shares": (),
-    "hidden": (),  # tidied out of the room while offline; their seat leaves the Room page, never their account
+    "room": (),  # the room they hold a seat in (focus/rooms.py), public like being here
     "lamp": (),  # their lamp's color while focused, public like their name
     "focus_seconds": ("focus",),
     "todos": ("todos",),
@@ -75,16 +74,6 @@ class SharingSetting(JsonSetting):
 
     def accepts(self, key: str, value: object) -> bool:
         return value in LAMP_COLORS if key == "lamp" else isinstance(value, bool)
-
-
-class SeatSetting(JsonSetting):
-    """{"hidden": bool}, in the desk's seat.json so a restart keeps it. app.seat_desk clears it once they're here."""
-
-    def __init__(self, path: Path) -> None:
-        super().__init__(path, {"hidden": False})
-
-    def accepts(self, key: str, value: object) -> bool:
-        return isinstance(value, bool)
 
 
 def share_parts(sharing: dict[str, bool], parts: dict[str, Callable[[], object]]) -> dict:
@@ -135,7 +124,7 @@ def summarize_todos(todos: dict) -> dict:
 
 def build_seat(
     username: str, name: str, status: dict, sharing: dict[str, bool], here: bool, nudged: dict | None = None, now: float = 0.0, picture: dict | None = None,
-    hidden: bool = False,
+    room: int | None = None,
 ) -> dict:
     """What the room sees of one desk every second. status is the desk's own full focus status (app.build_desk_status)."""
     fresh = find_fresh_picture(picture, status, here, now)
@@ -148,7 +137,7 @@ def build_seat(
             "state": lambda: status["state"] if here else "offline",
             "seconds_in_state": lambda: status["seconds_in_state"] if here else None,
             "shares": lambda: list_shares(sharing),
-            "hidden": lambda: hidden,
+            "room": lambda: room,
             "lamp": lambda: sharing["lamp"],
             "focus_seconds": lambda: status["today"]["working_seconds"],
             "todos": lambda: summarize_todos(status["todos"]),

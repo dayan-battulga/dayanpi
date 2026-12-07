@@ -1,4 +1,4 @@
-import { Mic, Plus, X } from "lucide-react";
+import { Mic } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { NudgeButton } from "@/components/room/NudgeButton";
@@ -24,7 +24,6 @@ interface SeatCardProps {
   now: number;
   nudger: Nudger;
   onPeek: () => void; // someone else's seat opens the quick peek
-  onHide: () => void; // someone else's offline seat's ×
   camera?: Camera; // your own seat, while your desk is on this browser's camera
   goal?: { seconds: number; minutes: number }; // your own seat, with your daily goal: only you ever see it
   talk?: SeatTalk;
@@ -67,7 +66,7 @@ function LiveVideo({ stream }: { stream: MediaStream }) {
 // One person's seat (SeatsInfo.dc.html): the lamp in their state color, their once-a-second picture (or their initial
 // when there's none), today's total, their name and timer, the current to-do and app, and the to-dos-done bar. Each
 // detail only if they share it.
-export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, onHide, camera, goal, talk, video }: SeatCardProps) {
+export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, camera, goal, talk, video }: SeatCardProps) {
   const line = describeSeatLine(seat);
   const done = findDoneShare(seat);
   const seconds = seat.seconds_in_state == null ? null : seat.seconds_in_state + elapsed;
@@ -121,11 +120,6 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
           <NudgeButton seat={seat} username={username} nudger={nudger} elapsed={elapsed} now={now} kind="bell" />
         </div>
       )}
-      {!mine && !seat.here && (
-        <button type="button" className="seat-hide" aria-label={`Hide ${seat.name}’s seat`} onClick={onHide}>
-          <X size={16} strokeWidth={1.8} aria-hidden="true" />
-        </button>
-      )}
       {goal != null ? (
         <span className="seat-chip seat-chip-goal">
           <GoalRing seconds={goal.seconds} goalMinutes={goal.minutes} size="small" />
@@ -163,25 +157,12 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
   );
 }
 
-// A seat nobody has yet. Only the owner can invite, so only the owner's says so.
-export function EmptySeat({ owner }: { owner: boolean }) {
-  return (
-    <article className="seat seat-empty" aria-label="Open seat">
-      {owner && (
-        <Link className="seat-invite" to="/settings" state={{ section: "room" }}>
-          <Plus strokeWidth={1.8} aria-hidden="true" />
-          Invite
-        </Link>
-      )}
-    </article>
-  );
-}
-
-// Room's "just you" moment: nobody else has an account yet.
+// Room's "just you" moment: nobody else is sitting in your room.
 export function AloneSeat({ owner }: { owner: boolean }) {
   return (
     <article className="seat seat-empty seat-alone" aria-label="Nobody else here">
       <p className="seat-alone-title">Just you for now</p>
+      <p className="seat-alone-text">Others show up here when they sit down.</p>
       {owner && (
         <Link className="button button-line" to="/settings" state={{ section: "room" }}>
           Invite someone

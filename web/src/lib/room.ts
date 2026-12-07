@@ -1,5 +1,6 @@
+import { ROOM_SIZE } from "@/lib/account";
 import { formatDuration } from "@/lib/format";
-import type { Seat, SeatState, SharedPart } from "@/lib/types";
+import type { Room, Seat, SeatState, SharedPart } from "@/lib/types";
 
 // The Pi's own rules (focus/sharing.py), so a button only shows when the nudge would go through.
 export const NUDGE_AFTER_S = 5 * 60;
@@ -19,10 +20,46 @@ export function describeSeatState(state: SeatState): string {
   return word[0].toUpperCase() + word.slice(1);
 }
 
-// Yours first, then everyone else in the order they joined.
-export function orderSeats(seats: Seat[], username: string | undefined): Seat[] {
-  const ordered = [...seats.filter((seat) => seat.username === username), ...seats.filter((seat) => seat.username !== username)];
-  return ordered;
+// Your room's seats, yours first and then everyone else in it in the order they joined. You count as soon as you
+// picked it, since your seat follows the stream a second later.
+export function listRoomSeats(seats: Seat[], username: string | undefined, room: number | null): Seat[] {
+  const others = room == null ? [] : seats.filter((seat) => seat.room === room && seat.username !== username);
+  const listed = [...(room == null ? [] : seats.filter((seat) => seat.username === username)), ...others];
+  return listed;
+}
+
+export interface RoomCard {
+  id: number;
+  name: string;
+  talking: boolean;
+  people: Seat[]; // who sits in it, oldest account first
+  full: boolean; // six others: you can't sit down
+  focusSeconds: number; // today's focus of everyone in it who shares it
+  last: boolean; // the last room you sat in
+  mine: boolean; // you're sitting in it
+}
+
+// The four rooms for the picker and the switcher, from the stream's seats.
+export function describeRooms(room: Room | null | undefined, picked: number | null, last: number | null): RoomCard[] {
+  const cards = (room?.rooms ?? []).map((entry) => {
+    const people = (room?.seats ?? []).filter((seat) => seat.room === entry.id);
+    const mine = picked === entry.id;
+    return {
+      ...entry,
+      people,
+      full: !mine && people.length >= ROOM_SIZE,
+      focusSeconds: people.reduce((sum, seat) => sum + (seat.focus_seconds ?? 0), 0),
+      last: last === entry.id,
+      mine,
+    };
+  });
+  return cards;
+}
+
+// "Sam, Alex and Jordan", or the empty room's invitation.
+export function listNames(people: Seat[]): string {
+  const names = people.length === 0 ? "Nobody yet. Be the first." : new Intl.ListFormat("en", { type: "conjunction" }).format(people.map((seat) => seat.name));
+  return names;
 }
 
 export interface RoomSummary {
@@ -32,14 +69,14 @@ export interface RoomSummary {
   hereLabel: string;
 }
 
-// The big number over the seats and the line under it: "7h 05m" / "3 here · focused together today".
+// The big number over the seats and the line under it: "7h 05m" / "3 of 6 here · focused together today".
 export function summarizeRoom(seats: Seat[]): RoomSummary {
   const here = seats.filter((seat) => seat.here);
   const together = here.length > 1;
   const summary = {
     here,
     focusSeconds: here.reduce((sum, seat) => sum + (seat.focus_seconds ?? 0), 0),
-    caption: together ? `${here.length} here · focused together today` : "focused today",
+    caption: together ? `${here.length} of ${ROOM_SIZE} here · focused together today` : "just you · focused today",
     hereLabel: together ? `Here now: ${new Intl.ListFormat("en", { type: "conjunction" }).format(here.map((seat) => seat.name))}` : "Here now: just you",
   };
   return summary;
@@ -110,8 +147,9 @@ export function describeTaskMeta(seat: Seat): string {
 }
 
 // The nudge button shows on someone else who's taken nudges and been on their phone NUDGE_AFTER_S, even while it waits.
-export function isNudgeable(seat: Seat, username: string | undefined): boolean {
-  const nudgeable = seat.username !== username && seat.nudge != null && seat.state === "phone" && (seat.seconds_in_state ?? 0) >= NUDGE_AFTER_S;
+export function isNudgeable(seat: Seat, username: string | undefined, room: number | null): boolean {
+  const inYourRoom = room != null && seat.room === room;
+  const nudgeable = inYourRoom && seat.username !== username && seat.nudge != null && seat.state === "phone" && (seat.seconds_in_state ?? 0) >= NUDGE_AFTER_S;
   return nudgeable;
 }
 

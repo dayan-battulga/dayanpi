@@ -24,7 +24,7 @@ from pathlib import Path
 from dayanpi.focus.tracker import find_data_dir
 
 ACCOUNTS_FILE = "accounts.db"
-MAX_ACCOUNTS = 4
+MAX_ACCOUNTS = 24  # 4 rooms of 6 seats (focus/rooms.py)
 INVITE_TTL_S = 7 * 24 * 3600.0
 INVITE_KEEP_USED_S = 14 * 24 * 3600.0  # a used invite stays on the owner's list ("used by leo") this long
 RESET_TTL_S = 24 * 3600.0

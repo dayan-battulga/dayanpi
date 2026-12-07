@@ -4,32 +4,34 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import type { FocusStatus, Seat, User } from "@/lib/types";
-import { answer, serveApi } from "@/test/fakeApi";
+import { answer, serveApi, type Route } from "@/test/fakeApi";
 import { FakeEventSource } from "@/test/fakeStream";
-import { MEMBER, OWNER, makeFocus, makeSeat, makeSnapshot } from "@/test/fixtures";
+import { MEMBER, OWNER, ROOM_LIST, makeFocus, makeRoom, makeSeat, makeSnapshot } from "@/test/fixtures";
 
 vi.mock("@/lib/navigation", () => ({ loadPage: vi.fn() }));
 
 const ME = makeSeat({ focus_seconds: 11538, app: "Code" });
 const SAM = makeSeat({ username: "sam", name: "Sam", state: "phone", seconds_in_state: 365, focus_seconds: 6480, todos: { current: "Read chapter 7", current_seconds: 1440, done: 1, total: 4 }, app: "Chrome" });
 // Alex shares nothing but the status, which always shows: no focus time, no to-dos, no apps.
-const ALEX: Seat = { username: "alex", name: "Alex", here: true, state: "away", seconds_in_state: 760, shares: [], hidden: false, lamp: "teal" };
+const ALEX: Seat = { username: "alex", name: "Alex", here: true, state: "away", seconds_in_state: 760, shares: [], room: 1, lamp: "teal" };
+// In the Café, so never in the Library's seats.
+const KAI = makeSeat({ username: "kai", name: "Kai", room: 2, focus_seconds: 1800 });
 
 function ShowPath() {
   return <output aria-label="Path">{useLocation().pathname}</output>;
 }
 
-function openRoom(me: User, seats: Seat[], path = "/", focus: Partial<FocusStatus> = {}) {
-  serveApi({ "GET /api/me": answer({ user: me }), "GET /api/tokens": answer({ tokens: [] }), "GET /api/invites": answer({ invites: [] }), "GET /api/accounts": answer({ accounts: [] }) });
+function openRoom(me: User, seats: Seat[], path = "/", focus: Partial<FocusStatus> = {}, routes: Record<string, Route> = {}) {
+  const sent = serveApi({ "GET /api/me": answer({ user: me }), "GET /api/tokens": answer({ tokens: [] }), "GET /api/invites": answer({ invites: [] }), "GET /api/accounts": answer({ accounts: [] }), ...routes });
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
       <ShowPath />
     </MemoryRouter>,
   );
-  FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus(focus)), room: { seats } });
+  FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus(focus)), room: makeRoom(seats) });
   const user = userEvent.setup();
-  return user;
+  return { user, sent };
 }
 
 const seatNames = () => within(screen.getByRole("region", { name: "Seats" })).getAllByRole("article").map((seat) => seat.getAttribute("aria-label"));
@@ -57,10 +59,10 @@ it("sends an unknown address to the room", async () => {
   await waitFor(() => expect(screen.getByRole("status", { name: "Path" })).toHaveTextContent(/^\/$/));
 });
 
-it("adds up the focus of everyone here who shares it, and says who's here", async () => {
-  openRoom(OWNER, [SAM, ALEX, ME]);
-  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("5h 00m"); // Alex keeps theirs private
-  expect(screen.getByText("3 here · focused together today")).toBeInTheDocument();
+it("adds up the focus of everyone in your room who shares it, and says who's here", async () => {
+  openRoom(OWNER, [SAM, ALEX, KAI, ME]);
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("5h 00m"); // Alex keeps theirs private, Kai's in the Café
+  expect(screen.getByText("3 of 6 here · focused together today")).toBeInTheDocument();
   expect(screen.getByText("Here now: Dayan, Sam, and Alex")).toBeInTheDocument();
   expect(Array.from(document.querySelectorAll(".here-face"), (face) => [face.textContent, face.getAttribute("data-state")])).toEqual([
     ["D", "working"],
@@ -71,26 +73,26 @@ it("adds up the focus of everyone here who shares it, and says who's here", asyn
 
 it("hints to keep your camera on after the caption while your desk tracks with this browser's camera", async () => {
   openRoom(MEMBER, [makeSeat({ username: "sam", name: "Sam" })], "/", { camera_source: "browser" });
-  const caption = await screen.findByText(/^focused today/);
-  expect(caption).toHaveTextContent(/^focused today · keep your camera on to count your focus$/);
+  const caption = await screen.findByText(/^just you · focused today/);
+  expect(caption).toHaveTextContent(/^just you · focused today · keep your camera on to count your focus$/);
   expect(within(caption).getByText("· keep your camera on to count your focus")).toHaveClass("room-hint"); // its own, quieter span
 });
 
 it("puts the hint after the together caption", async () => {
   openRoom(OWNER, [SAM, ALEX, ME], "/", { camera_source: "browser" });
-  expect(await screen.findByText(/^3 here/)).toHaveTextContent(/^3 here · focused together today · keep your camera on to count your focus$/);
+  expect(await screen.findByText(/^3 of 6 here/)).toHaveTextContent(/^3 of 6 here · focused together today · keep your camera on to count your focus$/);
 });
 
 it("leaves the hint out while the Pi's cameras track your desk", async () => {
   openRoom(OWNER, [ME], "/", { camera_source: "pi", picture_source: "browser" });
-  expect(await screen.findByText("focused today")).toBeInTheDocument();
+  expect(await screen.findByText("just you · focused today")).toBeInTheDocument();
   expect(document.querySelector(".room-hint")).toBeNull();
 });
 
 it("draws each seat with only what that person shares, yours first and called You", async () => {
-  openRoom(OWNER, [SAM, ALEX, ME]);
+  openRoom(OWNER, [SAM, ALEX, KAI, ME]);
   await screen.findByRole("region", { name: "Seats" });
-  expect(seatNames()).toEqual(["Dayan, you", "Sam, on the phone", "Alex, away", "Open seat"]);
+  expect(seatNames()).toEqual(["Dayan, you", "Sam, on the phone", "Alex, away"]);
 
   const mine = within(screen.getByRole("article", { name: "Dayan, you" }));
   expect(mine.getByText("You")).toBeInTheDocument();
@@ -111,37 +113,105 @@ it("draws each seat with only what that person shares, yours first and called Yo
   expect(alex).toHaveAttribute("data-state", "away");
 });
 
-it("shows someone who isn't here as offline, without a timer", async () => {
-  openRoom(OWNER, [ME, { ...ALEX, here: false, state: "offline", seconds_in_state: null }]);
-  const alex = await screen.findByRole("article", { name: "Alex, offline" });
-  expect(within(alex).getByText("offline")).toHaveClass("seat-timer");
-  expect(screen.getByText("focused today")).toBeInTheDocument(); // just you here
+it("leaves out anyone who isn't sitting in your room", async () => {
+  openRoom(OWNER, [ME, { ...ALEX, here: false, state: "offline", seconds_in_state: null, room: null }, KAI]);
+  expect(await screen.findByRole("article", { name: "Nobody else here" })).toBeInTheDocument();
+  expect(seatNames()).toEqual(["Dayan, you", "Nobody else here"]);
 });
 
-it("gives the owner Invite on each open seat, which opens Settings → People and invites", async () => {
-  const user = openRoom(OWNER, [ME, SAM]);
-  const open = await screen.findAllByRole("article", { name: "Open seat" });
-  expect(open).toHaveLength(2);
-  await user.click(within(open[0]).getByRole("link", { name: "Invite" }));
-  expect(await screen.findByRole("region", { name: "People and invites" })).toBeInTheDocument();
-  expect(screen.getByRole("status", { name: "Path" })).toHaveTextContent("/settings");
+it("says it's just you when nobody else is sitting in your room", async () => {
+  openRoom(OWNER, [ME, KAI]);
+  const alone = await screen.findByRole("article", { name: "Nobody else here" });
+  expect(within(alone).getByText("Just you for now")).toBeInTheDocument();
+  expect(within(alone).getByText("Others show up here when they sit down.")).toBeInTheDocument();
+  expect(within(alone).getByRole("link", { name: "Invite someone" })).toHaveAttribute("href", "/settings");
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("3h 12m");
+  expect(screen.getByText("just you · focused today")).toBeInTheDocument();
 });
 
-it("leaves a member's open seats empty, since only the owner can invite", async () => {
-  openRoom(MEMBER, [ME, { ...SAM, state: "working" }]);
-  const open = await screen.findAllByRole("article", { name: "Open seat" });
-  expect(open.map((seat) => seat.textContent)).toEqual(["", ""]);
+it("leaves a member's alone seat without Invite, since only the owner can invite", async () => {
+  openRoom(MEMBER, [makeSeat({ username: "sam", name: "Sam" })]);
+  const alone = await screen.findByRole("article", { name: "Nobody else here" });
+  expect(within(alone).queryByRole("link")).toBeNull();
   expect(seatNames()[0]).toBe("Sam, you");
 });
 
-it("says it's just you when nobody else has joined", async () => {
-  openRoom(OWNER, [ME]);
-  const alone = await screen.findByRole("article", { name: "Nobody else here" });
-  expect(within(alone).getByText("Just you for now")).toBeInTheDocument();
-  expect(within(alone).getByRole("link", { name: "Invite someone" })).toHaveAttribute("href", "/settings");
-  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("3h 12m");
-  expect(screen.getByText("focused today")).toBeInTheDocument();
-  expect(screen.queryByRole("article", { name: "Open seat" })).toBeNull();
+// ----- the four rooms -----
+
+const SIX_IN_STUDIO = ["a", "b", "c", "d", "e", "f"].map((username) => makeSeat({ username, name: username.toUpperCase(), room: 3 }));
+const roomCards = () => within(screen.getByRole("region", { name: "Rooms" })).getAllByLabelText(/ of 6 here/).map((card) => card.getAttribute("aria-label"));
+
+it("shows the picker while you're in no room, and Take a seat sits you down at once", async () => {
+  const sitDown = answer({ room: 2, last_room: 2 });
+  const { user, sent } = openRoom(OWNER, [{ ...ME, room: null }, SAM, KAI, ...SIX_IN_STUDIO], "/", { room: null, last_room: 2 }, { "POST /api/room/sit": sitDown });
+  expect(await screen.findByRole("heading", { level: 1, name: "Pick a room" })).toBeInTheDocument();
+  expect(roomCards()).toEqual(["Library, 1 of 6 here", "Café, 1 of 6 here", "Studio, 6 of 6 here, full", "Late night, 0 of 6 here"]);
+  expect(screen.queryByRole("region", { name: "Seats" })).toBeNull();
+  const cafe = screen.getByRole("button", { name: "Café, 1 of 6 here" });
+  expect(within(cafe).getByText("Last time")).toBeInTheDocument();
+  expect(within(cafe).getByText("Kai")).toBeInTheDocument();
+  // A full room is no button at all.
+  expect(screen.queryByRole("button", { name: /^Studio/ })).toBeNull();
+  expect(screen.getByRole("group", { name: "Studio, 6 of 6 here, full" })).toHaveAttribute("aria-disabled", "true");
+  expect(within(screen.getByRole("button", { name: "Late night, 0 of 6 here" })).getByText("Nobody yet. Be the first.")).toBeInTheDocument();
+
+  await user.click(cafe);
+  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/sit", body: { room: 2 } });
+  expect(await screen.findByRole("region", { name: "Seats" })).toBeInTheDocument();
+  expect(seatNames()).toEqual(["Dayan, you", "Kai, focused"]);
+  expect(screen.getByRole("button", { name: "Room: Café. Switch rooms" })).toBeInTheDocument();
+});
+
+it("keeps you in the picker and says so when the room filled up first", async () => {
+  const { user } = openRoom(OWNER, [{ ...ME, room: null }], "/", { room: null }, { "POST /api/room/sit": answer({ detail: "that room is full" }, 409) });
+  await user.click(await screen.findByRole("button", { name: "Café, 0 of 6 here" }));
+  expect(await screen.findByText("That room just filled up. Pick another one.")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 1, name: "Pick a room" })).toBeInTheDocument();
+});
+
+it("switches rooms from the room's name, with a full one turned off, and Leave brings the picker back", async () => {
+  const routes = { "POST /api/room/sit": answer({ room: 4, last_room: 4 }), "POST /api/room/leave": answer({ room: null, last_room: 4 }) };
+  const { user, sent } = openRoom(OWNER, [ME, SAM, KAI, ...SIX_IN_STUDIO], "/", {}, routes);
+  await user.click(await screen.findByRole("button", { name: "Room: Library. Switch rooms" }));
+  const menu = await screen.findByRole("menu");
+  const items = within(menu).getAllByRole("menuitemradio");
+  expect(items.map((item) => item.textContent)).toEqual(["LibraryYou’re here · 2 of 6", "Café1 of 6", "StudioFull", "Late nightEmpty"]);
+  expect(items[0]).toHaveAttribute("aria-checked", "true");
+  expect(items[2]).toHaveAttribute("data-disabled");
+  expect(within(menu).getByRole("menuitem", { name: "All rooms" })).toHaveAttribute("href", "/rooms");
+
+  await user.click(items[3]);
+  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/sit", body: { room: 4 } });
+  expect(await screen.findByRole("button", { name: "Room: Late night. Switch rooms" })).toBeInTheDocument();
+  expect(seatNames()).toEqual(["Dayan, you", "Nobody else here"]);
+
+  await user.click(screen.getByRole("button", { name: "Room: Late night. Switch rooms" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Leave Late night" }));
+  expect(sent.at(-1)).toMatchObject({ method: "POST", path: "/api/room/leave", body: {} });
+  expect(await screen.findByRole("heading", { level: 1, name: "Pick a room" })).toBeInTheDocument();
+});
+
+it("opens every room at /rooms, even while you're sitting in one, and Back to it goes home", async () => {
+  const { user, sent } = openRoom(OWNER, [ME, SAM], "/rooms");
+  const library = await screen.findByRole("button", { name: "Library, 2 of 6 here, you’re here" });
+  expect(within(library).getByText("Back to it")).toBeInTheDocument();
+  expect(within(screen.getByRole("navigation", { name: "Pages" })).getByRole("link", { name: "Room" })).toHaveAttribute("aria-current", "page");
+  await user.click(library);
+  await waitFor(() => expect(screen.getByRole("status", { name: "Path" })).toHaveTextContent(/^\/$/));
+  expect(sent.map((request) => request.path)).not.toContain("/api/room/sit"); // already there
+});
+
+it("lights the Talking chip on a room where someone's talking to everyone", async () => {
+  serveApi({ "GET /api/me": answer({ user: OWNER }) });
+  render(
+    <MemoryRouter initialEntries={["/rooms"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus()), room: makeRoom([ME, KAI], [ROOM_LIST[0], { ...ROOM_LIST[1], talking: true }, ROOM_LIST[2], ROOM_LIST[3]]) });
+  const cafe = await screen.findByRole("button", { name: "Café, 1 of 6 here" });
+  expect(within(cafe).getByText("Talking")).toHaveClass("picker-chip", "is-talking");
+  expect(within(screen.getByRole("button", { name: /^Library/ })).queryByText("Talking")).toBeNull();
 });
 
 it("puts your goal's ring on your own seat's chip, and only yours", async () => {

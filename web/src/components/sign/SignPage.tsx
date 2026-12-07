@@ -7,7 +7,7 @@ import { useTabIcon } from "@/hooks/useTabIcon";
 import { useWakeLock } from "@/hooks/useWakeLock";
 import { ROOM_SIZE } from "@/lib/account";
 import { formatDuration } from "@/lib/format";
-import { SEAT_WORDS, orderSeats, summarizeRoom } from "@/lib/room";
+import { SEAT_WORDS, listRoomSeats, summarizeRoom } from "@/lib/room";
 import { STATE_COPY } from "@/lib/timeline";
 import type { FocusStatus } from "@/lib/types";
 
@@ -19,7 +19,7 @@ function findCurrentTodo(focus: FocusStatus): string | null {
 }
 
 // /sign (Sign.dc.html): a full-screen desk sign for an old iPad propped on the desk. Your state, how long you've been in
-// it and your current to-do, big, with the room's lamps along the bottom and the slow glow. It's outside the frame, so
+// it and your current to-do, big, with your room's lamps along the bottom and the slow glow. It's outside the frame, so
 // it opens its own stream and /api/me, and it keeps the screen awake while it's showing.
 export function SignPage() {
   const { snapshot, connection, receivedAt } = useSnapshot();
@@ -29,7 +29,9 @@ export function SignPage() {
   const lampColor = snapshot?.focus?.sharing?.lamp ?? "teal";
   const lampState = useTabIcon(snapshot?.focus?.state, lampColor);
   const focus = snapshot?.focus;
-  const seats = orderSeats(snapshot?.room?.seats ?? [], user?.username);
+  // Your room's lamps, or just yours before you've picked one.
+  const everyone = snapshot?.room?.seats ?? [];
+  const seats = focus?.room == null ? everyone.filter((seat) => seat.username === user?.username) : listRoomSeats(everyone, user?.username, focus.room);
   const summary = summarizeRoom(seats);
   const state = focus?.state ?? "unknown";
   const todo = focus == null ? null : findCurrentTodo(focus);

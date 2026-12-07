@@ -2998,7 +2998,7 @@ button.todo-pill:active,
 /* ---------- the room (components/room): Room.dc.html's layout with SeatsInfo.dc.html's seats ---------- */
 
 /* A state's color, for everything that shows one: seats, the faces up top and Settings' preview. */
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li) {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile) {
   --lamp: var(--muted);
 }
 
@@ -3028,15 +3028,15 @@ button.todo-pill:active,
   --focus-lamp: var(--lamp-white);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li)[data-state="working"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="working"] {
   --lamp: var(--focus-lamp, var(--work));
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li)[data-state="phone"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="phone"] {
   --lamp: var(--phone);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li)[data-state="away"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .picker-tile)[data-state="away"] {
   --lamp: var(--away);
 }
 
@@ -3068,6 +3068,482 @@ button.todo-pill:active,
    AA contrast). */
 .room-hint {
   font-size: 15px;
+}
+
+/* ---------- the four rooms (Picker.dc.html, Room.dc.html's switcher) ---------- */
+
+/* The room's name over its total: the four rooms as a 2x2 of squares (yours lit), the name and a chevron. */
+.room-head-main {
+  min-width: 0;
+}
+
+.room-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  margin-bottom: 18px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease);
+}
+
+.room-switch:hover,
+.room-switch[data-state="open"] {
+  border-color: var(--line-strong);
+}
+
+.room-switch svg {
+  color: var(--muted);
+  transition: transform 0.25s var(--ease);
+}
+
+.room-switch[data-state="open"] svg {
+  transform: rotate(180deg);
+}
+
+.room-switch-dots {
+  display: grid;
+  grid-template-columns: repeat(2, 6px);
+  gap: 2px;
+}
+
+.room-switch-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--line-strong);
+}
+
+.room-switch-dots span[data-on] {
+  background: var(--ink);
+}
+
+.room-menu {
+  z-index: 60;
+  width: 300px;
+  padding: 6px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 24px 60px -24px rgb(0 0 0 / 60%);
+  animation: menu-pop 0.25s var(--ease) both;
+}
+
+.room-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  outline-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.room-menu-item[data-state="checked"] {
+  background: var(--sunken);
+}
+
+.room-menu-item[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.room-menu-item[data-disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.room-menu-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.room-menu-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.room-menu-item[data-state="checked"] .room-menu-name {
+  font-weight: 600;
+}
+
+.room-menu-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.seat-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.seat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.seat-dot[data-taken] {
+  background: var(--work);
+  box-shadow: none;
+}
+
+.seat-dots[data-full] .seat-dot[data-taken] {
+  background: var(--muted);
+}
+
+.room-menu-line {
+  height: 1px;
+  margin: 6px 8px;
+  background: var(--line);
+}
+
+.room-menu-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+  text-decoration: none;
+  outline-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.room-menu-link[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.room-menu-link.is-quiet {
+  color: var(--muted);
+}
+
+/* Pick a room: two cards a row from 760 px, each with who's in it on the left and the room in miniature on the right;
+   one column on a phone, without the miniature or the foot. */
+.picker {
+  margin-top: 28px;
+  padding-bottom: 40px;
+}
+
+.picker-title {
+  font-size: 56px;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+  line-height: 1;
+}
+
+.picker-caption {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 15px;
+  animation-delay: 50ms;
+}
+
+.picker-rooms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 36px;
+}
+
+.picker-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 22px;
+  min-height: 220px;
+  padding: 22px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  box-shadow: 0 0 0 1px var(--line);
+  animation: rise 0.9s var(--ease) both;
+  transition:
+    box-shadow 0.3s var(--ease),
+    transform 0.3s var(--ease);
+}
+
+.picker-room:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.picker-room:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.picker-room:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+button.picker-room {
+  cursor: pointer;
+}
+
+button.picker-room:hover {
+  box-shadow:
+    0 0 0 1px var(--line-strong),
+    0 30px 60px -42px rgb(0 0 0 / 55%);
+  transform: translateY(-2px);
+}
+
+.picker-room-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.picker-room-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.picker-room-name {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.picker-room[aria-disabled] .picker-room-name {
+  color: var(--muted);
+}
+
+.picker-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.picker-chip.is-full {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.picker-chip.is-talking {
+  background: color-mix(in srgb, var(--work) 12%, transparent);
+  color: var(--work);
+  font-weight: 500;
+}
+
+.picker-bars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 10px;
+}
+
+.picker-bars span {
+  width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+  animation: bar 0.9s ease-in-out infinite;
+}
+
+.picker-bars span:nth-child(2) {
+  animation-delay: -0.3s;
+}
+
+.picker-bars span:nth-child(3) {
+  animation-delay: -0.6s;
+}
+
+.picker-room-count {
+  margin-left: auto;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 13px;
+}
+
+.picker-room-people {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.picker-room[aria-disabled] .picker-room-people {
+  opacity: 0.6;
+}
+
+.picker-faces {
+  display: flex;
+  padding-left: 4px;
+}
+
+/* A face ringed in its state's color; away is only a hairline here, like the miniature's away tile. */
+.picker-face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: var(--sunken);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--lamp);
+}
+
+.picker-faces .picker-face[data-state="away"] {
+  --lamp: var(--line-strong);
+}
+
+.picker-names {
+  min-width: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.picker-room-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 18px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.picker-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition:
+    background-color 0.3s var(--ease),
+    color 0.3s var(--ease);
+}
+
+button.picker-room:hover .picker-go {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.picker-preview {
+  position: relative;
+  width: 260px;
+  height: 172px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--sunken);
+}
+
+.picker-room[aria-disabled] .picker-preview {
+  opacity: 0.55;
+}
+
+.picker-tile {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #2a2d35, #15161a);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow:
+    inset 0 0 0 1.5px var(--lamp),
+    0 10px 24px -14px var(--lamp);
+}
+
+.picker-tile[data-state="away"] {
+  background: var(--surface);
+  color: var(--muted);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.picker-tile-empty {
+  position: absolute;
+  inset: 14px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 759px) {
+  .picker-rooms {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    margin-top: 20px;
+  }
+
+  .picker-room {
+    display: block;
+    min-height: 0;
+    padding: 16px 18px;
+    border-radius: 22px;
+  }
+
+  .picker-room-name {
+    font-size: 18px;
+  }
+
+  .picker-room-people {
+    margin-top: 12px;
+  }
+
+  .picker-preview,
+  div.picker-room-foot {
+    display: none;
+  }
+}
+
+@media (max-width: 639px) {
+  .picker {
+    margin-top: 6px;
+  }
+
+  .picker-title {
+    font-size: 34px;
+  }
+
+  .picker-caption {
+    font-size: 13px;
+  }
+}
+
+/* Alone in your room: the line under your seat's invitation. */
+.seat-alone-text {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 .seats {
@@ -3584,38 +4060,6 @@ button.todo-pill:active,
 .seat-peek:focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 3px;
-}
-
-/* An offline seat's ×, in the bell's corner (an offline seat never has the bell), the way a to-do row's × works: it
-   shows on hover or focus, and a touch screen can't hover, so there it's always there, muted. */
-.seat-hide {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--muted);
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity 0.2s var(--ease);
-}
-
-.seat:hover .seat-hide,
-.seat-hide:focus-visible {
-  opacity: 1;
-}
-
-@media (hover: none) {
-  .seat-hide {
-    opacity: 1;
-  }
 }
 
 /* Room's nudge: a round bell on the seat, in the phone color while the 10 minutes since the last one run down. */
@@ -6065,8 +6509,7 @@ button.todo-pill:active,
 }
 
 @media (max-width: 639px) {
-  .nudge-bell,
-  .seat-hide {
+  .nudge-bell {
     top: 8px;
     right: 8px;
   }

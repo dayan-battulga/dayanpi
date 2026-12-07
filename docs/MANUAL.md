@@ -2,7 +2,7 @@
 
 Live dashboard for a Raspberry Pi 5: focus tracking, Pi stats, live updates over SSE, and a camera feed.
 
-Everyone signs in with their own account (up to 4, invite only), and the app is bound to **localhost only**. You reach it through Tailscale: Serve for your own devices, and Funnel (the public internet) once the camera lock is set. Your full camera feeds only ever answer you, on your own Tailscale devices.
+Everyone signs in with their own account (up to 24, invite only, in four rooms of six), and the app is bound to **localhost only**. You reach it through Tailscale: Serve for your own devices, and Funnel (the public internet) once the camera lock is set. Your full camera feeds only ever answer you, on your own Tailscale devices.
 
 This manual covers setting up the Pi, shipping code, running the service, Tailscale, power, security and troubleshooting. Each add-on has its own guide next to it:
 
@@ -48,7 +48,8 @@ Always use the **`main`** branch on both machines.
 | `/api/people/<username>` | That desk as JSON: their seat and only the pieces they share |
 | `/api/people/<username>/picture` | Their seat's small picture as a JPEG, only while they share video, are at the desk and it's under 3 s old (404 otherwise) |
 | `/api/nudge` | Nudge someone on their phone 5+ minutes: POST `{"username": ...}` (once per person every 10 minutes; 409 when they can't be nudged, 429 too soon) |
-| `/api/room/hide`, `/api/room/show` | Hide an offline seat from the room, or bring it back: POST `{"username": ...}`, anyone signed in (400 for yourself; hiding someone who's here is a 409) |
+| `/api/room/sit`, `/api/room/leave` | Take a seat in a room (POST `{"room": 1}` to `4`; 409 when it's full) or get up (POST `{}`). Both answer `{"room", "last_room"}` |
+| `/rooms` | Pick a room: the four rooms and who's in each (also what `/` shows while you're in none) |
 | `/api/health` | Health check (open, no sign-in) |
 | `/video` | MJPEG camera (owner only; with the camera lock on, only from your own Tailscale devices; 404 otherwise) |
 | `/video/side` | MJPEG side camera, with `DAYANPI_CAMERA=both` (404 otherwise; same lock as `/video`) |
@@ -286,13 +287,13 @@ All of it lives in `data/accounts.db` on the Pi (or in `DAYANPI_DATA_DIR`): acco
 
 ### Inviting someone
 
-Up to 4 accounts in all: you (the owner) plus 3 members.
+Up to 24 accounts in all: you (the owner) plus 23 members, enough for all four rooms of six. Each person picks a room once they're in ([Rooms](focus-tracker.md#rooms)).
 
 1. Settings → People and invites. Type who it's for under **Who's it for?** (say "Maya") and press **Make invite**.
 2. Copy the link it shows (`https://dayoon.tail279594.ts.net/join/...`) and send it to them somewhere private, because anyone with the link can use it. You only see it this once (the Pi only keeps a fingerprint of it). Lost it? **Cancel** that invite and make a new one.
 3. They open it and it says **Hi, Maya**, with "Dayan invited you" over it and Maya already in the name box. They pick a username and a password (at least 10 characters) and they're signed in. The name and "invited you" only show for a link that works; a made-up or used-up one says nothing about anyone. Usernames are 2 to 32 characters: lowercase letters, digits, dots, dashes and underscores, starting with a letter or digit (capitals just turn lowercase).
 
-A link works once, for 7 days. Once it's used it stays in the list as **Used by maya · Dec 4** for two weeks, so you can see who joined from which invite. With 4 accounts, no invite works and you can't make new ones ("the room is full"). A link that's used up or past its week shows **This invite expired** instead of the form, and a full room shows **The room is full**, both with a way back to sign in. Someone who isn't on your tailnet can only open the link once [Funnel](#funnel-the-public-internet) is on.
+A link works once, for 7 days. Once it's used it stays in the list as **Used by maya · Dec 4** for two weeks, so you can see who joined from which invite. With 24 accounts, no invite works and you can't make new ones. A link that's used up or past its week shows **This invite expired** instead of the form, and with every account taken it shows **No room for another account**, both with a way back to sign in. Someone who isn't on your tailnet can only open the link once [Funnel](#funnel-the-public-internet) is on.
 
 **Everyone has their own desk.** Each account gets its own focus log, to-do list, Mac tracking switch and day pages, in its own folder on the Pi: `data/users/<username>/` (yours too). A member uses theirs fully: their own to-dos, calendar and Mac line on `/me`, and their own Mac helper token reports to their desk. The Pi's cameras and the voice only feed yours; their desk gets its checks from their own laptop's camera instead ([below](#a-friends-camera)). Until that's on their desk says "No camera yet" with **Turn on camera**, and their time and apps don't count. Of everyone else they only see what each person shares ([What members see of each other](#what-members-see-of-each-other)).
 
@@ -390,7 +391,7 @@ Now each browser asks Cloudflare's free STUN server (`stun.cloudflare.com`, no a
 
 **When two people can't connect directly** (some school, work or phone networks block it), their seats just keep the picture a second for each other. To get video through those networks too, add a Cloudflare TURN relay:
 
-1. In the Cloudflare dashboard, go to Realtime → TURN Server and create a TURN key (the free tier is plenty for four people).
+1. In the Cloudflare dashboard, go to Realtime → TURN Server and create a TURN key (the free tier is plenty for a few rooms).
 2. Copy its **Key ID** and **API token** into `/etc/dayanpi.env`:
    ```bash
    DAYANPI_TURN_KEY_ID=...
@@ -402,7 +403,7 @@ With both set, the Pi asks Cloudflare for relay credentials that last 4 hours an
 
 **What Cloudflare sees.** The STUN server sees each browser's public IP address when it asks. A TURN relay, when a pair needs one, sees their IP addresses and passes their video along, but it can't watch it: WebRTC encrypts it end to end between the two browsers. Nothing is recorded anywhere, not on the Pi, not by the browsers.
 
-**What it sends.** Your camera goes out only while Sharing → Video is on and you're working or on the phone: hide it, step away, or turn your camera off and the others' seats drop back to your picture or your initial within a second. It's the same camera the tracker already uses (no second camera opens), at most 640×360, 30 frames a second and about 600 kbps per person, stepping down on a weak connection. In a full room that's three copies going up from each laptop: about 1.8 Mbps up, measured with four people. Seeing the others takes about as much down. On a phone's data plan that's around 800 MB an hour each way, so keep an eye on it. If your room picture is the Pi's camera (Settings → Camera), your seat stays on its picture a second; pick "This browser's camera" and it gets smooth video like everyone else's.
+**What it sends.** Your camera goes out only while Sharing → Video is on and you're working or on the phone: hide it, step away, or turn your camera off and the others' seats drop back to your picture or your initial within a second. It's the same camera the tracker already uses (no second camera opens), at most 640×360, 30 frames a second and about 600 kbps per person, stepping down on a weak connection. It only goes to the people in your room. With four people that's three copies going up from each laptop, about 1.8 Mbps up (measured), and a full room of six is five copies, about 3 Mbps. Seeing the others takes about as much down. On a phone's data plan that's around 800 MB an hour each way with four people and over 1.3 GB in a full room, so keep an eye on it. If your room picture is the Pi's camera (Settings → Camera), your seat stays on its picture a second; pick "This browser's camera" and it gets smooth video like everyone else's.
 
 ### Your notepad and priorities
 
@@ -725,7 +726,7 @@ The site is a few pages now: the **Room** at `/`, your **Desk** at `/me`, someon
 | Journal says `camera not locked to Tailscale` | Set `DAYANPI_TAILSCALE_LOGIN` and restart. Until then, keep Funnel off |
 | `{"detail":"send JSON"}` (415) from curl | Every POST, PATCH and DELETE needs `-H 'Content-Type: application/json'` and a JSON body, `-d '{}'` if there's nothing to send |
 | `{"detail":"too big"}` (413) from curl | A write has to say how big it is up front (curl's `-d` does) and stay under 64 KB. Streaming a body in (`-T -`, or anything chunked) gets this every time |
-| The invite link says it doesn't work any more | It was used, it's older than 7 days, or it was deleted. Make a new one. With 4 accounts already, the room is full: remove someone first |
+| The invite link says it doesn't work any more | It was used, it's older than 7 days, or it was deleted. Make a new one. With 24 accounts already, there's no room for another: remove someone first |
 | Port in use | `sudo lsof -i :8000` — stop leftover uvicorn or the service |
 | Camera busy / black | Only one opener; restart service; confirm `video` in `groups` |
 | Camera says "Hidden while you work" | That's on purpose: press **Peek** |

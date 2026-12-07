@@ -77,7 +77,7 @@ it("shows why straight away when the link already doesn't work", async () => {
 
 it.each<[string, ApiRoute, string, string]>([
   ["used up or past its week", answer({ detail: "this invite doesn't work any more" }, 404), "This invite expired", "Invites work once and last a week. Ask the owner for a new one."],
-  ["the room is full", answer({ detail: "the room is full" }, 403), "The room is full", "All 4 seats are taken. Ask the owner to open one up."],
+  ["past the last account", answer({ detail: "there's no room for another account" }, 403), "No room for another account", "All 24 accounts are taken. Ask the owner to free one up."],
 ])("trades the form for why when the invite is %s, with the way back", async (_case, route, title, text) => {
   serveApi({ ...LABELED, "POST /api/join": route });
   const user = renderJoin();

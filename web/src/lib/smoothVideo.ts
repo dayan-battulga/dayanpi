@@ -1,7 +1,7 @@
 // Smooth video on the seats (focus/smooth_video.py has the Pi's half): who sends what to whom, and how much.
 import type { FocusStatus } from "@/lib/types";
 
-export const MAX_PEERS = 3; // a full room is four, so everyone sends to three at most
+export const MAX_PEERS = 5; // a full room is six, so everyone sends to five at most
 export const VIDEO_MAX_BITRATE = 600_000;
 export const VIDEO_MAX_FPS = 30;
 export const VIDEO_WIDTH = 640;

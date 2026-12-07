@@ -6,13 +6,14 @@ import { request } from "@/lib/http";
 import type { Seat, Spoken } from "@/lib/types";
 
 export interface Nudger {
+  room: number | null; // yours: only someone sitting in it can be nudged
   sending: string | null; // the username a nudge is on its way to
   sent: Record<string, { at: number; wait_s: number }>; // what this page sent, so the wait shows before the stream says so
   nudge: (seat: Seat) => Promise<void>;
 }
 
 // Sends a nudge and says how it went in a toast. The ripples come back on the stream, for everyone.
-export function useNudge(): Nudger {
+export function useNudge(room: number | null): Nudger {
   const [sending, setSending] = useState<string | null>(null);
   const [sent, setSent] = useState<Nudger["sent"]>({});
   const nudge = async (seat: Seat) => {
@@ -26,7 +27,7 @@ export function useNudge(): Nudger {
     const message = reply.ok ? `Nudged ${seat.name}` : reply.status === 429 ? `${seat.name} was nudged a few minutes ago` : `Couldn't nudge ${seat.name}`;
     toast(createElement(NudgeToast, { text: message, meta: reply.ok ? "just now" : null }));
   };
-  return { sending, sent, nudge };
+  return { room, sending, sent, nudge };
 }
 
 // Someone nudged you: the voice plays like the peace sign's (usePeaceVoice), and this puts the words in a toast. Every
