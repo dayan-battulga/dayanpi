@@ -1,8 +1,9 @@
 import { listNotepad } from "@/lib/todos";
 import type { FocusQueue, Priority, QueueFinished, TodoItem, Todos } from "@/lib/types";
 
-// Setup's list of times (the Dial board's setup, FocusQ.dc.html): every 5 minutes up to an hour, then 1h 30m and whole hours to 6.
-export const PLAN_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 90, 120, 180, 240, 300, 360];
+// The menu of times (the Dial board's setup, FocusQ.dc.html): every 5 minutes up to an hour, then whole hours to 6, with
+// nothing between 1h and 2h (a typed 1:30 still works).
+export const PLAN_OPTIONS = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 120, 180, 240, 300, 360];
 export const BREAK_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 45, 60];
 export const PLAN_MAX_MINUTES = 12 * 60; // focus/todos.py's PLAN_MAX_MINUTES: a typed time can go past the list
 

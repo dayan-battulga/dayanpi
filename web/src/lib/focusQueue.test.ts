@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OFF_QUEUE, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
+import { OFF_QUEUE, PLAN_OPTIONS, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
 import { SHOW_EVERY_PRIORITY } from "@/lib/todos";
 import type { FocusQueue, TodoItem, Todos } from "@/lib/types";
 
@@ -18,6 +18,10 @@ describe("times", () => {
   it("reads what you type: hours and minutes, or plain minutes, from a minute to 12 hours", () => {
     expect(["1:30", "1:", "0:45", "45", "720", "12:00"].map(readPlanText)).toEqual([90, 60, 45, 45, 720, 720]);
     expect(["", "0", "0:00", "12:01", "721", "1:2:3", "abc", "-5", "1.5"].map(readPlanText)).toEqual([null, null, null, null, null, null, null, null, null]);
+  });
+
+  it("offers every 5 minutes to an hour, then jumps straight to whole hours (no 1h 30m)", () => {
+    expect(PLAN_OPTIONS.slice(10).map(formatMinutes)).toEqual(["55m", "1h", "2h", "3h", "4h", "5h", "6h"]);
   });
 
   it("writes times the way the mockups do", () => {
