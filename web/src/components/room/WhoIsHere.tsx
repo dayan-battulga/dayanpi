@@ -41,7 +41,6 @@ export function RoomRail({ others, elapsed, together, collapsed, onCollapse }: R
   return (
     <EdgePanel
       title="In the room"
-      titleId="rail-title"
       stripLabel="The room"
       foldLabel="Hide the room panel"
       openLabel="Show the room panel"

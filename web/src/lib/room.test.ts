@@ -37,7 +37,7 @@ it("adds up today's focus of everyone here who shares it", () => {
   const room = summarizeRoom([ME, SAM, ALEX]);
   expect(room.focusSeconds).toBe(11538 + 6480 + 7500); // the mockup's 7h 05m
   expect(room.caption).toBe("3 of 6 here · focused together today");
-  expect(room.hereLabel).toBe("Here now: Dayan, Sam, and Alex");
+  expect(room.hereLabel).toBe("Here now: Dayan, Sam and Alex");
 
   const { focus_seconds: _hidden, ...privateSam } = SAM;
   const offline = { ...ALEX, here: false, state: "offline" as const, seconds_in_state: null };

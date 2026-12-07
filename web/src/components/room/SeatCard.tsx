@@ -8,7 +8,7 @@ import { CameraControl } from "@/components/track/CameraControl";
 import type { Camera } from "@/hooks/useCamera";
 import type { Nudger } from "@/hooks/useNudge";
 import { formatClock, formatDuration } from "@/lib/format";
-import { SEAT_WORDS, describeSeatLine, findDoneShare, readInitial } from "@/lib/room";
+import { SEAT_WORDS, describeSeatLine, describeSeatState, findDoneShare, readInitial } from "@/lib/room";
 import { type SeatBox, readSeatSize } from "@/lib/roomLayout";
 import { MY_VOICE } from "@/lib/talkLevel";
 import type { Seat } from "@/lib/types";
@@ -69,6 +69,8 @@ function LiveVideo({ stream }: { stream: MediaStream }) {
 // detail only if they share it.
 export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, camera, goal, talk, video, box }: SeatCardProps) {
   const line = describeSeatLine(seat);
+  // With no to-do or app to show, someone away or on the phone says so under their name (RoomV2.dc.html's "Away").
+  const quietState = line.todo == null && line.app == null && (seat.state === "away" || seat.state === "phone") ? describeSeatState(seat.state) : null;
   const done = findDoneShare(seat);
   const seconds = seat.seconds_in_state == null ? null : seat.seconds_in_state + elapsed;
   // Everyone in the room sees the rings leave a seat that was just nudged. They're gone long before the next nudge can
@@ -147,9 +149,9 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, c
           <span className="seat-name">{mine ? "You" : seat.name}</span>
           <span className="seat-timer">{seconds == null ? "offline" : formatClock(seconds)}</span>
         </div>
-        {(line.todo != null || line.app != null) && (
+        {(line.todo != null || line.app != null || quietState != null) && (
           <p className="seat-line">
-            {line.todo}
+            {line.todo ?? quietState}
             {line.paused && <span className="seat-paused"> · paused</span>}
             {line.app != null && <span className="seat-app">{`${line.todo != null ? " · " : ""}${line.app}`}</span>}
           </p>

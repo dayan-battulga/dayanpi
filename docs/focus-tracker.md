@@ -452,7 +452,7 @@ Your to-dos come with you to the Room as a notepad (RoomV2.dc.html). Only you ev
 
 ### The focus queue
 
-Your to-dos one at a time, each on a stopwatch against the time you planned for it (FocusQ.dc.html, Setup.dc.html, Summary.dc.html). It's the other side of the notepad's panel: the button in the panel's head switches between **Notepad** and **Focus queue** (remembered as `dayanpi.room-panel`), and below 1280 px a **Focus queue** button sits next to the Notepad button and opens it as a sheet. Only you see it.
+Your to-dos one at a time, each on a stopwatch against the time you planned for it (FocusQ.dc.html, Setup.dc.html, Summary.dc.html). It's the other side of the notepad's panel: the **To-dos** and **Focus queue** tabs in the panel's head switch between them (remembered as `dayanpi.room-panel`), and below 1280 px a **Focus queue** button sits next to the Notepad button and opens it as a sheet. Only you see it.
 
 - **There's no separate list.** The queue is your open to-dos in the notepad's order: what you're working on, then High to none, and your drag order inside each priority. Add a to-do and it's in the queue at once in its spot; check one off (here, on the notepad or on the Desk) and it's gone; drag one and the queue follows.
 - **Setting up.** **Start focus queue** lists everything with a time box each (0:00 to start). Type `1:30` or `45` (minutes), or pick from the menu next to it: every 5 minutes up to an hour, then 1h 30m, 2h, 3h, 4h, 5h and 6h. Between each two tasks is a dashed **5m break** pill; click it for no break or 5 to 60 minutes. Times save as you set them, onto the to-do itself, so they're there next time. **All done around** shows when you'd finish with breaks, and Start only unlocks once every task has a time.

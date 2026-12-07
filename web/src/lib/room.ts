@@ -58,7 +58,7 @@ export function describeRooms(room: Room | null | undefined, picked: number | nu
 
 // "Sam, Alex and Jordan", or the empty room's invitation.
 export function listNames(people: Seat[]): string {
-  const names = people.length === 0 ? "Nobody yet. Be the first." : new Intl.ListFormat("en", { type: "conjunction" }).format(people.map((seat) => seat.name));
+  const names = people.length === 0 ? "Nobody yet. Be the first." : new Intl.ListFormat("en-GB", { type: "conjunction" }).format(people.map((seat) => seat.name));
   return names;
 }
 
@@ -77,7 +77,7 @@ export function summarizeRoom(seats: Seat[]): RoomSummary {
     here,
     focusSeconds: here.reduce((sum, seat) => sum + (seat.focus_seconds ?? 0), 0),
     caption: together ? `${here.length} of ${ROOM_SIZE} here · focused together today` : "just you · focused today",
-    hereLabel: together ? `Here now: ${new Intl.ListFormat("en", { type: "conjunction" }).format(here.map((seat) => seat.name))}` : "Here now: just you",
+    hereLabel: together ? `Here now: ${new Intl.ListFormat("en-GB", { type: "conjunction" }).format(here.map((seat) => seat.name))}` : "Here now: just you",
   };
   return summary;
 }

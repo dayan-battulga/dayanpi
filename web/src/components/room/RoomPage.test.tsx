@@ -63,7 +63,7 @@ it("adds up the focus of everyone in your room who shares it, and says who's her
   openRoom(OWNER, [SAM, ALEX, KAI, ME]);
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("5h 00m"); // Alex keeps theirs private, Kai's in the Café
   expect(screen.getByText("3 of 6 here · focused together today")).toBeInTheDocument();
-  expect(screen.getByText("Here now: Dayan, Sam, and Alex")).toBeInTheDocument();
+  expect(screen.getByText("Here now: Dayan, Sam and Alex")).toBeInTheDocument();
   expect(Array.from(document.querySelectorAll(".here-face"), (face) => [face.textContent, face.getAttribute("data-state")])).toEqual([
     ["D", "working"],
     ["S", "phone"],
@@ -108,7 +108,9 @@ it("draws each seat with only what that person shares, yours first and called Yo
   expect(sam.getByText("· paused")).toHaveClass("seat-paused");
 
   const alex = screen.getByRole("article", { name: "Alex, away" });
-  expect(alex.querySelector(".seat-chip, .seat-line, .seat-bar")).toBeNull();
+  expect(alex.querySelector(".seat-chip, .seat-bar")).toBeNull();
+  // No to-do or app to show, so the line says where they are instead (RoomV2's Jordan).
+  expect(alex.querySelector(".seat-line")).toHaveTextContent(/^Away$/);
   expect(within(alex).getByText("A")).toHaveClass("seat-initial");
   expect(alex).toHaveAttribute("data-state", "away");
 });

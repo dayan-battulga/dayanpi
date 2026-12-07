@@ -371,6 +371,20 @@ ol {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--hot) 16%, transparent);
 }
 
+/* Dropdowns get a chevron in --muted instead of the system's arrow, which ignores the theme (.setting-select too). */
+select.field-input {
+  appearance: none;
+  padding-right: 40px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%),
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-repeat: no-repeat;
+  background-position:
+    calc(100% - 21px) 52%,
+    calc(100% - 16px) 52%;
+  background-size: 5px 5px;
+}
+
 /* What a form's last try said (shared/FormNote.tsx). The Pi's details are lowercase sentences. */
 .form-note {
   margin-top: 12px;
@@ -472,10 +486,14 @@ ol {
 }
 
 .auth-foot {
-  margin-top: 24px;
+  margin-top: 18px;
   color: var(--muted);
   font-size: 13px;
   text-align: center;
+}
+
+.auth-foot.is-roomy {
+  margin-top: 24px;
 }
 
 /* Who sent the invite, over its "Hi, Maya" (Auth.dc.html's join). */
@@ -948,8 +966,22 @@ ol {
 
 .tab:hover,
 .tab[aria-current="page"],
+.tab[aria-pressed="true"],
 .dock-item[aria-current="page"] {
   color: var(--ink);
+}
+
+/* The Room's side panel head (RoomFill.dc.html): To-dos and Focus queue, the top bar's pill sliding between them. */
+.panel-tabs .tab {
+  padding: 0 14px;
+  cursor: pointer;
+}
+
+/* What a tab shows rises in softly as the pill slides over (keyed on the tab, so it replays). */
+.rail-app {
+  --rise-y: 6px;
+  --rise-blur: 2px;
+  animation: rise 0.4s var(--ease) both;
 }
 
 .tab-pill,
@@ -1928,13 +1960,17 @@ number-flow-react {
 /* A small dropdown in a row: the time field's border, radius and surface, sized to sit inside the 52 px row. */
 .setting-select {
   height: 36px;
-  padding: 0 10px;
+  padding: 0 32px 0 10px;
   border: 1px solid var(--line-strong);
   border-radius: 10px;
-  background: var(--surface);
+  background:
+    linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 17px) 52% / 5px 5px no-repeat,
+    linear-gradient(135deg, var(--muted) 50%, transparent 50%) calc(100% - 12px) 52% / 5px 5px no-repeat,
+    var(--surface);
   color: var(--ink);
   font-size: 14px;
   cursor: pointer;
+  appearance: none;
 }
 
 .setting-select:focus-visible {
@@ -5359,12 +5395,6 @@ button.picker-room:hover .picker-go {
 /* Folded (Folded.dc.html): two labeled buttons, To-dos with how many the notepad lists and FocusQ with its ring. */
 .rail-notepad.rail-collapsed {
   gap: 6px;
-}
-
-.rail-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
 }
 
 .strip-app {

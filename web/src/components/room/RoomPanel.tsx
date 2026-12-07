@@ -1,9 +1,11 @@
+import { m } from "motion/react";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { QueueContents, QueueIcon, QueueStripButton } from "@/components/queue/FocusQueue";
+import { QueueContents, QueueStripButton } from "@/components/queue/FocusQueue";
 import { NotepadContents, NotepadIcon, countShown } from "@/components/room/Notepad";
 import { EdgePanel } from "@/components/shared/EdgePanel";
 import { useFocusQueue } from "@/hooks/useFocusQueue";
 import { listQueueOrder } from "@/lib/focusQueue";
+import { SPRINGS } from "@/lib/motion";
 import { SHOW_EVERY_PRIORITY } from "@/lib/todos";
 import type { FocusStatus } from "@/lib/types";
 
@@ -70,6 +72,11 @@ function ResizeHandle({ width, onResize }: { width: number; onResize: Resize }) 
 
 export type RoomApp = "notepad" | "queue";
 
+const PANEL_TABS: { app: RoomApp; label: string }[] = [
+  { app: "notepad", label: "To-dos" },
+  { app: "queue", label: "Focus queue" },
+];
+
 interface RoomPanelProps {
   focus: FocusStatus | undefined; // your own desk's: only you ever see these
   now: number;
@@ -83,7 +90,7 @@ interface RoomPanelProps {
 }
 
 // From 1280 px, on the Room: your notepad or your focus queue, pinned to the window's right edge in the room sidebar's
-// panel, as wide as you drag it, with a button in its head for the other one. Folded (Folded.dc.html), two labeled
+// panel, as wide as you drag it, with To-dos and Focus queue tabs in its head (RoomFill.dc.html). Folded (Folded.dc.html), two labeled
 // buttons: To-dos with how many the notepad lists, and FocusQ with the running task's ring.
 export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCollapse, width, onResize }: RoomPanelProps) {
   const [kept, setKept] = useState<string[]>([]);
@@ -111,31 +118,32 @@ export function RoomPanel({ focus, now, receivedAt, app, onApp, collapsed, onCol
       <QueueStripButton control={control} order={order} onOpen={() => open("queue")} />
     </>
   );
-  const other =
-    app === "notepad" ? (
-      <button type="button" className="rail-toggle" aria-label="Open the focus queue" onClick={() => onApp("queue")}>
-        <QueueIcon size={20} />
-      </button>
-    ) : (
-      <button type="button" className="rail-toggle" aria-label="Open the notepad" onClick={() => onApp("notepad")}>
-        <NotepadIcon />
-      </button>
-    );
+  const tabs = (
+    <div className="tabs panel-tabs" role="group" aria-label="Show">
+      {PANEL_TABS.map((tab) => (
+        <button key={tab.app} type="button" className="tab" aria-pressed={tab.app === app} onClick={() => onApp(tab.app)}>
+          {tab.app === app && <m.span layoutId="panel-tab-pill" className="tab-pill" transition={SPRINGS.toggle} />}
+          {tab.label}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <EdgePanel
       title={app === "notepad" ? "Notepad" : "Focus queue"}
-      titleId="room-panel-title"
+      head={tabs}
       stripLabel="Notepad and focus queue"
       foldLabel={app === "notepad" ? "Fold the notepad" : "Fold the focus queue"}
       className="rail-notepad"
       width={width}
       edge={<ResizeHandle width={width} onResize={onResize} />}
-      actions={other}
       collapsed={collapsed}
       onCollapse={onCollapse}
       strip={strip}
     >
-      {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} />}
+      <div key={app} className="rail-app">
+        {app === "notepad" ? <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} /> : <QueueContents control={control} order={order} now={now} />}
+      </div>
     </EdgePanel>
   );
 }

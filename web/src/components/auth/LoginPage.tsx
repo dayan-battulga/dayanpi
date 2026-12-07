@@ -101,7 +101,7 @@ export function LoginPage() {
         <button type="submit" className="button button-ink button-block" disabled={busy || waitLeft > 0}>
           {busy ? "Signing in…" : "Sign in"}
         </button>
-        <p className="auth-foot">New here? You need an invite link from the owner.</p>
+        <p className="auth-foot is-roomy">New here? You need an invite link from the owner.</p>
       </form>
     </AuthFrame>
   );

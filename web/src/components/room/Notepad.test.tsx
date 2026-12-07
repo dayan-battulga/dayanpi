@@ -94,7 +94,7 @@ it("folds to a strip with a count, and remembers it", async () => {
   // Two labeled apps, each opening its own panel: no separate open button.
   expect(within(reopened).getAllByRole("button").map((button) => button.textContent)).toEqual(["6To-dos", "FocusQ"]);
   await user.click(within(reopened).getByRole("button", { name: "Open the notepad: 6 to-dos" }));
-  expect(within(screen.getByRole("complementary", { name: "Notepad" })).getByRole("heading", { name: "Notepad" })).toBeInTheDocument();
+  expect(within(screen.getByRole("complementary", { name: "Notepad" })).getByRole("button", { name: "To-dos", pressed: true })).toBeInTheDocument();
   expect(window.localStorage.getItem("dayanpi.notepad")).toBe("open");
 });
 

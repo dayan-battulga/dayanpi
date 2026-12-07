@@ -225,10 +225,11 @@ it("sums the queue up at the end, and starts a new one or closes it", async () =
   expect(await within(panel).findByText("4 of 4 set")).toBeInTheDocument(); // straight into setting up the next one
 });
 
-it("folds to a FocusQ button with the running task's ring, and the head switches between the two", async () => {
+it("folds to a FocusQ button with the running task's ring, and the head's tabs switch between the two", async () => {
   const { user } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 18 * 60 + 5 }) });
   const panel = await panelOf();
-  await user.click(within(panel).getByRole("button", { name: "Open the notepad" }));
+  expect(within(panel).getByRole("button", { name: "Focus queue", pressed: true })).toBeInTheDocument();
+  await user.click(within(panel).getByRole("button", { name: "To-dos", pressed: false }));
   expect(await screen.findByRole("complementary", { name: "Notepad" })).toBeInTheDocument();
   expect(window.localStorage.getItem("dayanpi.room-panel")).toBe("notepad");
   await user.click(screen.getByRole("button", { name: "Fold the notepad" }));

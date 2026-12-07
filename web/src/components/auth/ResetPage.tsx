@@ -1,10 +1,10 @@
-import { Key } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { useParams } from "react-router";
 import { AuthFrame } from "@/components/auth/AuthFrame";
 import { AuthGone } from "@/components/auth/AuthGone";
 import { Field } from "@/components/shared/Field";
 import { FormNote, buildErrorNote, type Note } from "@/components/shared/FormNote";
+import { KeyIcon } from "@/components/shared/KeyIcon";
 import { PASSWORD_MAX, PASSWORD_MIN } from "@/lib/account";
 import { request } from "@/lib/http";
 import { loadPage } from "@/lib/navigation";
@@ -62,7 +62,7 @@ export function ResetPage() {
       {link.kind === "ready" && (
         <form onSubmit={save}>
           <span className="auth-badge">
-            <Key size={14} strokeWidth={2} aria-hidden="true" />
+            <KeyIcon size={14} strokeWidth={2} />
             <span>
               Reset link for <strong>{link.username}</strong>
             </span>
