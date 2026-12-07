@@ -77,15 +77,38 @@ it("turns your mic on for everyone and off again with the same button, and says 
   expect(seatOf("Dayan")).not.toHaveAttribute("data-talk");
 });
 
-it("stops with Esc, and when you leave the Room", async () => {
+it("stops with Esc", async () => {
   const user = openRoom();
   await user.click(await screen.findByRole("button", { name: "Talk to everyone" }));
   await user.keyboard("{Escape}");
   expect(screen.getByRole("button", { name: "Talk to everyone" })).toHaveAttribute("aria-pressed", "false");
-  await user.click(screen.getByRole("button", { name: "Talk to everyone" }));
-  voices.asked = [];
+  expect(voices.asked).toEqual(["talk to everyone", "stop"]);
+});
+
+it("stays on when you leave the Room, with a pill in the top bar that stops it", async () => {
+  const user = openRoom();
+  await user.click(await screen.findByRole("button", { name: "Talk to everyone" }));
+  expect(screen.getByRole("button", { name: "Mic on · everyone", pressed: true })).not.toHaveClass("mic-pill");
+  expect(document.querySelector(".mic-pill")).toBeNull(); // the Room has its own button
   await user.click(screen.getByRole("link", { name: "Desk" }));
-  await waitFor(() => expect(voices.asked).toContain("stop"));
+  const pill = await screen.findByRole("button", { name: "Mic on · everyone" });
+  expect(pill).toHaveClass("mic-pill");
+  expect(voices.asked).toEqual(["talk to everyone"]);
+  await user.click(pill);
+  expect(voices.asked).toEqual(["talk to everyone", "stop"]);
+  expect(screen.queryByRole("button", { name: "Mic on · everyone" })).toBeNull();
+});
+
+it("keeps your mic on when Esc only cancels a to-do edit, and stops it with Esc on any other page", async () => {
+  const user = openRoom();
+  await user.click(await screen.findByRole("button", { name: "Talk to everyone" }));
+  await user.click(screen.getByRole("link", { name: "Desk" }));
+  const input = await screen.findByRole("textbox", { name: "New to-do" });
+  await user.type(input, "Quiz{Escape}");
+  expect(voices.asked).toEqual(["talk to everyone"]);
+  input.blur();
+  await user.keyboard("{Escape}");
+  expect(voices.asked).toEqual(["talk to everyone", "stop"]);
 });
 
 it("talks to one person from the mic on their seat, rings their seat softly, and the main button stops it", async () => {

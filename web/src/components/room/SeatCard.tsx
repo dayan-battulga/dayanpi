@@ -10,6 +10,7 @@ import type { Camera } from "@/hooks/useCamera";
 import type { Nudger } from "@/hooks/useNudge";
 import { formatClock, formatDuration } from "@/lib/format";
 import { SEAT_WORDS, describeSeatLine, findDoneShare, readInitial } from "@/lib/room";
+import { MY_VOICE } from "@/lib/talkLevel";
 import type { Seat } from "@/lib/types";
 
 // Two ripple rings, the second 0.6 s behind, two rounds of 1.8 s each: SPEC's ripple, then they stop.
@@ -38,10 +39,10 @@ export interface SeatTalk {
   mic?: { on: boolean; onToggle: () => void }; // only while they take direct talk and talking works here
 }
 
-function TalkChip({ text }: { text: string }) {
+function TalkChip({ text, voice }: { text: string; voice: string }) {
   return (
     <span className="talk-chip">
-      <SoundBars />
+      <SoundBars voice={voice} />
       <span className="talk-chip-text">{text}</span>
     </span>
   );
@@ -102,7 +103,7 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
       {mine ? (
         (camera != null || talk?.chip != null) && (
           <div className="seat-tools">
-            {talk?.chip != null && <TalkChip text={talk.chip} />}
+            {talk?.chip != null && <TalkChip text={talk.chip} voice={MY_VOICE} />}
             {camera != null && <CameraControl camera={camera} place="seat" />}
           </div>
         )
@@ -115,7 +116,7 @@ export function SeatCard({ seat, mine, username, elapsed, now, nudger, onPeek, o
               {talk.mic.on ? `Talking to ${seat.name}` : `Talk to ${seat.name}`}
             </button>
           )}
-          {talk?.chip != null && <TalkChip text={talk.chip} />}
+          {talk?.chip != null && <TalkChip text={talk.chip} voice={seat.username} />}
           <NudgeButton seat={seat} username={username} nudger={nudger} elapsed={elapsed} now={now} kind="bell" />
         </div>
       )}

@@ -4,7 +4,8 @@ import { Outlet, useLocation, useOutletContext } from "react-router";
 import { PeacePill } from "@/components/frame/PeacePill";
 import { Dock } from "@/components/header/Dock";
 import { Header } from "@/components/header/Header";
-import { NotepadPanel } from "@/components/room/Notepad";
+import { NOTEPAD_PX, NotepadPanel, fitNotepadWidth } from "@/components/room/Notepad";
+import { MicPill } from "@/components/room/TalkControl";
 import { RoomBar, RoomRail } from "@/components/room/WhoIsHere";
 import { findCameraMode } from "@/components/track/cameraTracker";
 import { Toaster } from "@/components/ui/toaster";
@@ -14,6 +15,7 @@ import { useGestureToast } from "@/hooks/useGestureToast";
 import { usePeaceVoice } from "@/hooks/usePeaceVoice";
 import { type MacTracking, useMacTracking } from "@/hooks/useMacTracking";
 import { useMe } from "@/hooks/useMe";
+import { useMicStops } from "@/hooks/useMicStops";
 import { PHONE_QUERY, WIDE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNudgeToast } from "@/hooks/useNudge";
 import { useNow } from "@/hooks/useNow";
@@ -29,8 +31,8 @@ import type { Connection, Snapshot, User } from "@/lib/types";
 
 // The pages that show who's here, in the sidebar or the bottom bar. The room and their desks show it themselves.
 const PAGES_WITH_ROOM = new Set(["/me", "/pi", "/settings"]);
-// The sidebar's width open and folded, and the Room's notepad open: dashboard.css's .rail, .rail-collapsed and .rail-notepad.
-const RAIL_PX = { open: 360, collapsed: 76, notepad: 340 };
+// The sidebar's width open and folded: dashboard.css's .rail and .rail-collapsed. The notepad's open width is yours to drag.
+const RAIL_PX = { open: 360, collapsed: 76 };
 
 const CommandPalette = lazy(() => import("@/components/palette/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 
@@ -65,6 +67,8 @@ export function Frame() {
   const reduced = useReducedMotionConfig();
   const [collapsed, setCollapsed] = useState(() => readStored("rail", "open") === "collapsed");
   const [notepadFolded, setNotepadFolded] = useState(() => readStored("notepad", "open") === "collapsed");
+  const [notepadWidth, setNotepadWidth] = useState(() => Number(readStored("notepad-width", null)) || NOTEPAD_PX);
+  const [resizing, setResizing] = useState(false);
   const { pathname } = useLocation();
   // A snapshot can land between two ticks of the clock; never show time running backwards.
   const now = Math.max(clock, receivedAt);
@@ -83,10 +87,12 @@ export function Frame() {
   // A hidden tab's stream is closed, but the camera's readings still bring the peace sign's message, so its clip plays.
   const shownSpoken = snapshot?.focus?.spoken;
   const peaceVoice = usePeaceVoice((camera.spoken?.at ?? -1) > (shownSpoken?.at ?? -1) ? camera.spoken : shownSpoken);
-  // You hear the room on every page; only the Room's buttons turn your mic on, and leaving it turns it off.
+  // You hear the room on every page; only the Room's buttons turn your mic on, and it stays on until you turn it off.
   const rtc = useRtc();
   const talk = useTalk(rtc?.smooth_video === true);
   const seats = orderSeats(snapshot?.room?.seats ?? [], user?.username);
+  useMicStops(talk, seats);
+  const micTargetName = seats.find((seat) => seat.username === talk.target)?.name ?? null;
   // Smooth video, with everyone here, from every page (only the Room plays it): your camera's own track, or nothing.
   const peers = seats.filter((seat) => seat.here && seat.username !== user?.username).map((seat) => seat.username);
   const track = findSendingTrack(snapshot?.focus, camera.step === "on" ? camera.preview : null, rtc?.smooth_video === true);
@@ -102,7 +108,9 @@ export function Frame() {
   const notepad = pathname === "/" && wide ? (notepadFolded ? "collapsed" : "open") : undefined;
   const rail = notepad ?? (withRoom && wide && seats.length > 1 ? (collapsed ? "collapsed" : "open") : undefined);
   const bar = withRoom && !wide && !phone && others.length > 0;
-  const railWidth = rail == null ? 0 : notepad === "open" ? RAIL_PX.notepad : RAIL_PX[rail];
+  // Kept to a quarter of the window as it is now, so a width dragged on a big screen still fits a smaller one.
+  const shownNotepadWidth = fitNotepadWidth(notepadWidth, document.documentElement.clientWidth);
+  const railWidth = rail == null ? 0 : notepad === "open" ? shownNotepadWidth : RAIL_PX[rail];
   const collapseRail = (folded: boolean) => {
     setCollapsed(folded);
     writeStored("rail", folded ? "collapsed" : "open");
@@ -110,6 +118,15 @@ export function Frame() {
   const foldNotepad = (folded: boolean) => {
     setNotepadFolded(folded);
     writeStored("notepad", folded ? "collapsed" : "open");
+  };
+  // While you drag, the page follows the edge at once instead of springing after it.
+  const resizeNotepad = (width: number, finished: boolean) => {
+    const fitted = fitNotepadWidth(width, document.documentElement.clientWidth);
+    setNotepadWidth(fitted);
+    setResizing(!finished);
+    if (finished) {
+      writeStored("notepad-width", String(fitted));
+    }
   };
   // Before the new page is drawn, so it starts at its top instead of wherever the last one was scrolled to.
   useLayoutEffect(() => {
@@ -126,7 +143,7 @@ export function Frame() {
       data-bar={bar ? "" : undefined}
       initial={false}
       animate={{ "--rail-width": `${railWidth}px` }}
-      transition={reduced ? { duration: 0 } : SPRINGS.layout}
+      transition={reduced || resizing ? { duration: 0 } : SPRINGS.layout}
     >
       <div className="frame-column">
         <Header
@@ -137,6 +154,7 @@ export function Frame() {
           phone={phone}
           here={pathname === "/" ? room.here : null}
           hereLabel={room.hereLabel}
+          mic={talk.target != null && pathname !== "/" ? <MicPill talk={talk} targetName={micTargetName} /> : null}
           onOpenPalette={() => setPaletteOpen(true)}
         />
         {/* Suspense outside the keyed page, so a lazy page keeps the old one up while it loads instead of a blank. */}
@@ -151,7 +169,14 @@ export function Frame() {
       {wide && (
         <div className="rail-slot">
           {notepad != null ? (
-            <NotepadPanel focus={snapshot?.focus} now={now} collapsed={notepad === "collapsed"} onCollapse={foldNotepad} />
+            <NotepadPanel
+              focus={snapshot?.focus}
+              now={now}
+              collapsed={notepad === "collapsed"}
+              onCollapse={foldNotepad}
+              width={shownNotepadWidth}
+              onResize={resizeNotepad}
+            />
           ) : (
             rail != null && <RoomRail others={others} elapsed={elapsed} together={room.focusSeconds} collapsed={rail === "collapsed"} onCollapse={collapseRail} />
           )}

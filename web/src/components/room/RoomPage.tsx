@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useFrame } from "@/components/frame/Frame";
 import { NotepadSheet } from "@/components/room/Notepad";
 import { TalkControl } from "@/components/room/TalkControl";
@@ -39,24 +39,10 @@ export function RoomPage() {
   const [peeking, setPeeking] = useState<string | null>(null);
   // From 1280 px the frame pins your notepad to the right edge; below that it's a sheet behind a button.
   const wide = useMediaQuery(WIDE_QUERY);
-  const { stop } = talk;
-  // Your mic is the Room's: leaving the page turns it off, and so does Esc.
-  useEffect(() => stop, [stop]);
-  useEffect(() => {
-    const stopOnEsc = (event: KeyboardEvent) => event.key === "Escape" && stop();
-    window.addEventListener("keydown", stopOnEsc);
-    return () => window.removeEventListener("keydown", stopOnEsc);
-  }, [stop]);
-  // The one person you're talking to: their mic stops once they can't hear you (gone, or direct talk turned off).
+  // The one person you're talking to. Your mic stays on when you leave the page (the frame's useMicStops turns it off).
   const listener = talk.target == null || talk.target === EVERYONE ? null : (everyone.find((seat) => seat.username === talk.target) ?? null);
-  const canHear = (seat: Seat | null) => seat != null && seat.here && seat.talk === true;
-  const lostListener = talk.target != null && talk.target !== EVERYONE && !canHear(listener);
-  useEffect(() => {
-    if (lostListener) {
-      stop();
-    }
-  }, [lostListener, stop]);
-  const toggleTalk = (seat: Seat) => (talk.target === seat.username ? stop() : talk.talkTo(seat.username));
+  const canHear = (seat: Seat) => seat.here && seat.talk === true;
+  const toggleTalk = (seat: Seat) => (talk.target === seat.username ? talk.stop() : talk.talkTo(seat.username));
   const describeTalk = (seat: Seat): SeatTalk => {
     const heard = talk.talking[seat.username];
     let described: SeatTalk = {};

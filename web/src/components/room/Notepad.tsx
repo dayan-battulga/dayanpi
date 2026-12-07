@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { Dialog } from "radix-ui";
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useState, type Dispatch, type FormEvent, type KeyboardEvent, type PointerEvent, type SetStateAction } from "react";
 import { Link } from "react-router";
 import { EdgePanel } from "@/components/shared/EdgePanel";
 import { PriorityChip } from "@/components/todo/PriorityChip";
+import { TodoText } from "@/components/todo/TodoText";
 import { PopDialog } from "@/components/ui/dialog";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTodos } from "@/hooks/useTodos";
@@ -83,7 +84,7 @@ function NotepadContents({ focus, now, kept, setKept }: NotepadContentsProps) {
       {current != null && (
         <div className="notepad-current" data-working={working || undefined}>
           <input type="checkbox" className="todo-check" checked={false} onChange={() => changeTodo(current.id, { done: true })} aria-label={`Done: ${current.text}`} />
-          <span className="notepad-text">{current.text}</span>
+          <TodoText text={current.text} place="notepad" onSave={(text) => changeTodo(current.id, { text })} />
           <span className="notepad-working">{working ? "Working" : "Paused"}</span>
         </div>
       )}
@@ -92,7 +93,7 @@ function NotepadContents({ focus, now, kept, setKept }: NotepadContentsProps) {
           {rows.map((item) => (
             <m.li key={item.id} layout className="notepad-row" initial={{ opacity: 0 }} animate={ROW_IN} exit={ROW_OUT} transition={{ layout: SPRINGS.layout }}>
               <input type="checkbox" className="todo-check" checked={false} onChange={() => changeTodo(item.id, { done: true })} aria-label={`Done: ${item.text}`} />
-              <span className="notepad-text">{item.text}</span>
+              <TodoText text={item.text} place="notepad" onSave={(text) => changeTodo(item.id, { text })} />
               <PriorityChip priority={item.priority ?? "none"} text={item.text} onPick={(priority) => pick(item.id, priority)} />
             </m.li>
           ))}
@@ -120,14 +121,77 @@ function NotepadContents({ focus, now, kept, setKept }: NotepadContentsProps) {
   );
 }
 
+export const NOTEPAD_PX = 340; // its width until you drag it
+const NOTEPAD_MIN_PX = 260;
+const NOTEPAD_MAX_SHARE = 0.25; // of the window, and never narrower than NOTEPAD_PX
+const RESIZE_KEYS: Partial<Record<string, number>> = { ArrowLeft: 20, ArrowRight: -20 }; // the handle is on the left
+
+// The notepad's width, kept between its narrowest and a quarter of the window.
+export function fitNotepadWidth(width: number, windowWidth: number): number {
+  const widest = Math.max(NOTEPAD_PX, Math.round(windowWidth * NOTEPAD_MAX_SHARE));
+  return Math.min(widest, Math.max(NOTEPAD_MIN_PX, Math.round(width)));
+}
+
+type Resize = (width: number, finished: boolean) => void;
+
+// The notepad's left edge: drag it, or focus it and use the arrow keys, to make the notepad wider or narrower. The
+// notepad sits on the window's right edge, so its width is whatever lies right of the pointer.
+function ResizeHandle({ width, onResize }: { width: number; onResize: Resize }) {
+  const widthAt = (event: PointerEvent<HTMLDivElement>) => document.documentElement.clientWidth - event.clientX;
+  const startDragging = (event: PointerEvent<HTMLDivElement>) => {
+    event.preventDefault(); // or the drag selects the page's text
+    event.currentTarget.setPointerCapture(event.pointerId);
+    onResize(widthAt(event), false);
+  };
+  const drag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      onResize(widthAt(event), false);
+    }
+  };
+  const stopDragging = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+      onResize(widthAt(event), true);
+    }
+  };
+  const nudge = (event: KeyboardEvent<HTMLDivElement>) => {
+    const step = RESIZE_KEYS[event.key];
+    if (step != null) {
+      event.preventDefault();
+      onResize(width + step, true);
+    }
+  };
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      className="rail-resize"
+      aria-orientation="vertical"
+      aria-label="Notepad width"
+      aria-valuenow={width}
+      aria-valuemin={NOTEPAD_MIN_PX}
+      aria-valuemax={fitNotepadWidth(Infinity, document.documentElement.clientWidth)}
+      aria-valuetext={`${width} pixels`}
+      title="Drag to resize"
+      onPointerDown={startDragging}
+      onPointerMove={drag}
+      onPointerUp={stopDragging}
+      onPointerCancel={stopDragging}
+      onKeyDown={nudge}
+    />
+  );
+}
+
 interface NotepadPanelProps extends NotepadProps {
   collapsed: boolean;
   onCollapse: (collapsed: boolean) => void;
+  width: number;
+  onResize: Resize;
 }
 
-// From 1280 px: the notepad pinned to the window's right edge, the room sidebar's panel. Folded, a to-do button with
-// how many it lists.
-export function NotepadPanel({ focus, now, collapsed, onCollapse }: NotepadPanelProps) {
+// From 1280 px: the notepad pinned to the window's right edge, the room sidebar's panel, as wide as you drag it. Folded,
+// a to-do button with how many it lists, which opens it again.
+export function NotepadPanel({ focus, now, collapsed, onCollapse, width, onResize }: NotepadPanelProps) {
   const [kept, setKept] = useState<string[]>([]);
   const count = countShown(focus, kept);
   const strip = (
@@ -146,8 +210,9 @@ export function NotepadPanel({ focus, now, collapsed, onCollapse }: NotepadPanel
       titleId="notepad-title"
       stripLabel="Notepad"
       foldLabel="Fold the notepad"
-      openLabel="Open the notepad"
       className="rail-notepad"
+      width={width}
+      edge={<ResizeHandle width={width} onResize={onResize} />}
       collapsed={collapsed}
       onCollapse={onCollapse}
       strip={strip}

@@ -16,6 +16,7 @@ interface HeaderProps {
   phone: boolean;
   here?: Seat[] | null; // who's here, on the room's page only
   hereLabel?: string;
+  mic?: ReactNode; // your mic's pill while it's on, off the Room
   onOpenPalette: () => void;
 }
 
@@ -57,7 +58,7 @@ function HereFaces({ here, label }: { here: Seat[]; label: string }) {
 
 // The top bar on every signed-in page: the wordmark, the pages (in the dock instead on a phone), who's here on the
 // room's page, ⌘K (neither on a phone, like RoomPhone), the theme and you.
-export function Header({ connection, lampState, lampColor, user, phone, here, hereLabel, onOpenPalette }: HeaderProps) {
+export function Header({ connection, lampState, lampColor, user, phone, here, hereLabel, mic, onOpenPalette }: HeaderProps) {
   return (
     <header className="topbar">
       <span className="brand">
@@ -84,6 +85,7 @@ export function Header({ connection, lampState, lampColor, user, phone, here, he
         </nav>
       )}
       <div className="topbar-end">
+        {mic}
         {!phone && here != null && here.length > 0 && <HereFaces here={here} label={hereLabel ?? ""} />}
         {!phone && (
           <button type="button" className="command-button" aria-label="Search and commands" aria-keyshortcuts="Meta+K Control+K" onClick={onOpenPalette}>

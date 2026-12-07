@@ -44,7 +44,7 @@ function openRoom(focus: Partial<FocusStatus> = {}, routes: Record<string, Route
   return { sent, user };
 }
 
-const rowNames = (panel: HTMLElement) => within(within(panel).getByRole("list", { name: "Your to-dos" })).queryAllByRole("listitem").map((row) => row.querySelector(".notepad-text")?.textContent);
+const rowNames = (panel: HTMLElement) => within(within(panel).getByRole("list", { name: "Your to-dos" })).queryAllByRole("listitem").map((row) => row.querySelector(".todo-text")?.textContent);
 
 beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource);
@@ -90,8 +90,9 @@ it("folds to a strip with a count, and remembers it", async () => {
 
   cleanup();
   openRoom();
-  expect(within(await screen.findByRole("complementary", { name: "Notepad" })).getByRole("button", { name: "Open the notepad: 6 to-dos" })).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Open the notepad" }));
+  const reopened = await screen.findByRole("complementary", { name: "Notepad" });
+  expect(within(reopened).getAllByRole("button")).toHaveLength(1); // the to-do button opens it: no second open button
+  await user.click(within(reopened).getByRole("button", { name: "Open the notepad: 6 to-dos" }));
   expect(within(screen.getByRole("complementary", { name: "Notepad" })).getByRole("heading", { name: "Notepad" })).toBeInTheDocument();
   expect(window.localStorage.getItem("dayanpi.notepad")).toBe("open");
 });
@@ -125,6 +126,52 @@ it("keeps a to-do you add from the notepad on it until you give it a priority", 
   await user.click(screen.getByRole("menuitemradio", { name: "Low" }));
   await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA"])); // Low isn't shown
   expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ priority: "low" });
+});
+
+it("edits a to-do's words in place: click them, type, Enter", async () => {
+  sizeWindow(WIDE_QUERY);
+  const renamed = NOTES.open.map((item) => (item.id === "t6" ? { ...item, text: "CS 571 demo slides" } : item));
+  const { sent, user } = openRoom({}, { "PATCH /api/todos/t6": answer({ todos: { ...NOTES, open: renamed } }) });
+  const panel = await screen.findByRole("complementary", { name: "Notepad" });
+  await user.click(within(panel).getByRole("button", { name: "CS 571 project demo" }));
+  const box = within(panel).getByRole("textbox", { name: "Edit: CS 571 project demo" });
+  await user.clear(box);
+  await user.type(box, "CS 571 demo slides{Enter}");
+  expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ text: "CS 571 demo slides" });
+  await waitFor(() => expect(rowNames(panel)).toContain("CS 571 demo slides"));
+});
+
+it("edits what you're working on too, and Esc puts the words back", async () => {
+  sizeWindow(WIDE_QUERY);
+  const { sent, user } = openRoom();
+  const current = (await screen.findByRole("complementary", { name: "Notepad" })).querySelector(".notepad-current") as HTMLElement;
+  await user.click(within(current).getByRole("button", { name: "Problem set 3" }));
+  await user.type(within(current).getByRole("textbox", { name: "Edit: Problem set 3" }), " and 4{Escape}");
+  expect(within(current).getByRole("button", { name: "Problem set 3" })).toBeInTheDocument();
+  expect(sent.some((request) => request.method === "PATCH")).toBe(false);
+});
+
+it("drags wider or narrower from its left edge, between 260 px and a quarter of the window, and remembers it", async () => {
+  sizeWindow(WIDE_QUERY);
+  vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(2000);
+  const { user } = openRoom();
+  const panel = await screen.findByRole("complementary", { name: "Notepad" });
+  const edge = within(panel).getByRole("separator", { name: "Notepad width" });
+  expect(panel).toHaveStyle({ width: "340px" }); // today's width to start with
+  edge.focus();
+  await user.keyboard("{ArrowLeft}{ArrowLeft}");
+  expect(panel).toHaveStyle({ width: "380px" });
+  expect(window.localStorage.getItem("dayanpi.notepad-width")).toBe("380");
+  for (let press = 0; press < 20; press += 1) {
+    await user.keyboard("{ArrowRight}");
+  }
+  expect(panel).toHaveStyle({ width: "260px" });
+  for (let press = 0; press < 30; press += 1) {
+    await user.keyboard("{ArrowLeft}");
+  }
+  expect(panel).toHaveStyle({ width: "500px" }); // a quarter of 2000
+  expect(edge).toHaveAttribute("aria-valuemax", "500");
+  vi.restoreAllMocks();
 });
 
 it("checks a to-do off the notepad", async () => {

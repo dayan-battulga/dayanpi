@@ -15,6 +15,7 @@ import {
   type TalkTarget,
   type Talker,
 } from "@/lib/talk";
+import { MY_VOICE, measureLoudness, publishLevel } from "@/lib/talkLevel";
 
 const PLAYER_URL = "/assets/talk-player.js"; // web/public/assets, an AudioWorklet
 const RETRY_MS = 3000;
@@ -71,6 +72,7 @@ function makePlayer(): Player {
           const samples = new Float32Array(data.numberOfFrames);
           data.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
           data.close();
+          publishLevel(from, measureLoudness(samples)); // before the transfer, which empties samples
           node?.port.postMessage({ from, samples }, [samples.buffer]);
         },
         error: () => decoders.delete(from), // a bad frame costs that talker a new decoder, nothing more
@@ -96,6 +98,17 @@ function makePlayer(): Player {
   };
 }
 
+// Your mic's loudness for the sound bars. Only the first channel: that's enough to see you talking.
+function publishMicLevel(data: AudioData) {
+  const samples = new Float32Array(data.numberOfFrames);
+  try {
+    data.copyTo(samples, { planeIndex: 0, format: "f32-planar" });
+    publishLevel(MY_VOICE, measureLoudness(samples));
+  } catch {
+    // A format this browser can't convert only costs the bars, never the mic.
+  }
+}
+
 // The mic, read frame by frame and encoded as 20 ms Opus frames for send. Stopping the track ends the reader, and with
 // it the encoder, and takes the browser's mic light off.
 async function openMic(send: (opus: Uint8Array) => void): Promise<Mic> {
@@ -116,11 +129,13 @@ async function openMic(send: (opus: Uint8Array) => void): Promise<Mic> {
       if (encoder.state === "unconfigured") {
         encoder.configure({ ...TALK_ENCODER, sampleRate: read.value.sampleRate, numberOfChannels: read.value.numberOfChannels });
       }
+      publishMicLevel(read.value);
       if (encoder.state === "configured") {
         encoder.encode(read.value);
       }
       read.value.close();
     }
+    publishLevel(MY_VOICE, 0);
     if (encoder.state !== "closed") {
       encoder.close();
     }
@@ -129,7 +144,8 @@ async function openMic(send: (opus: Uint8Array) => void): Promise<Mic> {
 }
 
 // The room's voices, for the whole frame: one WebSocket (/api/talk) while you're signed in, so you hear the room on any
-// page, and your mic, which only a click turns on (the Room page turns it off when you leave). The Pi only passes
+// page, and your mic, which only a click turns on and which stays on from page to page until you turn it off
+// (useMicStops). The Pi only passes
 // frames on; this end encodes, decodes and plays them. The socket also carries smooth video's signaling as text, so it
 // opens when talking works here or when the Pi has smooth video on (signaling).
 export function useTalk(signaling = false): Talk {

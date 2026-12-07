@@ -4259,7 +4259,7 @@ button.todo-pill:active,
   background: color-mix(in srgb, var(--work) 10%, transparent);
 }
 
-.notepad-current .notepad-text {
+.notepad-current .todo-text {
   font-weight: 600;
 }
 
@@ -4309,11 +4309,43 @@ button.todo-pill:active,
   border-bottom: 1px solid var(--line);
 }
 
-.notepad-text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.todo-text-notepad {
   font-size: 14px;
+}
+
+.todo-edit-notepad {
+  height: 30px;
+  font-size: 14px;
+}
+
+/* The notepad's left edge, which drags it wider or narrower: a hairline that turns teal under the pointer or focus. */
+.rail-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 10px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.rail-resize::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -1px;
+  width: 2px;
+  background: transparent;
+  transition: background 0.2s var(--ease);
+}
+
+.rail-resize:is(:hover, :focus-visible, :active)::after {
+  background: var(--work);
+}
+
+.rail-resize:focus-visible {
+  outline: none;
 }
 
 .notepad-add {
@@ -4507,6 +4539,41 @@ button.todo-pill:active,
   font-size: 12px;
 }
 
+/* Your mic in the top bar off the Room: the talk button's teal, small. */
+.mic-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--work);
+  color: var(--bg);
+  font: 600 13px var(--font-ui);
+  cursor: pointer;
+  transition: transform 0.2s var(--ease);
+}
+
+.mic-pill:active {
+  transform: scale(0.97);
+}
+
+@media (max-width: 639px) {
+  .mic-pill {
+    padding: 0 14px;
+  }
+
+  .mic-pill-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 .talk-bars {
   display: inline-flex;
   align-items: center;
@@ -4514,28 +4581,32 @@ button.todo-pill:active,
   height: 14px;
 }
 
+/* Each bar is 20% tall at rest and grows with the voice's loudness (--talk-level, 0 to 1, set by SoundBars), each by
+   its own amount so they don't move as one block. */
 .talk-bars span {
+  --bar-gain: 0.55;
   width: 2.5px;
   height: 14px;
   border-radius: 2px;
   background: currentColor;
-  animation: bar 0.9s ease-in-out infinite;
+  transform: scaleY(calc(0.2 + var(--talk-level, 0) * var(--bar-gain)));
+  transition: transform 80ms linear;
 }
 
 .talk-bars span:nth-child(2) {
-  animation-delay: 0.15s;
+  --bar-gain: 0.8;
 }
 
 .talk-bars span:nth-child(3) {
-  animation-delay: 0.3s;
+  --bar-gain: 0.65;
 }
 
 .talk-bars span:nth-child(4) {
-  animation-delay: 0.1s;
+  --bar-gain: 0.8;
 }
 
 .talk-bars span:nth-child(5) {
-  animation-delay: 0.25s;
+  --bar-gain: 0.5;
 }
 
 /* Who's talking, on their seat (or yours while your mic is on), with smaller bars. */

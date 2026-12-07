@@ -1,10 +1,11 @@
 import { X } from "lucide-react";
 import { m } from "motion/react";
-import { useRef, useState, type KeyboardEvent, type Ref } from "react";
+import type { Ref } from "react";
 import { PriorityChip } from "@/components/todo/PriorityChip";
+import { TodoText } from "@/components/todo/TodoText";
 import { formatDuration } from "@/lib/format";
 import { SPRINGS } from "@/lib/motion";
-import { TODO_TEXT_MAX, type TodoChange } from "@/lib/todos";
+import type { TodoChange } from "@/lib/todos";
 import type { TodoItem } from "@/lib/types";
 
 // A new row rises in; a row leaving fades where it was while the rest slide into its place.
@@ -26,54 +27,7 @@ interface TodoRowProps {
 // One to-do, like Desk's: the checkbox, the text (click it to edit), an open one's priority chip, its time, and Start,
 // or Working/Paused on the current one. layoutId lets a checked row slide down into Done and back up.
 export function TodoRow({ item, done, current, focused, isNew, onChange, onDelete, ref }: TodoRowProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const finished = useRef(false);
-
-  const startEditing = () => {
-    finished.current = false;
-    setDraft(item.text);
-  };
-  // Enter, Esc and leaving the box can all land here; only the first one counts.
-  const finishEditing = (save: boolean) => {
-    const text = (draft ?? "").trim();
-    if (!finished.current) {
-      finished.current = true;
-      if (save && text !== "" && text !== item.text) {
-        onChange({ text });
-      }
-      setDraft(null);
-    }
-  };
-  const handleKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === "Enter") {
-      finishEditing(true);
-    } else if (event.key === "Escape") {
-      finishEditing(false);
-    }
-  };
-
   const pill = focused ? "Working" : "Paused";
-  let text = (
-    <button type="button" className="todo-text" title="Edit" onClick={startEditing}>
-      {item.text}
-    </button>
-  );
-  if (draft != null) {
-    text = (
-      <input
-        autoFocus
-        className="todo-edit"
-        value={draft}
-        maxLength={TODO_TEXT_MAX}
-        aria-label={`Edit: ${item.text}`}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={handleKey}
-        onBlur={() => finishEditing(true)}
-        onFocus={(event) => event.currentTarget.select()}
-      />
-    );
-  }
-
   return (
     <m.li
       ref={ref}
@@ -88,7 +42,7 @@ export function TodoRow({ item, done, current, focused, isNew, onChange, onDelet
       transition={{ layout: SPRINGS.layout }}
     >
       <input type="checkbox" className="todo-check" checked={done} onChange={() => onChange({ done: !done })} aria-label={`${done ? "Not done" : "Done"}: ${item.text}`} />
-      {text}
+      <TodoText text={item.text} place="desk" onSave={(text) => onChange({ text })} />
       {!done && <PriorityChip priority={item.priority ?? "none"} text={item.text} onPick={(priority) => onChange({ priority })} />}
       <span className="todo-time">{item.seconds > 0 ? formatDuration(item.seconds) : "—"}</span>
       {!done && current && (
