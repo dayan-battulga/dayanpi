@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FocusQ · all done</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes fall { from { transform: translateY(-20px) rotate(0); opacity: 1; } to { transform: translateY(170px) rotate(320deg); opacity: 0; } }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes breathe { 0% { box-shadow: 0 0 0 0 var(--ring); } 100% { box-shadow: 0 0 0 7px transparent; } }
+button { font-family: inherit; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</helmet>
+<div style="min-height: 900px; background: var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --ink2: {{t.ink2}}; --muted: {{t.muted}}; --work: {{t.work}}; --phone: {{t.phone}}; --away: {{t.away}}; --high: {{t.high}}; --med: {{t.med}}; --ring: {{t.ring}}; --warm: {{t.warm}};">
+  <header style="max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 22px 32px; display: flex; align-items: center; justify-content: space-between;">
+    <span style="font-size: 20px; font-weight: 600; letter-spacing: -0.04em;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="#34d3b9"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+    <nav aria-label="Pages" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); font-size: 13px; font-weight: 500;">Room</span>
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500;">Desk</span>
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500;">Pi</span>
+    </nav>
+    <span aria-hidden="true" style="display: flex; gap: 10px;"><span style="width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line);"></span><span style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600;">D</span></span>
+  </header>
+  <main style="max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 16px 32px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start;">
+    <div>
+      <h1 style="margin: 0; font-size: 80px; font-weight: 600; letter-spacing: -0.055em; line-height: 0.95;">7h 05m</h1>
+      <p style="margin: 12px 0 0; font-size: 15px; color: var(--muted);">3 here · focused together today</p>
+      <section aria-label="Seats" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 28px;">
+        <sc-for list="{{seats}}" as="s" hint-placeholder-count="4">
+          <article aria-label="{{s.name}}" style="position: relative; height: 224px; overflow: hidden; border-radius: 28px; background: {{s.bg}}; box-shadow: 0 0 0 1px var(--line);">
+            <sc-if value="{{s.video}}" hint-placeholder-val="{{true}}">
+              <svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><circle cx="200" cy="104" r="38" fill="#4a505c"></circle><path d="M112 250 C120 186 156 160 200 160 C244 160 280 186 288 250 Z" fill="#363b46"></path></svg>
+              <span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);"></span>
+            </sc-if>
+            <sc-if value="{{s.noVideo}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="position: absolute; left: 50%; top: 40%; display: grid; place-items: center; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 24px; font-weight: 600;">{{s.initial}}</span></sc-if>
+            <span style="position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); color: #ffffff; font-size: 12px; backdrop-filter: blur(8px);">{{s.today}}</span>
+            <div style="position: absolute; left: 20px; right: 20px; bottom: 16px; color: {{s.ink}};">
+              <div style="display: flex; align-items: center; justify-content: space-between;"><p style="margin: 0; font-size: 16px; font-weight: 600;">{{s.name}}</p><span style="display: inline-flex; align-items: center; gap: 8px; font-family: 'Geist Mono', monospace; font-size: 15px;"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{s.color}};"></span>{{s.timer}}</span></div>
+              <p style="margin: 3px 0 0; font-size: 13px; opacity: 0.86;">{{s.task}}</p>
+            </div>
+          </article>
+        </sc-for>
+      </section>
+    </div>
+    <aside aria-labelledby="fq-title" style="position: sticky; top: 24px; overflow: hidden; box-sizing: border-box; padding: 22px; border-radius: 24px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); animation: rise 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;">
+      <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 0; height: 180px; pointer-events: none;">
+        <sc-for list="{{confetti}}" as="c" hint-placeholder-count="14"><span style="{{c.style}}"></span></sc-for>
+      </div>
+      <div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px;">
+        <h2 id="fq-title" style="margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -0.02em;">Focus queue</h2>
+        <span style="font-size: 12px; color: var(--muted);">Finished 10:02 pm</span>
+      </div>
+      <div style="display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 22px;">
+        <span style="display: grid; place-items: center; width: 56px; height: 56px; border-radius: 999px; background: color-mix(in srgb, var(--work) 14%, transparent); color: var(--work);"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+        <p style="margin: 14px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.03em;">All done</p>
+        <p style="margin: 2px 0 0; font-size: 13px; color: var(--muted);">4 tasks, start to finish</p>
+        <p style="margin: 18px 0 0; font-family: 'Geist Mono', monospace; font-size: 56px; font-weight: 500; letter-spacing: -0.05em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--work);">2:07:40</p>
+        <p style="margin: 6px 0 0; font-size: 12px; color: var(--muted);">focused on this queue</p>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 18px;">
+        <div style="padding: 10px 12px; border-radius: 14px; background: var(--sunken);"><p style="margin: 0; font-size: 11px; color: var(--muted);">Planned</p><p style="margin: 2px 0 0; font-family: 'Geist Mono', monospace; font-size: 15px;">2h 00m</p></div>
+        <div style="padding: 10px 12px; border-radius: 14px; background: var(--sunken);"><p style="margin: 0; font-size: 11px; color: var(--muted);">Over</p><p style="margin: 2px 0 0; font-family: 'Geist Mono', monospace; font-size: 15px; color: var(--warm);">+7m</p></div>
+        <div style="padding: 10px 12px; border-radius: 14px; background: var(--sunken);"><p style="margin: 0; font-size: 11px; color: var(--muted);">Breaks</p><p style="margin: 2px 0 0; font-family: 'Geist Mono', monospace; font-size: 15px;">15m</p></div>
+      </div>
+      <ul aria-label="Each task" style="list-style: none; margin: 16px 0 0; padding: 0;">
+        <sc-for list="{{rows}}" as="r" hint-placeholder-count="4">
+          <li style="padding: 9px 2px; border-bottom: 1px solid var(--line);">
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px;">
+              <span style="display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px;"><span style="flex: none; width: 7px; height: 7px; border-radius: 999px; background: {{r.color}};"></span>{{r.name}}</span>
+              <span style="display: inline-flex; align-items: baseline; gap: 8px; font-family: 'Geist Mono', monospace; font-size: 12px;"><span style="color: {{r.deltaColor}};">{{r.delta}}</span><span style="color: var(--ink);">{{r.actual}}</span></span>
+            </div>
+            <div style="position: relative; height: 4px; margin-top: 7px; border-radius: 999px; background: var(--sunken);"><span style="position: absolute; left: 0; top: 0; bottom: 0; width: {{r.fill}}; border-radius: 999px; background: {{r.barColor}};"></span><span style="position: absolute; left: {{r.mark}}; top: -3px; width: 2px; height: 10px; border-radius: 2px; background: var(--muted);"></span></div>
+          </li>
+        </sc-for>
+      </ul>
+      <p style="margin: 10px 0 0; font-size: 11px; color: var(--muted);">The tick on each bar is the time you planned.</p>
+      <div style="display: flex; gap: 8px; margin-top: 18px;">
+        <a href="Setup.dc.html" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 600; cursor: pointer; flex: 1; text-decoration: none;">New queue</a>
+        <button type="button" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line2); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; flex: 1;">Close</button>
+      </div>
+    </aside>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Preview"},"$preview":{"width":1200,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', ink2: '#c4c4ca', muted: '#8e8e96', work: '#34d3b9', phone: '#ff8a4c', away: '#a99bff', high: '#ff6b6b', med: '#f2c94c', ring: 'rgba(52, 211, 185, 0.45)', warm: '#f5b83d' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', ink2: '#3a3a40', muted: '#696970', work: '#0e6e63', phone: '#c2410c', away: '#6d5bd0', high: '#c7362f', med: '#9a6b00', ring: 'rgba(14, 110, 99, 0.35)', warm: '#8f5a06' }
+    };
+    const t = themes[this.props.theme || 'dark'] || themes.dark;
+    const priColor = { high: 'var(--high)', medium: 'var(--med)', low: 'var(--muted)', none: 'transparent; box-shadow: inset 0 0 0 1.5px var(--line2)' };
+    const data = [
+      { name: 'Problem set 3', pri: 'high', plan: 30, actual: 41 },
+      { name: 'CS 571 project demo', pri: 'high', plan: 45, actual: 42 },
+      { name: 'Email TA about lab grade', pri: 'medium', plan: 15, actual: 9 },
+      { name: 'Lab report outline', pri: 'none', plan: 30, actual: 35 }
+    ];
+    const maxV = Math.max.apply(null, data.map((d) => Math.max(d.plan, d.actual)));
+    const rows = data.map((d) => {
+      const diff = d.actual - d.plan;
+      return {
+        name: d.name,
+        color: priColor[d.pri],
+        actual: d.actual + 'm',
+        delta: diff > 0 ? '+' + diff + 'm' : diff < 0 ? '−' + -diff + 'm' : 'on time',
+        deltaColor: diff > 0 ? 'var(--warm)' : 'var(--muted)',
+        fill: (d.actual / maxV * 100).toFixed(1) + '%',
+        mark: 'calc(' + (d.plan / maxV * 100).toFixed(1) + '% - 1px)',
+        barColor: diff > 0 ? 'var(--warm)' : 'var(--work)'
+      };
+    });
+    const colors = ['#34d3b9', '#a99bff', '#f5b83d', '#ff8a4c', '#ededef'];
+    const confetti = Array.from({ length: 14 }, (_, k) => ({
+      style: 'position: absolute; top: 0; left: ' + (6 + k * 6.6) + '%; width: ' + (k % 3 ? 6 : 8) + 'px; height: ' + (k % 2 ? 10 : 6) + 'px; border-radius: 2px; background: ' + colors[k % colors.length] + '; animation: fall ' + (1.6 + (k % 4) * 0.35) + 's cubic-bezier(0.16, 1, 0.3, 1) ' + ((k % 5) * 0.12) + 's both;'
+    }));
+    const video = 'radial-gradient(480px 260px at 70% 28%, rgba(159, 183, 255, 0.2), transparent 70%), linear-gradient(180deg, #23262d, #121317)';
+    const seats = [
+      { name: 'You', initial: 'D', today: '4h 48m today', timer: '2:07:40', task: 'Queue done · 4 tasks', color: '#34d3b9', video: true },
+      { name: 'Sam', initial: 'S', today: '3h 10m today', timer: '44:10', task: 'Read chapter 7', color: '#34d3b9', video: true },
+      { name: 'Alex', initial: 'A', today: '1h 52m today', timer: '06:05', task: 'Flashcards, unit 4 · paused', color: '#ff8a4c', video: true },
+      { name: 'Jordan', initial: 'J', today: '45m today', timer: '52:40', task: 'Away', color: '#a99bff', video: false }
+    ].map((s) => Object.assign({}, s, { noVideo: !s.video, bg: s.video ? video : 'var(--surface)', ink: s.video ? '#ffffff' : 'var(--ink)' }));
+    return { t: t, seats: seats, rows: rows, confetti: confetti };
+  }
+}
+</script>
+</body>
+</html>

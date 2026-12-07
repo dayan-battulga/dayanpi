@@ -1399,6 +1399,8 @@ ACCESS = {
     ("POST", "/api/todos"): ("/api/todos", {"text": ""}, 401, 422, 422),  # a member's own desk now
     ("PATCH", "/api/todos/{item_id}"): ("/api/todos/nope", {"done": True}, 401, 404, 404),
     ("DELETE", "/api/todos/{item_id}"): ("/api/todos/nope", {}, 401, 404, 404),
+    ("POST", "/api/todos/{item_id}/move"): ("/api/todos/nope/move", {"before": None}, 401, 404, 404),
+    ("POST", "/api/queue"): ("/api/queue", {"action": "close"}, 401, 409, 409),  # nothing to close yet
     ("POST", "/api/mac/app"): ("/api/mac/app", {"app": ""}, 401, 422, 422),
     ("GET", "/api/mac/tracking"): ("/api/mac/tracking", None, 401, 200, 200),
     ("POST", "/api/mac/tracking"): ("/api/mac/tracking", {"enabled": "maybe"}, 401, 422, 422),
@@ -2826,6 +2828,45 @@ def test_a_to_dos_priority_is_one_of_four_and_only_its_owner_sees_it():
     theirs = let_in(stranger(), owner).get("/api/people/sam").json()["todo_list"]
     assert [item["text"] for item in theirs["open"]] == ["project demo"]
     assert "priority" not in theirs["open"][0], "priorities stay on their own desk"
+
+
+def test_a_member_reorders_times_and_runs_their_own_focus_queue():
+    owner, sam = find_owner(), add_member("sam")
+    member = let_in(stranger(), sam)
+    first, second = (member.post("/api/todos", json={"text": text}).json()["item"]["id"] for text in ("problem set", "demo"))
+    moved = member.post(f"/api/todos/{second}/move", json={"before": first})
+    assert moved.status_code == 200 and [item["text"] for item in moved.json()["todos"]["open"]] == ["demo", "problem set"]
+    assert member.post(f"/api/todos/{second}/move", json={}).status_code == 422, "before has to be said, null for last"
+    assert member.post(f"/api/todos/{second}/move", json={"before": "gone"}).status_code == 404
+    for wrong in (-1, 721, "30", 2.5, True):
+        assert member.patch(f"/api/todos/{first}", json={"plan_minutes": wrong}).status_code == 422, wrong
+    assert member.patch(f"/api/todos/{second}", json={"break_minutes": 121}).status_code == 422
+    timed = member.patch(f"/api/todos/{first}", json={"plan_minutes": 30, "break_minutes": 0}).json()["todos"]["open"]
+    assert [(item["plan_minutes"], item["break_minutes"]) for item in timed] == [(0, 5), (30, 0)]
+
+    app.write_allowances.clear()  # the write limit has its own tests
+    assert member.post("/api/queue", json={"action": "start"}).status_code == 409, "start needs a to-do"
+    assert member.post("/api/queue", json={"action": "skip"}).status_code == 422
+    started = member.post("/api/queue", json={"action": "start", "id": second}).json()
+    assert (started["queue"]["phase"], started["queue"]["task_id"], started["todos"]["current"]) == ("task", second, second)
+    assert member.get("/api/focus").json()["queue"]["task_id"] == second
+    went_on = member.post("/api/queue", json={"action": "done", "next": first}).json()
+    assert (went_on["queue"]["phase"], went_on["queue"]["task_id"]) == ("task", first), "its break is none, so straight on"
+    assert [item["text"] for item in went_on["todos"]["done"]] == ["demo"]
+    assert member.post("/api/queue", json={"action": "pause"}).json()["queue"]["paused"]
+    assert member.post("/api/queue", json={"action": "pause"}).status_code == 409
+    member.post("/api/queue", json={"action": "resume"})
+    summary = member.post("/api/queue", json={"action": "done", "next": None}).json()["queue"]
+    assert (summary["phase"], [entry["text"] for entry in summary["finished"]]) == ("done", ["demo", "problem set"])
+
+    mine = let_in(stranger(), owner)
+    assert mine.get("/api/focus").json()["queue"]["phase"] == "off", "everyone's queue is their own"
+    theirs = mine.get("/api/people/sam").json()["todo_list"]
+    assert all("plan_minutes" not in item for item in theirs["open"] + theirs["done"])
+    now = time.time()
+    [seat] = [seat for seat in app.build_room({"sam": app.build_desk_status(desk_of(sam), now)}, now)["seats"] if seat["username"] == "sam"]
+    assert not {"queue", "finished", "plan_minutes"} & set(json.dumps(seat).replace('"', " ").split()), "a seat never carries the queue"
+    assert member.post("/api/queue", json={"action": "close"}).json()["queue"]["phase"] == "off"
 
 
 def test_the_notepad_setting_is_your_own_and_starts_with_everything():

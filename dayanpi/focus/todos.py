@@ -6,6 +6,8 @@ never half of one. The current item collects the seconds spent working.
 Checked items stay in Done until local midnight, then leave the list; their "done" lines
 in the focus log are what's left of them. Each item has a priority (high, medium, low or none, which new items and
 items saved before priorities start with), and the desk's notepad.json says which of them the Room's notepad shows.
+The list's own order, which move() changes, is the order inside each priority, on the page and in the focus queue
+(focus/queue.py), and each item carries the queue's planned time for it and the break before it.
 """
 
 import json
@@ -26,6 +28,10 @@ TEXT_MAX = 200
 TODOS_MAX = 100
 SAVE_EVERY_S = 30.0  # collected time saves this often, like the log's samples; edits save right away
 PRIORITIES = ("high", "medium", "low", "none")
+PLAN_MAX_MINUTES = 12 * 60  # the focus queue's planned time for one to-do; 0 is none yet
+BREAK_MAX_MINUTES = 120  # the queue's break before a to-do
+BREAK_MINUTES = 5  # every to-do's break until it's changed
+OWN_FIELDS = ("priority", "plan_minutes", "break_minutes")  # for the list's owner only, never someone else's view
 NOTEPAD_FILE = "notepad.json"  # {"high": true, ...}: which priorities the Room's notepad shows, all of them until changed
 
 logger = logging.getLogger(__name__)
@@ -43,16 +49,21 @@ class TodoItem:
     done_at: float | None = None
     seconds: float = 0.0
     priority: str = "none"  # one of PRIORITIES
+    plan_minutes: int = 0  # the focus queue's planned time; 0 is none yet
+    break_minutes: int = BREAK_MINUTES  # the queue's break before this one
 
 
 def describe_item(item: TodoItem) -> dict:
-    described = {"id": item.id, "text": item.text, "seconds": round(item.seconds), "done_at": item.done_at, "priority": item.priority}
+    described = {
+        "id": item.id, "text": item.text, "seconds": round(item.seconds), "done_at": item.done_at, "priority": item.priority,
+        "plan_minutes": item.plan_minutes, "break_minutes": item.break_minutes,
+    }
     return described
 
 
-def hide_priorities(snapshot: dict) -> dict:
-    """A list for someone else's desk page: priorities are only for its owner's Desk and notepad."""
-    hidden = {**snapshot, **{part: [{key: value for key, value in item.items() if key != "priority"} for item in snapshot[part]] for part in ("open", "done")}}
+def hide_own_fields(snapshot: dict) -> dict:
+    """A list for someone else's desk page: priorities and the queue's times are only for its owner."""
+    hidden = {**snapshot, **{part: [{key: value for key, value in item.items() if key not in OWN_FIELDS} for item in snapshot[part]] for part in ("open", "done")}}
     return hidden
 
 
@@ -95,10 +106,18 @@ class TodoList:
         return added
 
     def change(
-        self, item_id: str, now: float, text: str | None = None, done: bool | None = None, current: bool | None = None, priority: str | None = None
+        self,
+        item_id: str,
+        now: float,
+        text: str | None = None,
+        done: bool | None = None,
+        current: bool | None = None,
+        priority: str | None = None,
+        plan_minutes: int | None = None,
+        break_minutes: int | None = None,
     ) -> bool:
-        """Edits, checks or unchecks an item, changes its priority (one of PRIORITIES, checked by the caller), or makes it
-        (or stops it being) the current one. False if there's no such item."""
+        """Edits, checks or unchecks an item, changes its priority (one of PRIORITIES) or its queue times (the caller
+        checks them all), or makes it (or stops it being) the current one. False if there's no such item."""
         with self._lock:
             item = self._find(item_id)
             if item is not None:
@@ -106,6 +125,10 @@ class TodoList:
                     item.text = text
                 if priority is not None:
                     item.priority = priority
+                if plan_minutes is not None:
+                    item.plan_minutes = plan_minutes
+                if break_minutes is not None:
+                    item.break_minutes = break_minutes
                 if done is not None and done != (item.done_at is not None):
                     self._set_done_locked(item, done, now)
                 if current and item.done_at is None:
@@ -114,6 +137,18 @@ class TodoList:
                     self._set_current_locked(None, now)
                 self._save_locked(now)
         return item is not None
+
+    def move(self, item_id: str, before_id: str | None, now: float) -> bool:
+        """Puts an item just before another one, or last when before_id is None. False if either isn't there."""
+        with self._lock:
+            item = self._find(item_id)
+            before = self._find(before_id)
+            found = item is not None and (before_id is None or before is not None)
+            if found and item is not before:
+                self._items.remove(item)
+                self._items.insert(len(self._items) if before is None else self._items.index(before), item)
+                self._save_locked(now)
+        return found
 
     def delete(self, item_id: str, now: float) -> bool:
         with self._lock:

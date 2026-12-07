@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>FocusQ · folded strip</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@300..700&amp;family=Geist+Mono:wght@400..600&amp;display=swap" rel="stylesheet">
+<style>
+body { margin: 0; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes blink { 50% { opacity: 0.35; } }
+@keyframes breathe { 0% { box-shadow: 0 0 0 0 var(--ring); } 100% { box-shadow: 0 0 0 7px transparent; } }
+button { font-family: inherit; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</helmet>
+<div style="min-height: 900px; background: var(--bg); color: var(--ink); font-family: 'Geist', ui-sans-serif, system-ui, sans-serif; line-height: 1.4; -webkit-font-smoothing: antialiased; --bg: {{t.bg}}; --surface: {{t.surface}}; --sunken: {{t.sunken}}; --line: {{t.line}}; --line2: {{t.line2}}; --ink: {{t.ink}}; --ink2: {{t.ink2}}; --muted: {{t.muted}}; --work: {{t.work}}; --phone: {{t.phone}}; --away: {{t.away}}; --high: {{t.high}}; --med: {{t.med}}; --ring: {{t.ring}}; --warm: {{t.warm}};">
+  <header style="max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 22px 32px; display: flex; align-items: center; justify-content: space-between;">
+    <span style="font-size: 20px; font-weight: 600; letter-spacing: -0.04em;"><svg viewBox="0 0 55 73" aria-hidden="true" style="display: inline-block; width: 0.55em; height: 0.73em; margin-right: 0.06em; vertical-align: baseline; overflow: visible;"><circle cx="26" cy="47" r="26" fill="#34d3b9"></circle><rect x="41" y="0" width="14" height="73" rx="7" fill="currentColor"></rect></svg>ayanpi</span>
+    <nav aria-label="Pages" style="display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--sunken); border: 1px solid var(--line);">
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); font-size: 13px; font-weight: 500;">Room</span>
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500;">Desk</span>
+      <span style="display: inline-flex; align-items: center; min-height: 36px; padding: 0 18px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 500;">Pi</span>
+    </nav>
+    <span aria-hidden="true" style="display: flex; gap: 10px;"><span style="width: 44px; height: 44px; border-radius: 999px; border: 1px solid var(--line);"></span><span style="display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; background: var(--ink); color: var(--bg); font-weight: 600;">D</span></span>
+  </header>
+  <main style="max-width: 1200px; margin: 0 auto; box-sizing: border-box; padding: 16px 32px 48px; display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 28px; align-items: start;">
+    <div>
+      <h1 style="margin: 0; font-size: 80px; font-weight: 600; letter-spacing: -0.055em; line-height: 0.95;">7h 05m</h1>
+      <p style="margin: 12px 0 0; font-size: 15px; color: var(--muted);">3 here · focused together today</p>
+      <section aria-label="Seats" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 28px;">
+        <sc-for list="{{seats}}" as="s" hint-placeholder-count="4">
+          <article aria-label="{{s.name}}" style="position: relative; height: 224px; overflow: hidden; border-radius: 28px; background: {{s.bg}}; box-shadow: 0 0 0 1px var(--line);">
+            <sc-if value="{{s.video}}" hint-placeholder-val="{{true}}">
+              <svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="position: absolute; inset: 0; width: 100%; height: 100%;"><circle cx="200" cy="104" r="38" fill="#4a505c"></circle><path d="M112 250 C120 186 156 160 200 160 C244 160 280 186 288 250 Z" fill="#363b46"></path></svg>
+              <span aria-hidden="true" style="position: absolute; left: 0; right: 0; bottom: 0; height: 120px; background: linear-gradient(to top, rgba(0, 0, 0, 0.62), transparent);"></span>
+            </sc-if>
+            <sc-if value="{{s.noVideo}}" hint-placeholder-val="{{false}}"><span aria-hidden="true" style="position: absolute; left: 50%; top: 40%; display: grid; place-items: center; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 24px; font-weight: 600;">{{s.initial}}</span></sc-if>
+            <span style="position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; min-height: 28px; padding: 0 11px; border-radius: 999px; background: rgba(0, 0, 0, 0.35); color: #ffffff; font-size: 12px; backdrop-filter: blur(8px);">{{s.today}}</span>
+            <div style="position: absolute; left: 20px; right: 20px; bottom: 16px; color: {{s.ink}};">
+              <div style="display: flex; align-items: center; justify-content: space-between;"><p style="margin: 0; font-size: 16px; font-weight: 600;">{{s.name}}</p><span style="display: inline-flex; align-items: center; gap: 8px; font-family: 'Geist Mono', monospace; font-size: 15px;"><span style="width: 8px; height: 8px; border-radius: 999px; background: {{s.color}};"></span>{{s.timer}}</span></div>
+              <p style="margin: 3px 0 0; font-size: 13px; opacity: 0.86;">{{s.task}}</p>
+            </div>
+          </article>
+        </sc-for>
+      </section>
+    </div>
+    <aside aria-label="Side panels, folded" style="position: sticky; top: 24px; display: flex; flex-direction: column; align-items: center; gap: 6px; box-sizing: border-box; width: 92px; padding: 10px 0; border-radius: 26px; background: var(--surface); box-shadow: 0 0 0 1px var(--line);">
+      <button type="button" aria-label="Open the notepad: 7 to-dos" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 12px 0 10px; border: 0; border-radius: 20px; background: transparent; color: var(--ink); cursor: pointer;">
+        <span style="position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--sunken);"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 26px; height: 26px;"><rect x="5" y="3.5" width="14" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect><path d="M9 9h6M9 13h6M9 17h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"></path></svg><span style="position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 11px; font-weight: 600;">7</span></span>
+        <span style="font-size: 12px; font-weight: 500; color: var(--muted);">To-dos</span>
+      </button>
+      <span aria-hidden="true" style="width: 40px; height: 1px; background: var(--line);"></span>
+      <button type="button" aria-label="Open the focus queue: {{elapsed}} on {{curName}}" style="position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 76px; padding: 12px 0 10px; border: 0; border-radius: 20px; background: transparent; color: {{miniColor}}; cursor: pointer;">
+        <span style="display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--sunken);"><svg viewBox="0 0 36 36" aria-hidden="true" style="width: 36px; height: 36px; transform: rotate(-90deg);"><circle cx="18" cy="18" r="14" fill="none" stroke="var(--line2)" stroke-width="3"></circle><circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-dasharray="{{miniDash}}"></circle></svg></span>
+        <span style="font-family: 'Geist Mono', monospace; font-size: 12px; font-variant-numeric: tabular-nums;">{{miniLabel}}</span>
+      </button>
+    </aside>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark","section":"Preview"},"moment":{"editor":"enum","options":["on track","over time","list open","break"],"default":"on track","section":"Preview"},"$preview":{"width":1200,"height":900}}'>
+class Component extends DCLogic {
+  componentDidMount() { this.clock = setInterval(() => this.setState({ tick: ((this.state && this.state.tick) || 0) + 1 }), 1000); }
+  componentWillUnmount() { clearInterval(this.clock); }
+  renderVals() {
+    const themes = {
+      dark: { bg: '#0a0a0c', surface: '#131316', sunken: '#1a1a1e', line: 'rgba(255, 255, 255, 0.07)', line2: 'rgba(255, 255, 255, 0.16)', ink: '#ededef', ink2: '#c4c4ca', muted: '#8e8e96', work: '#34d3b9', phone: '#ff8a4c', away: '#a99bff', high: '#ff6b6b', med: '#f2c94c', ring: 'rgba(52, 211, 185, 0.45)', warm: '#f5b83d' },
+      light: { bg: '#f6f6f4', surface: '#ffffff', sunken: '#efefec', line: 'rgba(17, 17, 19, 0.08)', line2: 'rgba(17, 17, 19, 0.18)', ink: '#111113', ink2: '#3a3a40', muted: '#696970', work: '#0e6e63', phone: '#c2410c', away: '#6d5bd0', high: '#c7362f', med: '#9a6b00', ring: 'rgba(14, 110, 99, 0.35)', warm: '#8f5a06' }
+    };
+    const st = this.state || {};
+    const t = themes[this.props.theme || 'dark'] || themes.dark;
+    const tick = st.tick || 0;
+    const moment = this.props.moment || 'on track';
+    const two = (n) => String(n).padStart(2, '0');
+    const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ':' + two(Math.floor(s / 60) % 60) : two(Math.floor(s / 60))) + ':' + two(s % 60);
+    const dur = (m) => (m >= 60 ? Math.floor(m / 60) + 'h' + (m % 60 ? ' ' + (m % 60) + 'm' : '') : m + 'm');
+    const priColor = { high: 'var(--high)', medium: 'var(--med)', low: 'var(--muted)', none: 'transparent; box-shadow: inset 0 0 0 1.5px var(--line2)' };
+    const BREAK = 5;
+    const PRESETS = [15, 25, 30, 45, 60, 90];
+    const defaults = [
+      { name: 'Problem set 3', plan: 30, pri: 'high' },
+      { name: 'CS 571 project demo', plan: 45, pri: 'high' },
+      { name: 'Email TA about lab grade', plan: 15, pri: 'medium' },
+      { name: 'Lab report outline', plan: 30, pri: 'none' }
+    ];
+    const listIsOpen = st.list != null ? st.list : moment === 'list open';
+    const breaks = st.breaks || [0, 5, 5, 5];
+    const plans = st.plans || defaults.map((x) => x.plan);
+    const tasks = defaults.map((x, k) => Object.assign({}, x, { plan: plans[k] }));
+    const i = Math.min(st.i || 0, tasks.length - 1);
+    const onBreak = st.onBreak != null ? st.onBreak : moment === 'break';
+    const base = st.base != null ? st.base : onBreak ? 48 : moment === 'over time' ? 40 * 60 + 18 : 18 * 60 + 5;
+    const paused = !!st.paused;
+    const elapsed = paused ? base : base + (tick - (st.mark || 0));
+    const cur = tasks[i];
+    const planS = onBreak ? (breaks[i + 1] || BREAK) * 60 : cur.plan * 60;
+    const over = Math.max(0, elapsed - planS);
+    const isOver = over > 0;
+    const next = tasks[i + 1];
+    const later = tasks.slice(i + 2);
+    const initBase = moment === 'break' ? 48 : moment === 'over time' ? 40 * 60 + 18 : 18 * 60 + 5;
+    const nowMin = 19 * 60 + 40 + Math.floor((initBase + tick) / 60);
+    const leftThis = Math.max(0, planS - elapsed) / 60;
+    const restTasks = tasks.slice(i + 1);
+    const restMin = restTasks.reduce((a, x, k) => a + x.plan + (k === 0 && onBreak ? 0 : breaks[i + 1 + k]), 0);
+    const endAt = Math.round(nowMin + leftThis + restMin);
+    const slip = (st.slipped || 0) + (onBreak ? 0 : Math.round(over / 60));
+    const fmtTime = (m) => { const h = Math.floor(m / 60) % 24; return ((h + 11) % 12 + 1) + ':' + two(m % 60) + (h >= 12 ? ' pm' : ' am'); };
+    const scale = Math.max(planS, elapsed);
+    const accent = onBreak ? 'var(--muted)' : paused ? 'var(--line2)' : 'var(--work)';
+    const C11 = 2 * Math.PI * 14;
+    const video = 'radial-gradient(480px 260px at 70% 28%, rgba(159, 183, 255, 0.2), transparent 70%), linear-gradient(180deg, #23262d, #121317)';
+    const seats = [
+      { name: 'You', initial: 'D', today: '2h 40m today', timer: clock(Math.min(elapsed, 5999)), task: onBreak ? 'On a break' : cur.name, color: onBreak ? '#8e8e96' : '#34d3b9', video: true },
+      { name: 'Sam', initial: 'S', today: '2h 48m today', timer: '24:10', task: 'Read chapter 7', color: '#34d3b9', video: true },
+      { name: 'Alex', initial: 'A', today: '1h 37m today', timer: '06:05', task: 'Flashcards, unit 4 · paused', color: '#ff8a4c', video: true },
+      { name: 'Jordan', initial: 'J', today: '45m today', timer: '12:40', task: 'Away', color: '#a99bff', video: false }
+    ].map((s) => Object.assign({}, s, { noVideo: !s.video, bg: s.video ? video : 'var(--surface)', ink: s.video ? '#ffffff' : 'var(--ink)' }));
+    const setPlan = (k, m) => { const p = plans.slice(); p[k] = m; this.setState({ plans: p, menu: null, list: listIsOpen }); };
+    const menuFor = (k) => PRESETS.map((m) => ({ label: dur(m), pick: () => setPlan(k, m), style: 'min-height: 32px; padding: 0 11px; border: 0; border-radius: 999px; font: 500 12px Geist Mono, monospace; cursor: pointer; ' + (tasks[k].plan === m ? 'background: var(--ink); color: var(--bg);' : 'background: var(--surface); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line);') }));
+    return {
+      t: t,
+      seats: seats,
+      onBreak: onBreak,
+      working: !onBreak,
+      isOver: isOver && !onBreak,
+      elapsed: clock(elapsed),
+      overLabel: '+' + clock(over) + ' over',
+      planLabel: onBreak ? 'of a ' + (breaks[i + 1] || BREAK) + 'm break' : 'of ' + dur(cur.plan) + ' planned',
+      curPlan: dur(cur.plan) + ' ▾',
+      curName: cur.name,
+      curColor: priColor[cur.pri],
+      hasNext: !!next,
+      isLast: !next,
+      nextName: next ? next.name : '',
+      nextPlan: next ? dur(next.plan) + ' ▾' : '',
+      nextColor: next ? priColor[next.pri] : '',
+      laterNote: later.length ? 'then ' + later.length + ' more · click to see them all' : 'last one on your list',
+      nextPlanBare: next ? dur(next.plan) : '',
+      listOpen: listIsOpen,
+      listClosed: !listIsOpen,
+      listLine: listIsOpen ? 'var(--line2)' : 'var(--line)',
+      openList: () => this.setState({ list: true, menu: null }),
+      closeList: () => this.setState({ list: false, menu: null }),
+      rest: (() => { const out = []; restTasks.forEach((x, k) => { const j = i + 1 + k; if (!(k === 0 && onBreak)) { const bk = 'b' + j; const b = breaks[j]; out.push({ isTask: false, isBreak: true, before: x.name, label: b ? b + 'm break' : 'no break', isOpen: st.menu === bk, open: () => this.setState({ menu: st.menu === bk ? null : bk }), menu: [0, 5, 10, 15, 20, 30, 45, 60].map((m) => ({ label: m ? m + 'm' : 'None', pick: () => { const bb = breaks.slice(); bb[j] = m; this.setState({ breaks: bb, menu: null }); }, style: 'min-height: 32px; padding: 0 11px; border: 0; border-radius: 999px; font: 500 12px Geist Mono, monospace; cursor: pointer; ' + (b === m ? 'background: var(--ink); color: var(--bg);' : 'background: var(--surface); color: var(--ink2); box-shadow: inset 0 0 0 1px var(--line);') })) }); } out.push({ isTask: true, isBreak: false, n: k + 1, name: x.name, color: priColor[x.pri], plan: dur(x.plan) + ' ▾', weight: k === 0 ? 600 : 400, isOpen: st.menu === 'r' + j, open: () => this.setState({ menu: st.menu === 'r' + j ? null : 'r' + j }), menu: menuFor(j) }); }); return out; })(),
+      restTotal: dur(restMin) + ' left after this, breaks included',
+      endTime: fmtTime(endAt),
+      endColor: slip > 0 ? 'var(--warm)' : 'var(--ink)',
+      endBg: slip > 0 ? 'color-mix(in srgb, var(--warm) 9%, transparent)' : 'color-mix(in srgb, var(--work) 8%, transparent)',
+      endLine: slip > 0 ? 'color-mix(in srgb, var(--warm) 30%, transparent)' : 'color-mix(in srgb, var(--work) 22%, transparent)',
+      notSlipping: !(slip > 0),
+      leftCount: restTasks.length + 1 + ' tasks left',
+      planMark: (planS / scale * 100).toFixed(1) + '%',
+      fillOfPlan: (Math.min(elapsed, planS) / planS * 100).toFixed(1) + '%',
+      accent: accent,
+      endLabel: 'Done around ' + fmtTime(endAt),
+      slipLabel: '+' + slip + 'm from running over',
+      slipping: slip > 0,
+      menuCur: st.menu === 'cur',
+      menuNext: st.menu === 'next',
+      curMenu: menuFor(i),
+      nextMenu: next ? menuFor(i + 1) : [],
+      openCur: () => this.setState({ menu: st.menu === 'cur' ? null : 'cur' }),
+      openNext: () => this.setState({ menu: st.menu === 'next' ? null : 'next' }),
+      miniDash: (C11 * Math.min(1, elapsed / planS)).toFixed(1) + ' ' + C11.toFixed(1),
+      miniColor: isOver && !onBreak ? 'var(--warm)' : accent,
+      miniLabel: isOver && !onBreak ? '+' + Math.ceil(over / 60) + 'm' : Math.floor(elapsed / 60) + 'm',
+      doneCount: (i + (onBreak ? 1 : 0) + 1) + ' done today',
+      done: () => this.setState({ slipped: slip, onBreak: true, base: 0, mark: tick, paused: false, menu: null }),
+      skip: () => this.setState({ onBreak: false, i: Math.min(i + 1, tasks.length - 1), base: 0, mark: tick, paused: false, menu: null }),
+      pause: () => (paused ? this.setState({ paused: false, base: elapsed, mark: tick }) : this.setState({ paused: true, base: elapsed })),
+      pauseLabel: paused ? 'Resume' : 'Pause'
+    };
+  }
+}
+</script>
+</body>
+</html>

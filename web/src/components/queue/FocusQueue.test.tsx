@@ -1,0 +1,256 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
+import { toast } from "sonner";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { App } from "@/App";
+import { WIDE_QUERY } from "@/hooks/useMediaQuery";
+import { OFF_QUEUE } from "@/lib/focusQueue";
+import type { FocusQueue, FocusStatus, TodoItem, Todos } from "@/lib/types";
+import { answer, serveApi, type Route } from "@/test/fakeApi";
+import { FakeEventSource } from "@/test/fakeStream";
+import { OWNER, makeFocus, makeSeat, makeSnapshot } from "@/test/fixtures";
+
+vi.mock("@/lib/navigation", () => ({ loadPage: vi.fn() }));
+
+const realMatchMedia = window.matchMedia;
+const item = (id: string, text: string, priority: TodoItem["priority"], plan = 0, rest = 5): TodoItem => ({
+  id,
+  text,
+  seconds: 0,
+  done_at: null,
+  priority,
+  plan_minutes: plan,
+  break_minutes: rest,
+});
+const LIST: Todos = {
+  current: null,
+  open: [item("t1", "Lab report outline", "none"), item("t2", "Problem set 3", "high"), item("t3", "Email TA about lab grade", "medium"), item("t4", "CS 571 project demo", "high")],
+  done: [],
+};
+const TIMED: Todos = { ...LIST, open: [item("t1", "Lab report outline", "none", 30), item("t2", "Problem set 3", "high", 30), item("t3", "Email TA about lab grade", "medium", 15), item("t4", "CS 571 project demo", "high", 45, 10)] };
+
+function openQueue(focus: Partial<FocusStatus>, routes: Record<string, Route> = {}) {
+  window.matchMedia = (asked: string) => ({ ...realMatchMedia(asked), matches: asked === WIDE_QUERY });
+  window.localStorage.setItem("dayanpi.room-panel", "queue");
+  const sent = serveApi({ "GET /api/me": answer({ user: OWNER }), "GET /api/focus": answer({ segments: [] }), ...routes });
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  const send = (changes: Partial<FocusStatus>) => FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus({ todos: LIST, ...focus, ...changes })), room: { seats: [makeSeat()] } });
+  send({});
+  return { sent, send, user: userEvent.setup() };
+}
+
+const running = (changes: Partial<FocusQueue>): FocusQueue => ({ ...OFF_QUEUE, phase: "task", task_id: "t2", elapsed_s: 0, started_at: Date.now() / 1000 - 60, ...changes });
+const panelOf = () => screen.findByRole("complementary", { name: "Focus queue" });
+
+beforeEach(() => {
+  vi.stubGlobal("EventSource", FakeEventSource);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  window.matchMedia = realMatchMedia;
+  window.localStorage.clear();
+  toast.dismiss();
+});
+
+it("starts empty, then asks for a time for every to-do in the notepad's order before Start unlocks", async () => {
+  const replies = { "PATCH /api/todos/t2": answer({ todos: { ...LIST, open: LIST.open.map((entry) => (entry.id === "t2" ? { ...entry, plan_minutes: 90 } : entry)) } }) };
+  const { sent, user } = openQueue({}, replies);
+  const panel = await panelOf();
+  expect(within(panel).getByText("Work through your list")).toBeInTheDocument();
+  expect(within(panel).getByText("4 to-dos on your notepad")).toBeInTheDocument();
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+
+  const rows = within(within(panel).getByRole("list", { name: "Your queue" })).getAllByRole("listitem");
+  const names = rows.map((row) => row.querySelector(".queue-name")?.textContent).filter((name) => name != null);
+  expect(names).toEqual(["Problem set 3", "CS 571 project demo", "Email TA about lab grade", "Lab report outline"]);
+  expect(within(panel).getByText("0 of 4 set")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Set 4 more times to start" })).toBeDisabled();
+  expect(within(panel).getByRole("button", { name: "Break before CS 571 project demo: 5m break" })).toBeInTheDocument();
+
+  const field = within(panel).getByRole("textbox", { name: "Time for Problem set 3, hours and minutes" });
+  await user.type(field, "1:30");
+  expect(within(panel).getByText("1 of 4 set")).toBeInTheDocument(); // counts before it's saved
+  await user.tab();
+  expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ plan_minutes: 90 });
+  await waitFor(() => expect(field).toHaveValue("1:30"));
+});
+
+it("picks a time from the list, sets a break, and starts at the top once every time is set", async () => {
+  const started = { queue: running({}), todos: { ...TIMED, current: "t2" } };
+  const withDemo = { ...TIMED, open: TIMED.open.map((entry) => (entry.id === "t4" ? { ...entry, plan_minutes: 60 } : entry)) };
+  const routes = {
+    "PATCH /api/todos/t4": answer({ todos: withDemo }),
+    "POST /api/queue": answer(started),
+  };
+  const { sent, user } = openQueue({ todos: TIMED }, routes);
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+  expect(within(panel).getByText("4 of 4 set")).toBeInTheDocument();
+  expect(within(panel).getByText("All done around · 2h 20m with breaks")).toBeInTheDocument();
+
+  await user.click(within(panel).getByRole("button", { name: "Pick a time for CS 571 project demo" }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "1h" }));
+  expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ plan_minutes: 60 });
+  await user.click(within(panel).getByRole("button", { name: "Break before CS 571 project demo: 10m break" }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "No break" }));
+  expect(sent.filter((request) => request.method === "PATCH").at(-1)?.body).toEqual({ break_minutes: 0 });
+
+  await user.click(within(panel).getByRole("button", { name: "Start focus queue" }));
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "start", id: "t2" });
+  expect(await within(panel).findByText("Working on")).toBeInTheDocument();
+});
+
+it("runs a task on a stopwatch against its time, and Done goes on to what's next", async () => {
+  const { sent, user } = openQueue(
+    { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 18 * 60 + 5 }) },
+    { "POST /api/queue": answer({ queue: { ...running({}), phase: "break", task_id: null, elapsed_s: 0 }, todos: { ...TIMED, open: TIMED.open.filter((entry) => entry.id !== "t2") } }) },
+  );
+  const panel = await panelOf();
+  expect(within(panel).getByText("Problem set 3")).toHaveClass("queue-task");
+  expect(within(panel).getByRole("timer")).toHaveTextContent("18:05");
+  expect(within(panel).getByText("of 30m planned")).toBeInTheDocument();
+  expect(within(panel).getByText("4 tasks left")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Next: CS 571 project demo. Show everything left" })).toHaveTextContent("45m");
+  expect(within(panel).getByText("then 2 more · click to see them all")).toBeInTheDocument();
+
+  await user.click(within(panel).getByRole("button", { name: "Done" }));
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "done", next: "t4" });
+  expect(await within(panel).findByText("Stretch, get water")).toBeInTheDocument();
+  expect(within(panel).getByText("of a 10m break")).toBeInTheDocument();
+});
+
+it("turns amber past its time and pushes All done around later", async () => {
+  openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 40 * 60 + 18 }) });
+  const panel = await panelOf();
+  expect(within(panel).getByRole("timer")).toHaveAttribute("data-over");
+  expect(within(panel).getByText("+10:18 over")).toBeInTheDocument();
+  expect(within(panel).getByText("+10m from running over")).toBeInTheDocument();
+  expect(panel.querySelector(".queue-end")).toHaveAttribute("data-slip");
+});
+
+it("pauses at once and says so, then resumes", async () => {
+  const { sent, user } = openQueue(
+    { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 300 }) },
+    { "POST /api/queue": (body) => answer({ queue: running({ elapsed_s: 300, paused: (body as { action: string }).action === "pause" }), todos: TIMED })(body) },
+  );
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Pause" }));
+  expect(within(panel).getByRole("button", { name: "Resume" })).toBeInTheDocument();
+  expect(within(panel).getByText("Paused · of 30m planned")).toBeInTheDocument();
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "pause" });
+  await user.click(within(panel).getByRole("button", { name: "Resume" }));
+  expect(sent.filter((request) => request.path === "/api/queue").at(-1)?.body).toEqual({ action: "resume" });
+});
+
+it("opens everything left with its times and breaks, and closes again on a click anywhere else", async () => {
+  const { sent, user } = openQueue(
+    { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 60 }) },
+    { "PATCH /api/todos/t3": answer({ todos: TIMED }) },
+  );
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Next: CS 571 project demo. Show everything left" }));
+  const rest = within(panel).getByRole("list", { name: "Everything left" });
+  expect(within(rest).getAllByRole("textbox").map((box) => box.getAttribute("aria-label"))).toEqual([
+    "Time for CS 571 project demo, hours and minutes",
+    "Time for Email TA about lab grade, hours and minutes",
+    "Time for Lab report outline, hours and minutes",
+  ]);
+  expect(within(rest).getByRole("button", { name: "Break before CS 571 project demo: 10m break" })).toBeInTheDocument();
+  expect(within(panel).getByText("1h 50m left after this, breaks included · click anywhere to close")).toBeInTheDocument();
+  await user.click(within(rest).getByRole("button", { name: "Pick a time for Email TA about lab grade" }));
+  await user.click(await screen.findByRole("menuitemradio", { name: "20m" }));
+  expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ plan_minutes: 20 });
+  expect(within(panel).getByRole("list", { name: "Everything left" })).toBeInTheDocument(); // picking didn't close it
+
+  await user.click(within(panel).getByRole("timer"));
+  expect(within(panel).queryByRole("list", { name: "Everything left" })).toBeNull();
+});
+
+it("takes a to-do added mid-queue in its place, and leaves it out of the end time until it has one", async () => {
+  const added = item("t5", "Quiz review", "high");
+  const { send } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 60 }) });
+  const panel = await panelOf();
+  send({ todos: { ...TIMED, current: "t2", open: [...TIMED.open, added] }, queue: running({ elapsed_s: 61 }) });
+  expect(await within(panel).findByText("5 tasks left · +1 without a time")).toBeInTheDocument();
+  expect(within(panel).getByText("then 3 more · click to see them all")).toBeInTheDocument();
+});
+
+it("asks for the next one's time on the break when it has none, and only then starts it", async () => {
+  const untimed = { ...TIMED, open: [item("t5", "Quiz review", "high", 0, 0), ...TIMED.open.slice(1)] };
+  const { sent, user } = openQueue(
+    { todos: untimed, queue: { ...running({}), phase: "break", task_id: null, elapsed_s: 4 } },
+    { "PATCH /api/todos/t5": answer({ todos: { ...untimed, open: [{ ...untimed.open[0], plan_minutes: 25 }, ...untimed.open.slice(1)] } }), "POST /api/queue": answer({ queue: running({ task_id: "t5" }), todos: untimed }) },
+  );
+  const panel = await panelOf();
+  expect(within(panel).getByText("How long will “Quiz review” take?")).toBeInTheDocument();
+  expect(within(panel).getByRole("button", { name: "Start next" })).toBeDisabled();
+  await user.type(within(panel).getByRole("textbox", { name: "Time for Quiz review, hours and minutes" }), "25");
+  expect(within(panel).getByRole("button", { name: "Start next" })).toBeEnabled();
+  await user.click(within(panel).getByRole("button", { name: "Start next" }));
+  expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ plan_minutes: 25 });
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "start", id: "t5" });
+});
+
+it("sums the queue up at the end, and starts a new one or closes it", async () => {
+  const done: FocusQueue = {
+    ...OFF_QUEUE,
+    phase: "done",
+    started_at: 1_800_000_000,
+    ended_at: 1_800_007_660,
+    break_s: 900,
+    finished: [
+      { id: "t2", text: "Problem set 3", priority: "high", plan_minutes: 30, spent_s: 41 * 60 },
+      { id: "t4", text: "CS 571 project demo", priority: "high", plan_minutes: 45, spent_s: 42 * 60 },
+    ],
+  };
+  const { sent, user } = openQueue({ todos: TIMED, queue: done }, { "POST /api/queue": answer({ queue: OFF_QUEUE, todos: TIMED }) });
+  const panel = await panelOf();
+  expect(within(panel).getByText("All done")).toBeInTheDocument();
+  expect(within(panel).getByText("2 tasks, start to finish")).toBeInTheDocument();
+  expect(within(panel).getByText("1:23:00")).toBeInTheDocument();
+  const stats = panel.querySelector(".queue-stats") as HTMLElement;
+  expect(stats).toHaveTextContent("Planned1h 15mOver+8mBreaks15m");
+  const report = within(within(panel).getByRole("list", { name: "Each task" })).getAllByRole("listitem");
+  expect(report.map((row) => row.textContent)).toEqual(["Problem set 3+11m41m", "CS 571 project demo−3m42m"]);
+  expect(report[0]).toHaveAttribute("data-over");
+
+  await user.click(within(panel).getByRole("button", { name: "New queue" }));
+  expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "close" });
+  expect(await within(panel).findByText("4 of 4 set")).toBeInTheDocument(); // straight into setting up the next one
+});
+
+it("folds to a FocusQ button with the running task's ring, and the head switches between the two", async () => {
+  const { user } = openQueue({ todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 18 * 60 + 5 }) });
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Open the notepad" }));
+  expect(await screen.findByRole("complementary", { name: "Notepad" })).toBeInTheDocument();
+  expect(window.localStorage.getItem("dayanpi.room-panel")).toBe("notepad");
+  await user.click(screen.getByRole("button", { name: "Fold the notepad" }));
+  const queueButton = screen.getByRole("button", { name: "Open the focus queue: 18:05 on Problem set 3" });
+  expect(queueButton).toHaveTextContent("18m");
+  await user.click(queueButton);
+  expect(await panelOf()).not.toHaveClass("rail-collapsed");
+  expect(window.localStorage.getItem("dayanpi.room-panel")).toBe("queue");
+});
+
+it("opens as a sheet next to the notepad below 1280 px", async () => {
+  window.localStorage.setItem("dayanpi.room-panel", "queue");
+  serveApi({ "GET /api/me": answer({ user: OWNER }), "GET /api/focus": answer({ segments: [] }) });
+  render(
+    <MemoryRouter initialEntries={["/"]}>
+      <App />
+    </MemoryRouter>,
+  );
+  FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus({ todos: TIMED })), room: { seats: [makeSeat()] } });
+  const user = userEvent.setup();
+  expect(screen.queryByRole("complementary", { name: "Focus queue" })).toBeNull();
+  await user.click(await screen.findByRole("button", { name: "Focus queue" }));
+  const sheet = await screen.findByRole("dialog", { name: "Focus queue" });
+  expect(within(sheet).getByText("Work through your list")).toBeInTheDocument();
+});

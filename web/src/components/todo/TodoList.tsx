@@ -5,7 +5,7 @@ import { riseDelay } from "@/components/shared/rise";
 import { AllDone } from "@/components/todo/AllDone";
 import { TodoRow } from "@/components/todo/TodoRow";
 import { useTodos } from "@/hooks/useTodos";
-import { NEW_TODO_ID, TODO_TEXT_MAX } from "@/lib/todos";
+import { NEW_TODO_ID, TODO_TEXT_MAX, orderByPriority } from "@/lib/todos";
 import type { FocusState, TodoItem, Todos } from "@/lib/types";
 
 interface TodoListProps {
@@ -14,7 +14,8 @@ interface TodoListProps {
   now: number;
 }
 
-// Desk's to-do list, on the page next to Apps: open rows, the Done ones under them, and the add box at the bottom.
+// Desk's to-do list, on the page next to Apps: open rows (high to none, like the notepad and the focus queue), the Done
+// ones under them, and the add box at the bottom.
 // Checked rows slide between the two lists and the rest close up behind them (Motion layout, the "layout" spring).
 export function TodoList({ todos: streamed, state, now }: TodoListProps) {
   const { todos, addTodo, changeTodo, deleteTodo } = useTodos(streamed, now);
@@ -92,7 +93,7 @@ export function TodoList({ todos: streamed, state, now }: TodoListProps) {
       </div>
       <ul className="todo-list" aria-label="To-do">
         <AnimatePresence mode="popLayout" initial={false}>
-          {todos.open.map((item) => showRow(item, false))}
+          {orderByPriority(todos.open).map((item) => showRow(item, false))}
         </AnimatePresence>
       </ul>
       {finished && <AllDone />}

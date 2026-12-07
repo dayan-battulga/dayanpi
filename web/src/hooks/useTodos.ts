@@ -1,5 +1,5 @@
 import { useHeldReply } from "@/hooks/useHeldReply";
-import { applyTodoChange, removeTodo, sendTodo, type TodoChange } from "@/lib/todos";
+import { applyTodoChange, moveTodo, removeTodo, sendTodo, type TodoChange } from "@/lib/todos";
 import type { Todos } from "@/lib/types";
 
 const NO_TODOS: Todos = { current: null, open: [], done: [] };
@@ -8,6 +8,7 @@ export interface TodoEditor {
   todos: Todos;
   addTodo: (text: string) => Promise<string | null>; // the new to-do's id, null when the Pi didn't take it
   changeTodo: (id: string, change: TodoChange) => void;
+  moveTodo: (id: string, before: string | null) => void; // in front of another to-do, or last
   deleteTodo: (id: string) => void;
 }
 
@@ -31,8 +32,11 @@ export function useTodos(streamed: Todos | undefined, now: number): TodoEditor {
   const changeTodo = (id: string, change: TodoChange) => {
     void sendChange(applyTodoChange(todos, id, change, now), "PATCH", `/api/todos/${id}`, change, "Couldn't save that change");
   };
+  const sendMove = (id: string, before: string | null) => {
+    void sendChange(moveTodo(todos, id, before), "POST", `/api/todos/${id}/move`, { before }, "Couldn't move that to-do");
+  };
   const deleteTodo = (id: string) => {
     void sendChange(removeTodo(todos, id), "DELETE", `/api/todos/${id}`, undefined, "Couldn't delete that to-do");
   };
-  return { todos, addTodo, changeTodo, deleteTodo };
+  return { todos, addTodo, changeTodo, moveTodo: sendMove, deleteTodo };
 }

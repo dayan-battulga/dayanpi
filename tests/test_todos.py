@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from dayanpi.focus.todos import SAVE_EVERY_S, TODOS_MAX, NotepadSetting, TodoList, TodoListFull, hide_priorities
+from dayanpi.focus.todos import SAVE_EVERY_S, TODOS_MAX, NotepadSetting, TodoList, TodoListFull, hide_own_fields
 from dayanpi.focus.tracker import MAX_STEP_S, FocusLog
 
 NOON = datetime(2026, 11, 15, 12, 0).timestamp()
@@ -185,13 +185,45 @@ def test_to_dos_saved_before_priorities_load_as_none(tmp_path):
     assert (listed["current"], listed["open"][0]["priority"]) == ("a", "none")
 
 
-def test_someone_elses_view_of_a_list_has_no_priorities(tmp_path):
+def test_someone_elses_view_of_a_list_has_no_priorities_or_queue_times(tmp_path):
     todos = make_list(tmp_path)
-    todos.change(todos.add("demo", NOON)["id"], NOON, priority="high")
+    todos.change(todos.add("demo", NOON)["id"], NOON, priority="high", plan_minutes=45, break_minutes=10)
     todos.change(todos.add("lab", NOON)["id"], NOON, done=True)
-    hidden = hide_priorities(todos.snapshot(NOON + 1))
-    assert all("priority" not in item for item in hidden["open"] + hidden["done"])
+    hidden = hide_own_fields(todos.snapshot(NOON + 1))
+    assert all(not {"priority", "plan_minutes", "break_minutes"} & set(item) for item in hidden["open"] + hidden["done"])
     assert [item["text"] for item in hidden["open"] + hidden["done"]] == ["demo", "lab"]
+
+
+def test_queue_times_start_unset_with_a_5_minute_break_and_survive_a_restart(tmp_path):
+    todos = make_list(tmp_path)
+    item = todos.add("problem set", NOON)
+    assert (item["plan_minutes"], item["break_minutes"]) == (0, 5)
+    assert todos.change(item["id"], NOON + 1, plan_minutes=90, break_minutes=0)
+    [kept] = make_list(tmp_path).snapshot(NOON + 2)["open"]
+    assert (kept["plan_minutes"], kept["break_minutes"]) == (90, 0)
+
+
+def test_to_dos_saved_before_queue_times_load_unset(tmp_path):
+    (tmp_path / "todos.json").write_text(json.dumps({"current": None, "items": [{"id": "a", "text": "old", "created_at": NOON, "priority": "high"}]}))
+    [item] = make_list(tmp_path).snapshot(NOON + 1)["open"]
+    assert (item["plan_minutes"], item["break_minutes"]) == (0, 5)
+
+
+def test_move_puts_a_to_do_before_another_or_last_and_keeps_it(tmp_path):
+    todos = make_list(tmp_path)
+    first, second, third = (todos.add(text, NOON)["id"] for text in ("one", "two", "three"))
+    texts = lambda listed: [item["text"] for item in listed.snapshot(NOON + 5)["open"]]  # noqa: E731
+    assert todos.move(third, first, NOON + 1)
+    assert texts(todos) == ["three", "one", "two"]
+    assert todos.move(third, None, NOON + 2)
+    assert texts(todos) == ["one", "two", "three"]
+    assert todos.move(second, second, NOON + 3), "in front of itself is where it is"
+    assert texts(todos) == ["one", "two", "three"]
+    assert not todos.move("gone", first, NOON + 4)
+    assert not todos.move(first, "gone", NOON + 4)
+    assert texts(todos) == ["one", "two", "three"]
+    todos.move(first, None, NOON + 4)
+    assert texts(make_list(tmp_path)) == ["two", "three", "one"]
 
 
 def test_the_notepad_shows_every_priority_until_one_is_switched_off(tmp_path):

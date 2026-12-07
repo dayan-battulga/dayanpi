@@ -37,6 +37,31 @@ export interface TodoItem {
   seconds: number;
   done_at: number | null;
   priority?: Priority; // your own list only (never someone else's); missing means none
+  plan_minutes?: number; // your own only: the focus queue's planned time, 0 while there's none
+  break_minutes?: number; // your own only: the queue's break before this one
+}
+
+export type QueuePhase = "off" | "task" | "break" | "done";
+
+// One task the focus queue finished, for its summary (focus/queue.py keeps a copy, so it outlives the to-do).
+export interface QueueFinished {
+  id: string;
+  text: string;
+  priority: Priority;
+  plan_minutes: number;
+  spent_s: number;
+}
+
+// Where your focus queue is (focus/queue.py). What's left isn't here: it's your open to-dos in the notepad's order.
+export interface FocusQueue {
+  phase: QueuePhase;
+  task_id: string | null; // the to-do on the stopwatch, while phase is "task"
+  elapsed_s: number | null; // into the running task or break, pauses left out
+  paused: boolean;
+  started_at: number | null;
+  ended_at: number | null;
+  break_s: number; // breaks taken, not counting one that's running
+  finished: QueueFinished[];
 }
 
 export interface Todos {
@@ -96,6 +121,7 @@ export interface FocusStatus {
   sharing?: Sharing; // what the room sees of this desk (Settings → Share with the room)
   goal_minutes?: number | null; // your daily focus goal (Settings → Profile), null when off; never anyone else's
   notepad?: Record<Priority, boolean>; // which priorities the Room's notepad shows (Settings → To-dos)
+  queue?: FocusQueue; // your own focus queue; never anyone else's
 }
 
 // Settings → Share with the room. Status (the state and its timer) always shows, so it isn't a switch.

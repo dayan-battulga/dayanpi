@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { applyTodoChange, describeShown, listNotepad, SHOW_EVERY_PRIORITY } from "@/lib/todos";
+import { applyTodoChange, describeShown, listNotepad, moveTodo, orderByPriority, SHOW_EVERY_PRIORITY } from "@/lib/todos";
 import type { Todos } from "@/lib/types";
 
 const TODOS: Todos = {
@@ -40,4 +40,21 @@ it("says which priorities the notepad shows", () => {
 it("guesses a priority change right away", () => {
   expect(applyTodoChange(TODOS, "c", { priority: "high" }, 0).open.find((item) => item.id === "c")?.priority).toBe("high");
   expect(applyTodoChange(TODOS, "d", { text: "Demo day" }, 0).open.find((item) => item.id === "d")?.priority).toBe("high");
+});
+
+it("orders open to-dos high to none, each priority in the list's own order", () => {
+  expect(orderByPriority(TODOS.open).map((item) => item.id)).toEqual(["d", "f", "b", "a", "e", "c"]);
+});
+
+it("guesses a move the way the Pi makes it: in front of another to-do, or last", () => {
+  const ids = (todos: Todos) => todos.open.map((item) => item.id);
+  expect(ids(moveTodo(TODOS, "f", "d"))).toEqual(["a", "b", "c", "f", "d", "e"]);
+  expect(ids(moveTodo(TODOS, "a", null))).toEqual(["b", "c", "d", "e", "f", "a"]);
+  expect(moveTodo(TODOS, "a", "a")).toBe(TODOS);
+  expect(moveTodo(TODOS, "g", null)).toBe(TODOS); // a done one isn't in the open order
+});
+
+it("guesses a change to the focus queue's times", () => {
+  const timed = applyTodoChange(TODOS, "b", { plan_minutes: 45, break_minutes: 0 }, 0).open.find((item) => item.id === "b");
+  expect([timed?.plan_minutes, timed?.break_minutes, timed?.priority]).toEqual([45, 0, "medium"]);
 });

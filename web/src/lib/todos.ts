@@ -26,6 +26,8 @@ export interface TodoChange {
   done?: boolean;
   current?: boolean;
   priority?: Priority;
+  plan_minutes?: number; // the focus queue's planned time; 0 takes it off
+  break_minutes?: number; // the queue's break before this one
 }
 
 // focus/todos.py's PRIORITIES, in the notepad's order, with the chip's and the menu's words.
@@ -39,6 +41,14 @@ export const SHOW_EVERY_PRIORITY: Record<Priority, boolean> = { high: true, medi
 const PRIORITY_WORDS: Record<Priority, string> = { high: "high", medium: "medium", low: "low", none: "no" };
 
 const readPriority = (item: TodoItem): Priority => item.priority ?? "none";
+const rankPriority = (item: TodoItem) => PRIORITIES.findIndex((entry) => entry.value === readPriority(item));
+
+// Open to-dos the way every list shows them, and the focus queue runs them: high to none, each priority in the list's
+// own order (which dragging on the notepad changes).
+export function orderByPriority(items: TodoItem[]): TodoItem[] {
+  const ordered = [...items].sort((first, second) => rankPriority(first) - rankPriority(second));
+  return ordered;
+}
 
 export interface NotepadList {
   current: TodoItem | null; // what you're working on, always first
@@ -48,10 +58,7 @@ export interface NotepadList {
 // The Room's notepad: what you're working on, then your other open to-dos, high first and none last (each group in the
 // list's own order). Only the priorities you show, plus the ones you just added from the notepad (kept).
 export function listNotepad(todos: Todos, shown: Record<Priority, boolean>, kept: string[]): NotepadList {
-  const rank = (item: TodoItem) => PRIORITIES.findIndex((entry) => entry.value === readPriority(item));
-  const rows = todos.open
-    .filter((item) => item.id !== todos.current && (shown[readPriority(item)] || kept.includes(item.id)))
-    .sort((first, second) => rank(first) - rank(second));
+  const rows = orderByPriority(todos.open.filter((item) => item.id !== todos.current && (shown[readPriority(item)] || kept.includes(item.id))));
   const listed = { current: todos.open.find((item) => item.id === todos.current) ?? null, rows };
   return listed;
 }
@@ -77,7 +84,14 @@ export function applyTodoChange(todos: Todos, id: string, change: TodoChange, no
   let next = todos;
   if (item != null) {
     const doneAt = change.done === undefined ? item.done_at : change.done ? (item.done_at ?? now) : null;
-    const edited = { ...item, text: change.text ?? item.text, done_at: doneAt, priority: change.priority ?? item.priority };
+    const edited = {
+      ...item,
+      text: change.text ?? item.text,
+      done_at: doneAt,
+      priority: change.priority ?? item.priority,
+      plan_minutes: change.plan_minutes ?? item.plan_minutes,
+      break_minutes: change.break_minutes ?? item.break_minutes,
+    };
     const replaceIn = (list: TodoItem[]) => (list.some((entry) => entry.id === id) ? list.map((entry) => (entry.id === id ? edited : entry)) : [...list, edited]);
     const without = (list: TodoItem[]) => list.filter((entry) => entry.id !== id);
     let current = todos.current;
@@ -89,6 +103,18 @@ export function applyTodoChange(todos: Todos, id: string, change: TodoChange, no
       current = null;
     }
     next = { current, open: doneAt == null ? replaceIn(todos.open) : without(todos.open), done: doneAt == null ? without(todos.done) : replaceIn(todos.done) };
+  }
+  return next;
+}
+
+// Dragging on the notepad, the way focus/todos.py's move() does it: in front of another to-do, or last (null).
+export function moveTodo(todos: Todos, id: string, before: string | null): Todos {
+  const item = todos.open.find((entry) => entry.id === id);
+  let next = todos;
+  if (item != null && before !== id) {
+    const without = todos.open.filter((entry) => entry.id !== id);
+    const at = before == null ? -1 : without.findIndex((entry) => entry.id === before);
+    next = { ...todos, open: at < 0 ? [...without, item] : [...without.slice(0, at), item, ...without.slice(at)] };
   }
   return next;
 }

@@ -64,49 +64,63 @@
             "text": "Problem set 3",
             "seconds": 2280,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t2",
             "text": "Lab report outline",
             "seconds": 720,
             "done_at": null,
-            "priority": "medium"
+            "priority": "medium",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t5",
             "text": "Read chapter 8",
             "seconds": 0,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t6",
             "text": "CS 571 project demo",
             "seconds": 0,
             "done_at": null,
-            "priority": "high"
+            "priority": "high",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t7",
             "text": "Buy Mom’s bday gift",
             "seconds": 0,
             "done_at": null,
-            "priority": "low"
+            "priority": "low",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t8",
             "text": "Quiz review",
             "seconds": 300,
             "done_at": null,
-            "priority": "medium"
+            "priority": "medium",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t9",
             "text": "Email TA about lab grade",
             "seconds": 0,
             "done_at": null,
-            "priority": "high"
+            "priority": "high",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ],
         "done": [
@@ -115,7 +129,9 @@
             "text": "Review lecture 18 notes",
             "seconds": 1500,
             "done_at": 1794868800,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ]
       },
@@ -139,6 +155,16 @@
         "medium": true,
         "low": true,
         "none": true
+      },
+      "queue": {
+        "phase": "off",
+        "task_id": null,
+        "elapsed_s": null,
+        "paused": false,
+        "started_at": null,
+        "ended_at": null,
+        "break_s": 0,
+        "finished": []
       }
     },
     "room": {

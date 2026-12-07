@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useFrame } from "@/components/frame/Frame";
-import { NotepadSheet } from "@/components/room/Notepad";
+import { NotepadSheet, QueueSheet } from "@/components/room/Notepad";
 import { TalkControl } from "@/components/room/TalkControl";
 import { PeekDialog } from "@/components/room/PeekDialog";
 import { AloneSeat, EmptySeat, SeatCard, type SeatTalk } from "@/components/room/SeatCard";
@@ -76,6 +76,7 @@ export function RoomPage() {
           </div>
           <div className="room-actions">
             {!wide && <NotepadSheet focus={focus} now={now} />}
+            {!wide && <QueueSheet focus={focus} now={now} receivedAt={receivedAt} />}
             <TalkControl talk={talk} targetName={listener?.name ?? null} />
           </div>
         </section>

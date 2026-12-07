@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
@@ -83,15 +83,16 @@ it("folds to a strip with a count, and remembers it", async () => {
   sizeWindow(WIDE_QUERY);
   const { user } = openRoom();
   await user.click(within(await screen.findByRole("complementary", { name: "Notepad" })).getByRole("button", { name: "Fold the notepad" }));
-  const strip = screen.getByRole("complementary", { name: "Notepad" });
+  const strip = screen.getByRole("complementary", { name: "Notepad and focus queue" });
   expect(strip).toHaveClass("rail-collapsed");
-  expect(within(strip).getByRole("button", { name: "Open the notepad: 6 to-dos" })).toHaveTextContent("6");
+  expect(within(strip).getByRole("button", { name: "Open the notepad: 6 to-dos" })).toHaveTextContent("6To-dos");
   expect(window.localStorage.getItem("dayanpi.notepad")).toBe("collapsed");
 
   cleanup();
   openRoom();
-  const reopened = await screen.findByRole("complementary", { name: "Notepad" });
-  expect(within(reopened).getAllByRole("button")).toHaveLength(1); // the to-do button opens it: no second open button
+  const reopened = await screen.findByRole("complementary", { name: "Notepad and focus queue" });
+  // Two labeled apps, each opening its own panel: no separate open button.
+  expect(within(reopened).getAllByRole("button").map((button) => button.textContent)).toEqual(["6To-dos", "FocusQ"]);
   await user.click(within(reopened).getByRole("button", { name: "Open the notepad: 6 to-dos" }));
   expect(within(screen.getByRole("complementary", { name: "Notepad" })).getByRole("heading", { name: "Notepad" })).toBeInTheDocument();
   expect(window.localStorage.getItem("dayanpi.notepad")).toBe("open");
@@ -120,7 +121,7 @@ it("keeps a to-do you add from the notepad on it until you give it a priority", 
   await user.type(within(panel).getByRole("textbox", { name: "New to-do" }), "Quiz review{Enter}");
   expect(sent.find((request) => request.method === "POST")?.body).toEqual({ text: "Quiz review" }); // no priority
   await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Quiz review"]));
-  expect(within(panel).getByText("New to-dos start with no priority. Pick one from its menu.")).toBeInTheDocument();
+  expect(within(panel).getByText(/^New to-dos start with no priority\./)).toHaveTextContent("top to bottom is your focus queue’s order");
 
   await user.click(within(panel).getByRole("button", { name: "Priority of Quiz review: No priority" }));
   await user.click(screen.getByRole("menuitemradio", { name: "Low" }));
@@ -172,6 +173,62 @@ it("drags wider or narrower from its left edge, between 260 px and a quarter of 
   expect(panel).toHaveStyle({ width: "500px" }); // a quarter of 2000
   expect(edge).toHaveAttribute("aria-valuemax", "500");
   vi.restoreAllMocks();
+});
+
+it("moves a to-do inside its priority with its dots' arrow keys, and never past it", async () => {
+  sizeWindow(WIDE_QUERY);
+  const moved = { ...NOTES, open: [NOTES.open[0], NOTES.open[1], NOTES.open[2], NOTES.open[5], NOTES.open[3], NOTES.open[4]] };
+  const { sent, user } = openRoom({}, { "POST /api/todos/t9/move": answer({ todos: moved }), "POST /api/todos/t6/move": answer({ todos: NOTES }) });
+  const panel = await screen.findByRole("complementary", { name: "Notepad" });
+  const grip = within(panel).getByRole("button", { name: "Move Email the TA: drag, or use the up and down arrows" });
+  grip.focus();
+  await user.keyboard("{ArrowDown}"); // already last of the high ones
+  expect(sent.some((request) => request.path.endsWith("/move"))).toBe(false);
+  await user.keyboard("{ArrowUp}");
+  expect(sent.find((request) => request.path === "/api/todos/t9/move")?.body).toEqual({ before: "t6" });
+  await waitFor(() => expect(rowNames(panel)).toEqual(["Email the TA", "CS 571 project demo", "Lab report outline", "Buy a gift", "Read chapter 8"]));
+  within(panel).getByRole("button", { name: "Move CS 571 project demo: drag, or use the up and down arrows" }).focus();
+  await user.keyboard("{ArrowUp}");
+  expect(sent.find((request) => request.path === "/api/todos/t6/move")?.body).toEqual({ before: "t9" });
+});
+
+it("drags a to-do by its dots: the rows trade places as it passes them, and it lands where you let go", async () => {
+  sizeWindow(WIDE_QUERY);
+  const prototype = HTMLElement.prototype as unknown as Record<string, unknown>;
+  const captured = new Set<number>();
+  prototype.setPointerCapture = (id: number) => captured.add(id);
+  prototype.hasPointerCapture = (id: number) => captured.has(id);
+  prototype.releasePointerCapture = (id: number) => captured.delete(id);
+  const { sent } = openRoom({}, { "POST /api/todos/t6/move": answer({ todos: NOTES }) });
+  const panel = await screen.findByRole("complementary", { name: "Notepad" });
+  // Each row 48 px tall, top to bottom, wherever it's drawn now.
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const rows = [...panel.querySelectorAll("[data-row]")];
+    const index = rows.indexOf(this);
+    return { top: index * 48, bottom: index * 48 + 48, left: 0, right: 300, width: 300, height: 48, x: 0, y: index * 48, toJSON: () => null } as DOMRect;
+  });
+  const grip = within(panel).getByRole("button", { name: /^Move CS 571 project demo/ });
+  fireEvent.pointerDown(grip, { pointerId: 1, clientY: 10 });
+  expect(grip.closest("li")).toHaveAttribute("data-lifted");
+  fireEvent.pointerMove(grip, { pointerId: 1, clientY: 200 }); // over Buy a gift: another priority, so it stays put
+  expect(rowNames(panel)[0]).toBe("CS 571 project demo");
+  fireEvent.pointerMove(grip, { pointerId: 1, clientY: 60 }); // over Email the TA
+  expect(rowNames(panel).slice(0, 2)).toEqual(["Email the TA", "CS 571 project demo"]);
+  fireEvent.pointerUp(grip, { pointerId: 1, clientY: 60 });
+  // Last of its priority: in front of nothing, which is the end of the list (and still last of the high ones).
+  expect(sent.find((request) => request.path === "/api/todos/t6/move")?.body).toEqual({ before: null });
+  vi.restoreAllMocks();
+  delete prototype.setPointerCapture;
+  delete prototype.hasPointerCapture;
+  delete prototype.releasePointerCapture;
+});
+
+it("shows each to-do's planned time from the focus queue", async () => {
+  sizeWindow(WIDE_QUERY);
+  openRoom({ todos: { ...NOTES, open: NOTES.open.map((item) => (item.id === "t6" ? { ...item, plan_minutes: 90 } : item)) } });
+  const panel = await screen.findByRole("complementary", { name: "Notepad" });
+  expect(panel.querySelector('[data-row="t6"] .notepad-plan')).toHaveTextContent("1h 30m");
+  expect(panel.querySelector('[data-row="t9"] .notepad-plan')).toBeNull();
 });
 
 it("checks a to-do off the notepad", async () => {

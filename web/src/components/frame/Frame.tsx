@@ -4,7 +4,7 @@ import { Outlet, useLocation, useOutletContext } from "react-router";
 import { PeacePill } from "@/components/frame/PeacePill";
 import { Dock } from "@/components/header/Dock";
 import { Header } from "@/components/header/Header";
-import { NOTEPAD_PX, NotepadPanel, fitNotepadWidth } from "@/components/room/Notepad";
+import { NOTEPAD_PX, RoomPanel, fitNotepadWidth, type RoomApp } from "@/components/room/RoomPanel";
 import { MicPill } from "@/components/room/TalkControl";
 import { RoomBar, RoomRail } from "@/components/room/WhoIsHere";
 import { findCameraMode } from "@/components/track/cameraTracker";
@@ -68,6 +68,7 @@ export function Frame() {
   const [collapsed, setCollapsed] = useState(() => readStored("rail", "open") === "collapsed");
   const [notepadFolded, setNotepadFolded] = useState(() => readStored("notepad", "open") === "collapsed");
   const [notepadWidth, setNotepadWidth] = useState(() => Number(readStored("notepad-width", null)) || NOTEPAD_PX);
+  const [roomApp, setRoomApp] = useState<RoomApp>(() => (readStored("room-panel", "notepad") === "queue" ? "queue" : "notepad"));
   const [resizing, setResizing] = useState(false);
   const { pathname } = useLocation();
   // A snapshot can land between two ticks of the clock; never show time running backwards.
@@ -104,7 +105,7 @@ export function Frame() {
   // The sidebar holds its place once anyone else has an account, so the page doesn't jump as people come and go; the
   // bottom bar floats, so it only comes when someone's here.
   const withRoom = PAGES_WITH_ROOM.has(pathname);
-  // The Room has your notepad in the same place instead, from the same width.
+  // The Room has your notepad (or your focus queue) in the same place instead, from the same width.
   const notepad = pathname === "/" && wide ? (notepadFolded ? "collapsed" : "open") : undefined;
   const rail = notepad ?? (withRoom && wide && seats.length > 1 ? (collapsed ? "collapsed" : "open") : undefined);
   const bar = withRoom && !wide && !phone && others.length > 0;
@@ -118,6 +119,10 @@ export function Frame() {
   const foldNotepad = (folded: boolean) => {
     setNotepadFolded(folded);
     writeStored("notepad", folded ? "collapsed" : "open");
+  };
+  const pickRoomApp = (app: RoomApp) => {
+    setRoomApp(app);
+    writeStored("room-panel", app);
   };
   // While you drag, the page follows the edge at once instead of springing after it.
   const resizeNotepad = (width: number, finished: boolean) => {
@@ -169,9 +174,12 @@ export function Frame() {
       {wide && (
         <div className="rail-slot">
           {notepad != null ? (
-            <NotepadPanel
+            <RoomPanel
               focus={snapshot?.focus}
               now={now}
+              receivedAt={receivedAt}
+              app={roomApp}
+              onApp={pickRoomApp}
               collapsed={notepad === "collapsed"}
               onCollapse={foldNotepad}
               width={shownNotepadWidth}

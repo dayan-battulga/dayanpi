@@ -4389,18 +4389,122 @@ button.todo-pill:active,
   font-size: 12px;
 }
 
-/* Folded: the to-do button under the open one, with how many the notepad lists. */
-.notepad-strip {
+/* Each row's dots: drag inside its priority, or arrow keys. The row being dragged lifts off the list. */
+.notepad-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 40px;
+  margin-left: -10px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: grab;
+  opacity: 0.55;
+  touch-action: none;
+  transition: opacity 0.2s var(--ease);
+}
+
+.notepad-row:hover .notepad-grip,
+.notepad-grip:focus-visible,
+.notepad-row[data-lifted] .notepad-grip {
+  opacity: 1;
+}
+
+.notepad-row[data-lifted] {
+  position: relative;
+  z-index: 2;
+  border-radius: 14px;
+  border-bottom-color: transparent;
+  background: var(--sunken);
+  box-shadow:
+    0 12px 30px -10px rgb(0 0 0 / 55%),
+    0 0 0 1px var(--line-strong);
+}
+
+.notepad-row[data-lifted] .notepad-grip {
+  cursor: grabbing;
+}
+
+.notepad-plan {
+  flex: none;
+  color: var(--muted);
+  font: 11px var(--font-mono);
+}
+
+/* Folded (Folded.dc.html): two labeled buttons, To-dos with how many the notepad lists and FocusQ with its ring. */
+.rail-notepad.rail-collapsed {
+  gap: 6px;
+}
+
+.rail-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.strip-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 68px;
+  padding: 8px 0;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.strip-app:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.strip-app-icon {
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 14px;
+  width: 48px;
+  height: 48px;
+  border-radius: 16px;
   background: var(--sunken);
-  color: var(--ink);
-  cursor: pointer;
+}
+
+.strip-app-icon svg:not(.strip-ring) {
+  width: 22px;
+  height: 22px;
+}
+
+.strip-ring {
+  transform: rotate(-90deg);
+}
+
+.strip-app-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.strip-app[data-running] {
+  color: var(--work);
+}
+
+.strip-app[data-running] .strip-app-label {
+  color: inherit;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.strip-app[data-over] {
+  color: var(--warm);
+}
+
+.strip-divider {
+  width: 40px;
+  height: 1px;
+  background: var(--line);
 }
 
 .notepad-count {
@@ -4417,6 +4521,637 @@ button.todo-pill:active,
   color: var(--bg);
   font-size: 11px;
   font-weight: 700;
+}
+
+/* ---------- the focus queue (FocusQ's Setup, FocusQ and Summary boards) ---------- */
+
+.queue {
+  position: relative;
+  padding-bottom: 8px;
+}
+
+.queue-sub {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-sub-count {
+  flex: none;
+}
+
+.queue-sub-count[data-ready] {
+  color: var(--work);
+}
+
+.queue-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 40px 8px 12px;
+  text-align: center;
+}
+
+.queue-start-icon {
+  color: var(--work);
+}
+
+.queue-start-title {
+  margin-top: 18px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.queue-start-text {
+  max-width: 250px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.queue-start .button {
+  margin-top: 22px;
+}
+
+.queue-start-count {
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-setup {
+  margin-top: 14px;
+}
+
+.queue-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  font-size: 14px;
+}
+
+.queue-n {
+  flex: none;
+  width: 16px;
+  color: var(--muted);
+  font: 11px var(--font-mono);
+}
+
+.queue-dot[data-priority="none"] {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.queue-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A break between two tasks: a dashed line either side of its pill. */
+.queue-break-row {
+  padding-left: 24px;
+}
+
+.break-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+}
+
+.break-line::before,
+.break-line::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--line-strong);
+}
+
+.break-pill,
+.plan-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--muted);
+  font: 500 11px var(--font-mono);
+  cursor: pointer;
+}
+
+.plan-pill {
+  min-height: 32px;
+  padding: 0 11px;
+  box-shadow: none;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.plan-pill:not([data-set]) {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--work);
+  color: var(--work);
+}
+
+/* A time: typed in "0:00", or picked from the arrow's list. Teal-ringed while it has none. */
+.time-field {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--work);
+}
+
+.time-field[data-set] {
+  background: var(--sunken);
+  box-shadow: none;
+}
+
+.time-field:focus-within {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.time-field-input {
+  width: 52px;
+  height: 34px;
+  padding: 0 0 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px var(--font-mono);
+  outline: none;
+}
+
+.time-field-input::placeholder {
+  color: var(--muted);
+}
+
+.time-field-menu {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 34px;
+  border: 0;
+  border-radius: 0 999px 999px 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.time-menu {
+  max-height: min(240px, var(--radix-dropdown-menu-content-available-height, 240px));
+  overflow-y: auto;
+}
+
+.time-item {
+  font: 13px var(--font-mono);
+}
+
+/* "All done around": a quiet box in setup, teal once running and amber once you've run over. */
+.queue-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+.queue-end > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.queue-end-label,
+.queue-end-note {
+  font-size: 12px;
+}
+
+.queue-end-time {
+  flex: none;
+  font: 500 20px var(--font-mono);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-end[data-ready] .queue-end-time {
+  color: var(--ink);
+}
+
+.queue[data-phase="task"] .queue-end,
+.queue[data-phase="break"] .queue-end {
+  background: color-mix(in srgb, var(--work) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--work) 22%, transparent);
+}
+
+.queue[data-phase] .queue-end[data-slip] {
+  background: color-mix(in srgb, var(--warm) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warm) 30%, transparent);
+}
+
+.queue-end[data-slip] .queue-end-note,
+.queue-end[data-slip] .queue-end-time {
+  color: var(--warm);
+}
+
+.queue[data-phase="task"] .queue-end-time,
+.queue[data-phase="break"] .queue-end-time {
+  font-size: 26px;
+}
+
+.queue-go {
+  margin-top: 14px;
+}
+
+.queue-go:disabled {
+  background: var(--sunken);
+  color: var(--muted);
+  opacity: 1;
+}
+
+.queue-quiet {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: 13px var(--font-ui);
+  cursor: pointer;
+}
+
+.queue-now {
+  margin-top: 24px;
+}
+
+.queue-now-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.queue-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.queue-task {
+  margin-top: 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+}
+
+.queue-clock {
+  margin-top: 10px;
+  color: var(--work);
+  font: 500 64px/1 var(--font-mono);
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-now[data-break] .queue-clock {
+  color: var(--muted);
+}
+
+.queue-clock[data-paused] {
+  color: var(--line-strong);
+}
+
+.queue-clock-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-over {
+  color: var(--warm);
+  font-family: var(--font-mono);
+}
+
+/* The time spent against the plan: the plan's share of the bar fills up, and anything past it runs on in amber. */
+.queue-bar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+  margin-top: 14px;
+}
+
+.queue-bar-plan {
+  position: relative;
+  flex: none;
+  width: calc(var(--plan-share) * 100%);
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sunken);
+}
+
+.queue-bar-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--plan-fill) * 100%);
+  border-radius: 999px;
+  background: var(--work);
+  transition: width 0.8s linear;
+}
+
+.queue[data-phase="break"] .queue-bar-fill {
+  background: var(--muted);
+}
+
+.queue-bar-over {
+  flex: 1;
+  border-radius: 999px;
+  background: var(--warm);
+}
+
+.queue-ask {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 13px;
+}
+
+.queue-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.queue-actions-even .button {
+  flex: 1;
+}
+
+.queue-next-label {
+  margin: 22px 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.queue-next {
+  border-radius: 16px;
+  background: var(--sunken);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.queue-next[data-open] {
+  box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+.queue-next-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 0 14px 0 16px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.queue-next-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.queue-next-plan {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  color: var(--work);
+  font: 12px var(--font-mono);
+}
+
+.queue-next-plan[data-set] {
+  color: var(--muted);
+}
+
+.queue-later {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.queue-rest {
+  padding: 6px 8px;
+  animation: rise 0.35s var(--ease) both;
+}
+
+.queue-rest .queue-row {
+  min-height: 48px;
+  padding: 0 6px 0 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.queue-rest .queue-row[data-next] .queue-name {
+  font-weight: 600;
+}
+
+.queue-rest .queue-break-row {
+  padding-left: 34px;
+}
+
+.queue-rest .break-pill {
+  background: var(--surface);
+}
+
+.queue-rest .time-field[data-set] {
+  background: var(--surface);
+}
+
+.queue-rest-foot {
+  padding: 4px 16px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* All done: the queue's time big, then planned, over and breaks, then each task's bar with its plan as a tick. */
+.queue-confetti {
+  top: 0;
+  height: 180px;
+}
+
+.queue-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 22px;
+  text-align: center;
+}
+
+.queue-done-mark {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--work) 14%, transparent);
+  color: var(--work);
+}
+
+.queue-done-title {
+  margin-top: 14px;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.queue-done-sub {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.queue-done-total {
+  margin-top: 18px;
+  color: var(--work);
+  font: 500 56px/1 var(--font-mono);
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+
+.queue-done-total + .queue-done-sub {
+  margin-top: 6px;
+  font-size: 12px;
+}
+
+.queue-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.queue-stats > div {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--sunken);
+}
+
+.queue-stats dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.queue-stats dd {
+  margin-top: 2px;
+  font: 15px var(--font-mono);
+}
+
+.queue-stats dd[data-over] {
+  color: var(--warm);
+}
+
+.queue-report {
+  margin-top: 16px;
+}
+
+.queue-report-row {
+  display: block;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+}
+
+.queue-report-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.queue-report-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.queue-report-time {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  font: 12px var(--font-mono);
+}
+
+.queue-report-delta {
+  color: var(--muted);
+}
+
+.queue-report-row[data-over] .queue-report-delta {
+  color: var(--warm);
+}
+
+.queue-report-bar {
+  position: relative;
+  display: block;
+  height: 4px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--sunken);
+}
+
+.queue-report-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--spent-share) * 100%);
+  border-radius: 999px;
+  background: var(--work);
+  animation: grow 0.8s var(--ease) both;
+}
+
+.queue-report-row[data-over] .queue-report-fill {
+  background: var(--warm);
+}
+
+.queue-report-mark {
+  position: absolute;
+  top: -3px;
+  left: calc(var(--plan-share) * 100% - 1px);
+  width: 2px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--muted);
+}
+
+.queue-note {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 11px;
 }
 
 /* Below 1280 px: the same notepad as a sheet over the scrim, from the right edge, or from the bottom on a phone. */

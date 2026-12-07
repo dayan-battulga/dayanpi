@@ -37,7 +37,8 @@ from dayanpi.focus.tracker import FocusUpdate, find_data_dir, format_day
 from dayanpi.focus.coach import BEDTIME_PATTERN, DEFAULT_BEDTIME, CoachWriter, TodoCoach, format_bedtime, parse_bedtime
 from dayanpi.focus.smooth_video import read_smooth_video
 from dayanpi.focus.talk import TALK_PATH, Listener, TalkError, TalkRoom, read_frame, read_signal
-from dayanpi.focus.todos import PRIORITIES, TEXT_MAX, TODOS_MAX, TodoListFull, hide_priorities
+from dayanpi.focus.queue import QueueRefused
+from dayanpi.focus.todos import BREAK_MAX_MINUTES, PLAN_MAX_MINUTES, PRIORITIES, TEXT_MAX, TODOS_MAX, TodoListFull, hide_own_fields
 from dayanpi.focus.worker import FocusWorker
 from dayanpi.hardware.llm import OllamaClient, read_llm_model
 from dayanpi.hardware.voice import ClipShelf, VoiceAnnouncer
@@ -83,7 +84,7 @@ JOIN_LINK = re.compile(r"(/|%2F)join(/|%2F)[^?&\s]*", re.IGNORECASE)
 # stays owner-only until it's added here as "METHOD /path".
 MEMBER_WRITES = re.compile(
     r"PATCH /api/me|POST /api/me/password|POST /api/tokens|DELETE /api/tokens/[0-9]+"
-    r"|POST /api/todos|(PATCH|DELETE) /api/todos/[^/]+|POST /api/mac/app|POST /api/mac/tracking"
+    r"|POST /api/todos|(PATCH|DELETE) /api/todos/[^/]+|POST /api/todos/[^/]+/move|POST /api/queue|POST /api/mac/app|POST /api/mac/tracking"
     r"|POST /api/track/(reading|pause|source)|POST /api/voice(/test)?|POST /api/sharing|POST /api/nudge|POST /api/room/(hide|show)|POST /api/goal|POST /api/notepad"
 )
 OWNER_READS = {"/api/stats", "/api/invites", "/api/accounts"}
@@ -264,8 +265,10 @@ def describe_spoken(desk: Desk, now: float) -> dict | None:
 def build_desk_status(desk: Desk, now: float) -> dict:
     """One desk's focus status, for the API and the stats stream."""
     source = find_camera_source(desk)
+    todos = desk.todos.snapshot(now)
     status = desk.tracker.status(now) | {
-        "todos": desk.todos.snapshot(now),
+        "todos": todos,
+        "queue": desk.queue.snapshot(todos, now),  # your own focus queue; never in a seat
         "mac_tracking": desk.mac_tracking.enabled,
         "camera_source": source,
         "picture_source": find_picture_source(desk),
@@ -353,7 +356,7 @@ def build_their_desk(user: User, now: float) -> dict:
         {
             "here_since": lambda: focus["today"]["first_seen"] if is_here(desk.seen_at, focus, now) else None,
             "today": lambda: {key: focus["today"][key] for key in ("working_seconds", "phone_seconds", "pickups")} | {"segments": desk.tracker.segments()},
-            "todo_list": lambda: hide_priorities(focus["todos"]),
+            "todo_list": lambda: hide_own_fields(focus["todos"]),
             "apps": lambda: [{"app": row["app"], "total_seconds": row["total_seconds"]} for row in chart()],
             "app_youtube": lambda: {row["app"]: row["youtube_seconds"] for row in chart() if row.get("youtube_seconds")},
             "sites": lambda: days.build_sites_chart(desk.log, now),
@@ -928,6 +931,22 @@ class TodoChange(BaseModel):
     done: bool | None = None
     current: bool | None = None
     priority: Literal[PRIORITIES] | None = None
+    plan_minutes: Annotated[int, Field(strict=True, ge=0, le=PLAN_MAX_MINUTES)] | None = None  # 0 takes the time off
+    break_minutes: Annotated[int, Field(strict=True, ge=0, le=BREAK_MAX_MINUTES)] | None = None
+
+
+class TodoMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    before: Annotated[str, StringConstraints(max_length=64)] | None  # the to-do it goes in front of; null is last
+
+
+class QueueAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["start", "done", "pause", "resume", "end", "close"]
+    id: Annotated[str, StringConstraints(max_length=64)] | None = None  # start: the to-do to put on the stopwatch
+    next: Annotated[str, StringConstraints(max_length=64)] | None = None  # done: the to-do after it; null ends the queue
 
 
 def build_today_page(desk: Desk, now: float) -> str:
@@ -1008,9 +1027,44 @@ def add_todo(request: Request, new: TodoNew):
 def change_todo(request: Request, item_id: str, change: TodoChange):
     todos = find_desk(request).todos
     now = time.time()
-    if not todos.change(item_id, now, text=change.text, done=change.done, current=change.current, priority=change.priority):
+    found = todos.change(
+        item_id, now, text=change.text, done=change.done, current=change.current, priority=change.priority, plan_minutes=change.plan_minutes, break_minutes=change.break_minutes
+    )
+    if not found:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such to-do")
     return {"status": "ok", "todos": todos.snapshot(now)}
+
+
+@app.post("/api/todos/{item_id}/move")
+def move_todo(request: Request, item_id: str, move: TodoMove):
+    """Drag to reorder: the list's order is the order inside each priority, on the page and in the focus queue."""
+    todos = find_desk(request).todos
+    now = time.time()
+    if not todos.move(item_id, move.before, now):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such to-do")
+    return {"status": "ok", "todos": todos.snapshot(now)}
+
+
+@app.post("/api/queue")
+def act_on_queue(request: Request, act: QueueAction):
+    """The focus queue's buttons, for your own desk. 409 when the action doesn't fit where the queue is or its to-do
+    isn't open (anymore)."""
+    desk = find_desk(request)
+    now = time.time()
+    actions = {
+        "start": lambda: desk.queue.start(act.id or "", now),
+        "done": lambda: desk.queue.finish_task(act.next, now),
+        "pause": lambda: desk.queue.pause(now),
+        "resume": lambda: desk.queue.resume(now),
+        "end": lambda: desk.queue.end(now),
+        "close": lambda: desk.queue.close(now),
+    }
+    try:
+        actions[act.action]()
+    except QueueRefused:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="the queue has moved on; try again") from None
+    todos = desk.todos.snapshot(now)
+    return {"status": "ok", "queue": desk.queue.snapshot(todos, now), "todos": todos}
 
 
 @app.delete("/api/todos/{item_id}")

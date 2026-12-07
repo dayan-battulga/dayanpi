@@ -61,21 +61,27 @@
             "text": "Problem set 3",
             "seconds": 2280,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t2",
             "text": "Lab report outline",
             "seconds": 720,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t3",
             "text": "Read chapter 7",
             "seconds": 0,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ],
         "done": [
@@ -84,7 +90,9 @@
             "text": "Review lecture 18 notes",
             "seconds": 1500,
             "done_at": 1794868800,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ]
       },
@@ -101,6 +109,16 @@
         "lamp": "teal",
         "hear_room": true,
         "direct_talk": true
+      },
+      "queue": {
+        "phase": "off",
+        "task_id": null,
+        "elapsed_s": null,
+        "paused": false,
+        "started_at": null,
+        "ended_at": null,
+        "break_s": 0,
+        "finished": []
       }
     },
     "room": {
@@ -240,21 +258,27 @@
             "text": "Problem set 3",
             "seconds": 2280,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t2",
             "text": "Lab report outline",
             "seconds": 720,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t3",
             "text": "Read chapter 7",
             "seconds": 0,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ],
         "done": [
@@ -263,7 +287,9 @@
             "text": "Review lecture 18 notes",
             "seconds": 1500,
             "done_at": 1794868800,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ]
       },
@@ -310,7 +336,17 @@
           "end": null
         }
       ],
-      "spoken": null
+      "spoken": null,
+      "queue": {
+        "phase": "off",
+        "task_id": null,
+        "elapsed_s": null,
+        "paused": false,
+        "started_at": null,
+        "ended_at": null,
+        "break_s": 0,
+        "finished": []
+      }
     },
     "/api/apps?range=today": {
       "range": "today",
@@ -460,21 +496,27 @@
             "text": "Problem set 3",
             "seconds": 2280,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t2",
             "text": "Lab report outline",
             "seconds": 720,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t3",
             "text": "Read chapter 7",
             "seconds": 0,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ],
         "done": [
@@ -483,7 +525,9 @@
             "text": "Review lecture 18 notes",
             "seconds": 1500,
             "done_at": 1794868800,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ]
       }
@@ -497,14 +541,18 @@
             "text": "Lab report outline",
             "seconds": 720,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t3",
             "text": "Read chapter 7",
             "seconds": 0,
             "done_at": null,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ],
         "done": [
@@ -513,14 +561,18 @@
             "text": "Review lecture 18 notes",
             "seconds": 1500,
             "done_at": 1794868800,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           },
           {
             "id": "t1",
             "text": "Problem set 3",
             "seconds": 2280,
             "done_at": 1794877938,
-            "priority": "none"
+            "priority": "none",
+            "plan_minutes": 0,
+            "break_minutes": 5
           }
         ]
       }
