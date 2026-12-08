@@ -1,7 +1,7 @@
 import { useHeldReply } from "@/hooks/useHeldReply";
 import { OFF_QUEUE } from "@/lib/focusQueue";
 import { request } from "@/lib/http";
-import { applyTodoChange, sendTodo, type TodoChange } from "@/lib/todos";
+import { applyTodoChange, removeTodo, sendTodo, type TodoChange } from "@/lib/todos";
 import type { FocusQueue, FocusStatus, Todos } from "@/lib/types";
 
 const NO_TODOS: Todos = { current: null, open: [], done: [] };
@@ -24,6 +24,8 @@ export interface QueueControl {
   elapsed: number; // the stopwatch now, in seconds
   act: (action: QueueAction) => Promise<void>;
   setTimes: (id: string, change: Pick<TodoChange, "plan_minutes" | "break_minutes">) => void;
+  addTodo: (text: string) => Promise<string | null>; // the new to-do's id, null when the Pi didn't take it
+  deleteTodo: (id: string) => void;
 }
 
 // The focus queue and the to-dos it runs over, held together (hooks/useHeldReply), so a Done shows the next task and the
@@ -49,12 +51,26 @@ export function useFocusQueue(focus: FocusStatus | undefined, now: number, recei
     };
     await send(guess, ask, "Couldn't do that. Try again in a moment.");
   };
-  const setTimes = (id: string, change: Pick<TodoChange, "plan_minutes" | "break_minutes">) => {
+  // A change to the to-dos themselves (a time, a new one, one deleted): the queue stays where it is.
+  const changeTodos = (guess: Todos | null, method: "POST" | "PATCH" | "DELETE", path: string, body: object | undefined, failure: string) => {
     const ask = async () => {
-      const replied = await sendTodo("PATCH", `/api/todos/${id}`, change);
+      const replied = await sendTodo(method, path, body);
       return replied == null ? null : { queue, queueAt, todos: replied };
     };
-    void send({ queue, queueAt, todos: applyTodoChange(todos, id, change, now) }, ask, "Couldn't save that time");
+    return send(guess == null ? null : { queue, queueAt, todos: guess }, ask, failure);
   };
-  return { queue, todos, elapsed, act, setTimes };
+  const setTimes = (id: string, change: Pick<TodoChange, "plan_minutes" | "break_minutes">) => {
+    void changeTodos(applyTodoChange(todos, id, change, now), "PATCH", `/api/todos/${id}`, change, "Couldn't save that time");
+  };
+  // A new row only shows once the Pi has given it an id, like the notepad's.
+  const addTodo = async (text: string) => {
+    const before = new Set(todos.open.map((item) => item.id));
+    const replied = await changeTodos(null, "POST", "/api/todos", { text }, "Couldn't add that to-do");
+    const added = replied?.todos.open.find((item) => !before.has(item.id))?.id ?? null;
+    return added;
+  };
+  const deleteTodo = (id: string) => {
+    void changeTodos(removeTodo(todos, id), "DELETE", `/api/todos/${id}`, undefined, "Couldn't delete that to-do");
+  };
+  return { queue, todos, elapsed, act, setTimes, addTodo, deleteTodo };
 }

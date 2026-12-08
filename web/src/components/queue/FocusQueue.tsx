@@ -1,11 +1,13 @@
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
-import { m, useReducedMotionConfig } from "motion/react";
+import { X } from "lucide-react";
+import { AnimatePresence, m, useReducedMotionConfig } from "motion/react";
 import { Reorder } from "motion/react-m";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { StateTimer } from "@/components/focus/FocusNow";
 import { BreakDial, DIAL_C, DoneDial, MiniRing, PlanRing, QueueIcon, StartRing, SummaryDial, TaskDial, type DialMotion } from "@/components/queue/Dial";
 import { BreakPill, PlanPill, TimeField } from "@/components/queue/TimeField";
 import { DragItem } from "@/components/shared/DragItem";
+import { TodoAdd } from "@/components/todo/TodoAdd";
 import { useDragOrder } from "@/hooks/useDragOrder";
 import type { QueueControl } from "@/hooks/useFocusQueue";
 import { formatCompactMinutes } from "@/lib/calendar";
@@ -195,6 +197,9 @@ type SetOrder = (ids: string[]) => void;
 interface UpNextProps {
   rest: TodoItem[];
   untimed: number;
+  editing: boolean; // Edit queue: every task left, each with a × that deletes the to-do, and a box to add one
+  onDelete: (id: string) => void; // these three are the same functions every render too
+  onAdd: (text: string) => Promise<string | null>;
   setTimes: SetTimes; // the same function every render, so the list can skip the stopwatch's ticks
   setOrder: SetOrder; // the same, for a drag: the tasks left in their new order
 }
@@ -202,11 +207,17 @@ interface UpNextProps {
 // Everything Up next draws from the tasks left: a new snapshot every second brings new objects with the same values.
 const readUpNextKey = (rest: TodoItem[]) => rest.map((item) => [item.id, item.text, item.priority ?? "none", readPlan(item), readBreak(item)].join("\u0001")).join("\u0002");
 const isSameUpNext = (before: UpNextProps, after: UpNextProps) =>
-  before.untimed === after.untimed && before.setTimes === after.setTimes && before.setOrder === after.setOrder && readUpNextKey(before.rest) === readUpNextKey(after.rest);
+  before.untimed === after.untimed &&
+  before.editing === after.editing &&
+  before.setTimes === after.setTimes &&
+  before.setOrder === after.setOrder &&
+  before.onDelete === after.onDelete &&
+  before.onAdd === after.onAdd &&
+  readUpNextKey(before.rest) === readUpNextKey(after.rest);
 
 // A function made fresh each render, handed out as one function that always calls the newest, so memo'd Up next keeps
 // skipping the stopwatch's ticks.
-function useSteady<Args extends unknown[]>(latestFn: (...args: Args) => void) {
+function useSteady<Args extends unknown[], Result>(latestFn: (...args: Args) => Result) {
   const latest = useRef(latestFn);
   useLayoutEffect(() => {
     latest.current = latestFn;
@@ -218,9 +229,9 @@ function useSteady<Args extends unknown[]>(latestFn: (...args: Args) => void) {
 // The next few tasks, each with the break before it, their times and breaks changeable where they are, and "then N
 // more" opening the rest. Each one's dots drag it anywhere among them, whatever its priority. It redraws only when they
 // change: seven time menus redrawn every second cost the page a second of script a minute.
-const UpNext = memo(function UpNext({ rest, untimed, setTimes, setOrder }: UpNextProps) {
+const UpNext = memo(function UpNext({ rest, untimed, editing, setTimes, setOrder, onDelete, onAdd }: UpNextProps) {
   const [everything, setEverything] = useState(false);
-  const shown = everything ? rest : rest.slice(0, UP_NEXT_SHOWN);
+  const shown = everything || editing ? rest : rest.slice(0, UP_NEXT_SHOWN);
   const byId = new Map(shown.map((item) => [item.id, item]));
   const later = rest.length - shown.length;
   const drag = useDragOrder(shown.map((item) => item.id), (ids) => setOrder([...ids, ...rest.slice(shown.length).map((item) => item.id)]));
@@ -235,38 +246,55 @@ const UpNext = memo(function UpNext({ rest, untimed, setTimes, setOrder }: UpNex
       </p>
       {shown.length > 0 ? (
         <Reorder.Group as="ol" axis="y" className="up-next-list" aria-label="Up next" values={drag.values} onReorder={drag.onReorder}>
-          {drag.ids
-            .flatMap((id) => byId.get(id) ?? [])
-            .flatMap((item, index) => [
-              <li key={`break-${index}`} className={`queue-break-row${rise}`} style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.5, 0.08)}>
-                <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => setTimes(item.id, { break_minutes: picked })} />
-              </li>,
-              <DragItem
-                key={item.id}
-                id={item.id}
-                order={drag}
-                name={item.text}
-                className={`up-next-row${rise}`}
-                data-next={index === 0 || undefined}
-                style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.54, 0.08)}
-              >
-                {dot(item)}
-                <span className="up-next-name">{item.text}</span>
-                <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
-              </DragItem>,
-            ])}
+          <AnimatePresence initial={false}>
+            {drag.ids
+              .flatMap((id) => byId.get(id) ?? [])
+              .flatMap((item, index) => [
+                <li key={`break-${index}`} className={`queue-break-row${rise}`} style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.5, 0.08)}>
+                  <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => setTimes(item.id, { break_minutes: picked })} />
+                </li>,
+                <DragItem
+                  key={item.id}
+                  id={item.id}
+                  order={drag}
+                  name={item.text}
+                  className={`up-next-row${rise}`}
+                  data-next={index === 0 || undefined}
+                  style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.54, 0.08)}
+                  initial={ROW_HIDDEN}
+                  animate={ROW_SHOWN}
+                  exit={ROW_HIDDEN}
+                >
+                  {dot(item)}
+                  <span className="up-next-name">{item.text}</span>
+                  <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
+                  {editing && (
+                    <button type="button" className="queue-delete" aria-label={`Delete ${item.text}`} title="Delete this to-do" onClick={() => onDelete(item.id)}>
+                      <X size={14} strokeWidth={2} aria-hidden="true" />
+                    </button>
+                  )}
+                </DragItem>,
+              ])}
+          </AnimatePresence>
         </Reorder.Group>
       ) : (
         <p className="up-next-last queue-rise" style={stagger(0, 0.5, 0)}>
           Last one on your list
         </p>
       )}
+      {editing && (
+        <TodoAdd id="queue-new" className="notepad-add" onAdd={onAdd}>
+          <span className="notepad-enter" aria-hidden="true">
+            ↵
+          </span>
+        </TodoAdd>
+      )}
       {later > 0 && (
         <button type="button" className="up-next-more" aria-expanded="false" onClick={() => setEverything(true)}>
           then {later} more
         </button>
       )}
-      {everything && rest.length > UP_NEXT_SHOWN && (
+      {everything && !editing && rest.length > UP_NEXT_SHOWN && (
         <button type="button" className="up-next-more" aria-expanded="true" onClick={() => setEverything(false)}>
           Show fewer
         </button>
@@ -282,6 +310,37 @@ interface StepProps {
   now: number;
   motion: DialMotion;
   count: string; // "1 of 4 done" in words, or "" while the pips say it
+  editing: boolean; // Edit queue is open: the whole queue left, to reorder, re-time, add to and delete from, while it runs
+  onEdit: () => void;
+}
+
+const ROW_HIDDEN = { opacity: 0 };
+const ROW_SHOWN = { opacity: 1 };
+
+// What Up next calls, each the same function every render (useSteady), so the list keeps skipping the stopwatch's ticks.
+function useListActions(control: QueueControl) {
+  const setTimes = useSteady(control.setTimes);
+  const setOrder = useSteady((ids: string[]) => void control.act({ action: "order", order: ids }));
+  const onDelete = useSteady(control.deleteTodo);
+  const onAdd = useSteady(control.addTodo);
+  return { setTimes, setOrder, onDelete, onAdd };
+}
+
+// Under a running task or a break: Edit queue (Done editing while it's open), next to End the queue when there's
+// still something to end.
+function QueueFoot({ editing, onEdit, onEnd }: { editing: boolean; onEdit: () => void; onEnd?: () => void }) {
+  return (
+    <div className="queue-foot">
+      <button type="button" className="queue-quiet" aria-pressed={editing} onClick={onEdit}>
+        {editing ? "Done editing" : "Edit queue"}
+      </button>
+      {onEnd != null && (
+        <button type="button" className="queue-quiet" onClick={onEnd}>
+          End the queue
+        </button>
+      )}
+    </div>
+  );
 }
 
 const describeStarted = (queue: FocusQueue) => (queue.started_at == null ? "Running" : `Started ${formatTimeOfDay(queue.started_at)}`);
@@ -340,10 +399,9 @@ function QueueFlight({ queue, pip }: { queue: RefObject<HTMLDivElement | null>; 
 }
 
 // Step two: the task on the dial, its stopwatch in the middle, Done and Pause under it, then what's up next.
-function QueueTask({ queue, plan, control, now, motion, count }: StepProps) {
+function QueueTask({ queue, plan, control, now, motion, count, editing, onEdit }: StepProps) {
   const { running, rest } = plan;
-  const steadySetTimes = useSteady(control.setTimes);
-  const steadySetOrder = useSteady((ids: string[]) => void control.act({ action: "order", order: ids }));
+  const listActions = useListActions(control);
   const planMinutes = running == null ? 0 : readPlan(running);
   const dial = readDial(control.elapsed, planMinutes * 60);
   const over = dial.overS > 0;
@@ -397,17 +455,16 @@ function QueueTask({ queue, plan, control, now, motion, count }: StepProps) {
           {queue.paused ? "Resume" : "Pause"}
         </button>
       </div>
-      <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} setTimes={steadySetTimes} setOrder={steadySetOrder} />
-      <button type="button" className="queue-quiet" onClick={() => void control.act({ action: "end" })}>
-        End the queue
-      </button>
+      <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} editing={editing} {...listActions} />
+      <QueueFoot editing={editing} onEdit={onEdit} onEnd={() => void control.act({ action: "end" })} />
     </>
   );
 }
 
 // Between two tasks: the dial drains while you breathe, then the next task waits on a card with Start next.
-function QueueBreak({ queue, plan, control, now, motion, count }: StepProps) {
+function QueueBreak({ queue, plan, control, now, motion, count, editing, onEdit }: StepProps) {
   const { draft, planOf } = useTimeDrafts();
+  const listActions = useListActions(control);
   const { rest } = plan;
   const next = rest.length > 0 ? rest[0] : null;
   const breakMinutes = next == null ? 0 : readBreak(next);
@@ -477,11 +534,8 @@ function QueueBreak({ queue, plan, control, now, motion, count }: StepProps) {
           )}
         </p>
       )}
-      {next != null && (
-        <button type="button" className="queue-quiet" onClick={() => void control.act({ action: "end" })}>
-          End the queue
-        </button>
-      )}
+      {editing && <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} editing {...listActions} />}
+      <QueueFoot editing={editing} onEdit={onEdit} onEnd={next != null ? () => void control.act({ action: "end" }) : undefined} />
     </>
   );
 }
@@ -621,6 +675,12 @@ export function QueueContents({ control, order, now, setup, motion = null }: Que
   }, [queue.phase, setSettingUp]);
   const finished = useFinishedMoment(queue);
   const plan = planQueue(queue, order, control.elapsed, now);
+  // Edit queue stays open from task to break and back, and closes with the queue.
+  const [editing, setEditing] = useState(false);
+  if (editing && (queue.phase === "off" || queue.phase === "done")) {
+    setEditing(false);
+  }
+  const edit = { editing, onEdit: () => setEditing(!editing) };
   const box = useRef<HTMLDivElement>(null);
   // Every task this queue has: done, on the stopwatch and still to come. A finished queue is just what got done.
   const done = queue.finished.length;
@@ -634,9 +694,9 @@ export function QueueContents({ control, order, now, setup, motion = null }: Que
   if (finished != null) {
     view = <QueueDone entry={finished.entry} last={finished.last} />;
   } else if (queue.phase === "task") {
-    view = <QueueTask key={queue.task_id} queue={queue} plan={plan} control={control} now={now} motion={motion} count={count} />;
+    view = <QueueTask key={queue.task_id} queue={queue} plan={plan} control={control} now={now} motion={motion} count={count} {...edit} />;
   } else if (queue.phase === "break") {
-    view = <QueueBreak key={`break-${queue.finished.length}`} queue={queue} plan={plan} control={control} now={now} motion={motion} count={count} />;
+    view = <QueueBreak key={`break-${queue.finished.length}`} queue={queue} plan={plan} control={control} now={now} motion={motion} count={count} {...edit} />;
   } else if (queue.phase === "done") {
     view = <QueueSummary queue={queue} count={count} onNew={() => void close().then(() => setSettingUp(true))} onClose={() => void close()} />;
   } else if (settingUp) {

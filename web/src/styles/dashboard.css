@@ -5673,6 +5673,48 @@ body:has([data-lifted]) {
   cursor: pointer;
 }
 
+/* Under a running task or a break: Edit queue next to End the queue. Not on FocusQ.dc.html. */
+.queue-foot {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.queue-foot .queue-quiet {
+  width: auto;
+  margin-top: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  transition: color 0.2s var(--ease);
+}
+
+.queue-foot .queue-quiet:hover,
+.queue-foot .queue-quiet[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+/* While editing, each task left has a × that deletes the to-do, like the Desk's. Drawn 32 px, in the row's 44. */
+.queue-delete {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 0.2s var(--ease),
+    color 0.2s var(--ease);
+}
+
+.queue-delete:hover,
+.queue-delete:focus-visible {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
 /* ---- the dial: a 240 box that shrinks with a narrow panel; the arc on r 104 (circumference 653.45), the lap on r 116 ---- */
 
 .dial-title {

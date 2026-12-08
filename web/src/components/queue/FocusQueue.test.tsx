@@ -236,6 +236,46 @@ it("shows a pip per task in the queue, filled for the done ones, and follows the
   await waitFor(() => expect(readPips(panel, "1 of 3 done")).toEqual([3, 1]));
 });
 
+it("opens the whole queue to edit while it runs: delete a task, add one, and close it again", async () => {
+  const without = TIMED.open.filter((entry) => entry.id !== "t1");
+  const { sent, user } = openQueue(
+    { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 300 }) },
+    {
+      "DELETE /api/todos/t1": answer({ todos: { ...TIMED, current: "t2", open: without } }),
+      "POST /api/todos": answer({ todos: { ...TIMED, current: "t2", open: [...without, item("t9", "Quiz review", "none")] } }),
+    },
+  );
+  const panel = await panelOf();
+  const readDeletes = () => within(panel).queryAllByRole("button", { name: /^Delete / }).map((button) => button.getAttribute("aria-label"));
+  expect(readDeletes()).toEqual([]);
+  await user.click(within(panel).getByRole("button", { name: "Edit queue" }));
+  expect(within(panel).getByRole("timer", { name: /on Problem set 3$/ })).toBeInTheDocument(); // the dial keeps running above it
+  expect(readDeletes()).toEqual(["Delete CS 571 project demo", "Delete Email TA about lab grade", "Delete Lab report outline"]);
+
+  await user.click(within(panel).getByRole("button", { name: "Delete Lab report outline" }));
+  await waitFor(() => expect(readPips(panel, "0 of 3 done")).toEqual([3, 0]));
+  expect(sent.some((request) => request.method === "DELETE" && request.path === "/api/todos/t1")).toBe(true);
+  await user.type(within(panel).getByRole("textbox", { name: "New to-do" }), "Quiz review{Enter}");
+  await waitFor(() => expect(readPips(panel, "0 of 4 done")).toEqual([4, 0]));
+  expect(readDeletes()).toContain("Delete Quiz review");
+
+  await user.click(within(panel).getByRole("button", { name: "Done editing" }));
+  await waitFor(() => expect(readDeletes()).toEqual([]));
+  expect(within(panel).getByRole("button", { name: "Edit queue" })).toHaveAttribute("aria-pressed", "false");
+});
+
+it("edits the queue on a break too, with the break still counting down", async () => {
+  const finished = { id: "t2", text: "Problem set 3", priority: "high" as const, plan_minutes: 30, spent_s: 1085 };
+  const onBreak = { ...running({}), phase: "break" as const, task_id: null, elapsed_s: 10, finished: [finished] };
+  const { user } = openQueue({ todos: { ...TIMED, open: TIMED.open.filter((entry) => entry.id !== "t2") }, queue: onBreak });
+  const panel = await panelOf();
+  expect(within(panel).queryByRole("list", { name: "Up next" })).toBeNull();
+  await user.click(within(panel).getByRole("button", { name: "Edit queue" }));
+  expect(within(within(panel).getByRole("list", { name: "Up next" })).getAllByRole("button", { name: /^Delete / })).toHaveLength(3);
+  expect(within(panel).getByRole("timer", { name: /left of your break$/ })).toBeInTheDocument();
+  expect(within(panel).getByRole("textbox", { name: "New to-do" })).toBeInTheDocument();
+});
+
 it("says the count in words when the queue is too long for pips", async () => {
   const many = Array.from({ length: 13 }, (_, index) => item(`m${index}`, `Task ${index}`, "none", 10));
   openQueue({ todos: { ...LIST, open: many, current: "m0" }, queue: running({ task_id: "m0" }) });
