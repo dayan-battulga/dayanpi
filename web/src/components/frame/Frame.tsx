@@ -35,7 +35,7 @@ const PAGES_WITH_ROOM = new Set(["/me", "/pi", "/settings"]);
 // The sidebar's width open and folded: dashboard.css's .rail and .rail-collapsed. The notepad's open width is yours to drag.
 const RAIL_PX = { open: 360, collapsed: 76 };
 
-const CommandPalette = lazy(() => import("@/components/palette/CommandPalette").then((module) => ({ default: module.CommandPalette })));
+const CommandPalette = lazy(() => import("@/components/ui/command").then((module) => ({ default: module.CommandPalette })));
 
 // What every page inside the frame gets: the one stream, who you are, a clock that never runs backwards, the Mac
 // tracking pick (shared with ⌘K), the room you're in, this browser's camera and the room's voices.

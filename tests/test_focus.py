@@ -7,19 +7,17 @@ import pytest
 from dayanpi.focus import stats as focus_stats
 from dayanpi.focus import tracker as focus
 from dayanpi.focus.merge import merge_readings
-from dayanpi.vision.detector import Box, Detection, FaceReading, FrameReading, Point
+from dayanpi.vision.detector import Box, Detection, FrameReading
 from dayanpi.focus.tracker import PHONE_MIN, FocusLog, FocusTracker
 
 BOX = Box(x1=10, y1=10, x2=50, y2=50)
 NOON = datetime(2026, 10, 29, 12, 0).timestamp()
 
 
-def make_reading(person: float = 0.9, phone: float = 0.0, tilt: float | None = None) -> FrameReading:
-    faces = [] if tilt is None else [FaceReading(0.9, BOX, [Point(20, 20)] * 5, turn=-0.5, tilt=tilt)]
+def make_reading(person: float = 0.9, phone: float = 0.0) -> FrameReading:
     reading = FrameReading(
         people=[Detection("person", person, BOX)] if person else [],
         phones=[Detection("phone", phone, BOX)] if phone else [],
-        faces=faces,
         elapsed_ms=300.0,
     )
     return reading
@@ -228,14 +226,13 @@ def test_log_lines_carry_ts_and_day(tmp_path):
 def test_samples_are_logged_every_thirty_seconds(tmp_path):
     log = FocusLog(tmp_path / "focus_log")
     desk = Desk(log=log)
-    desk.tick(make_reading(tilt=0.5), 61)
+    desk.tick(make_reading(), 61)
     samples = [event for event in log.read_day("2026-10-29") if event["event"] == "sample"]
     assert len(samples) == 2
-    assert samples[0]["tilt"] == 0.5
     assert samples[0]["state"] == "working"
 
 
-SAMPLE_FIELDS = {"ts", "day", "event", "state", "person", "phone", "turn", "tilt", "ms", "app", "site", "streak_s"}
+SAMPLE_FIELDS = {"ts", "day", "event", "state", "person", "phone", "ms", "app", "site", "streak_s"}
 
 
 def read_samples(log: FocusLog) -> list[dict]:
@@ -243,7 +240,7 @@ def read_samples(log: FocusLog) -> list[dict]:
     return samples
 
 
-def test_one_camera_samples_have_exactly_the_same_fields_as_ever(tmp_path):
+def test_one_camera_samples_have_exactly_these_fields(tmp_path):
     log = FocusLog(tmp_path / "focus_log")
     Desk(log=log).tick(make_reading(), 31)
     assert set(read_samples(log)[0]) == SAMPLE_FIELDS
@@ -251,14 +248,13 @@ def test_one_camera_samples_have_exactly_the_same_fields_as_ever(tmp_path):
 
 def test_samples_add_the_side_cameras_own_numbers_and_keep_the_rest(tmp_path):
     log = FocusLog(tmp_path / "focus_log")
-    front = make_reading(person=0.8, tilt=0.5)
-    side = make_reading(person=0.612, phone=0.456, tilt=0.9)
+    front = make_reading(person=0.8)
+    side = make_reading(person=0.612, phone=0.456)
     Desk(log=log).tick(merge_readings(front, side), 31)
     sample = read_samples(log)[0]
     assert set(sample) == SAMPLE_FIELDS | {"side_person", "side_phone"}
     assert (sample["side_person"], sample["side_phone"]) == (0.61, 0.46)
     assert (sample["person"], sample["phone"]) == (0.8, 0.46), "the existing fields are the best of both cameras"
-    assert sample["tilt"] == 0.5, "faces only come from the front camera"
     assert sample["ms"] == 600, "both scans added up"
 
 
@@ -396,11 +392,10 @@ def test_the_site_goes_on_the_samples_next_to_the_app(tmp_path):
 
 def test_status_has_the_fields_the_dashboard_needs():
     desk = settled_desk()
-    desk.tick(make_reading(tilt=0.4), 1)
+    desk.tick(make_reading(), 1)
     status = desk.tracker.status(desk.now)
     assert set(status) >= {"state", "since", "seconds_in_state", "today", "camera_ok", "last_check", "app"}
     assert "block" not in status
-    assert status["last_check"]["tilt"] == 0.4
     assert status["camera_ok"] is True
 
 

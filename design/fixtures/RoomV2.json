@@ -149,12 +149,6 @@
         "direct_talk": true
       },
       "goal_minutes": 240,
-      "notepad": {
-        "high": true,
-        "medium": true,
-        "low": true,
-        "none": true
-      },
       "queue": {
         "phase": "off",
         "task_id": null,

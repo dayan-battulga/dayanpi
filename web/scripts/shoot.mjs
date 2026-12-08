@@ -180,10 +180,23 @@ async function shootMockups(names) {
   server.close();
 }
 
+// A fixture can start from another one: "$base": "Desk" takes Desk.json and lays this file's keys over it. Objects
+// merge key by key, arrays and plain values replace the base's whole, and "$drop" takes a key out.
+function mergeFixture(base, over) {
+  const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(over)) {
+    if (value === "$drop") delete merged[key];
+    else merged[key] = isObject(value) && isObject(base[key]) ? mergeFixture(base[key], value) : value;
+  }
+  return merged;
+}
+
 function readFixture(name) {
   const file = path.join(fixtureDir, `${name}.json`);
-  const fixture = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { routes: {} };
+  const { $base, ...own } = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : { routes: {} };
   if (!existsSync(file)) console.warn(`No design/fixtures/${name}.json yet: every /api call gets a 404, so the page shows its empty states.`);
+  const fixture = $base === undefined ? own : mergeFixture(readFixture($base), own);
   return fixture;
 }
 

@@ -12,7 +12,6 @@ from dayanpi.vision.detector import (
     find_zoom_region,
     measure_overlap,
     fit_to_input,
-    read_face,
     shift_box,
 )
 
@@ -101,28 +100,6 @@ def test_decode_counts_each_box_for_its_best_class_only():
     assert [d.label for d in decode_objects(output, PLAIN_LETTERBOX)] == ["person"]
 
 
-def yunet_row(nose_x: float, nose_y: float) -> np.ndarray:
-    # x, y, w, h, right eye, left eye, nose, right mouth, left mouth, score
-    return np.array(
-        [80, 70, 80, 100, 100, 100, 140, 100, nose_x, nose_y, 105, 140, 135, 140, 0.92],
-        dtype=np.float32,
-    )
-
-
-def test_read_face_facing_the_camera():
-    face = read_face(yunet_row(nose_x=120, nose_y=120))
-    assert face.turn == pytest.approx(0.0)
-    assert face.tilt == pytest.approx(0.5)
-    assert face.box == Box(x1=80, y1=70, x2=160, y2=170)
-    assert face.confidence == pytest.approx(0.92)
-
-
-def test_read_face_turned_and_tilted():
-    face = read_face(yunet_row(nose_x=130, nose_y=132))
-    assert face.turn == pytest.approx(0.25)
-    assert face.tilt == pytest.approx(0.8)
-
-
 def test_zoom_region_adds_margin_and_stays_in_frame():
     region = find_zoom_region(Box(x1=300, y1=150, x2=500, y2=450), frame_width=640, frame_height=480)
     assert region == Box(x1=270, y1=135, x2=530, y2=480)
@@ -148,18 +125,13 @@ class FakeObjectDetector:
         return found
 
 
-class FakeFaceDetector:
-    def detect(self, image: np.ndarray) -> list:
-        return []
-
-
 def test_scanner_takes_phones_from_the_zoomed_crop_only():
     person = Detection("person", 0.9, Box(x1=300, y1=150, x2=500, y2=450))
     far_phone = Detection("phone", 0.4, Box(x1=10, y1=10, x2=30, y2=40))
     crop_phone = Detection("phone", 0.7, Box(x1=20, y1=200, x2=60, y2=260))
     objects = FakeObjectDetector(full_frame=[person, far_phone], zoomed=[crop_phone])
 
-    reading = DeskScanner(objects, FakeFaceDetector()).scan(np.zeros((480, 640, 3), np.uint8))
+    reading = DeskScanner(objects).scan(np.zeros((480, 640, 3), np.uint8))
 
     assert objects.shapes == [(480, 640, 3), (345, 260, 3)]
     assert reading.people == [person]
@@ -175,7 +147,7 @@ def test_scanner_keeps_only_phones_from_the_zoomed_crop():
     ]
     objects = FakeObjectDetector(full_frame=[person], zoomed=zoomed)
 
-    reading = DeskScanner(objects, FakeFaceDetector()).scan(np.zeros((480, 640, 3), np.uint8))
+    reading = DeskScanner(objects).scan(np.zeros((480, 640, 3), np.uint8))
 
     assert [d.label for d in reading.phones] == ["phone"]
     assert reading.people == [person]
@@ -185,7 +157,7 @@ def test_scanner_skips_the_zoom_without_a_clear_person():
     unsure_person = Detection("person", 0.4, Box(x1=300, y1=150, x2=500, y2=450))
     objects = FakeObjectDetector(full_frame=[unsure_person], zoomed=[])
 
-    reading = DeskScanner(objects, FakeFaceDetector()).scan(np.zeros((480, 640, 3), np.uint8))
+    reading = DeskScanner(objects).scan(np.zeros((480, 640, 3), np.uint8))
 
     assert len(objects.shapes) == 1
     assert reading.phones == []
@@ -231,7 +203,7 @@ def test_scanner_finds_mice_in_both_passes_and_leaves_the_veto_to_the_worker():
     crop_mouse = mouse_at(0.7, 22, 205, 62, 262)
     objects = FakeObjectDetector(full_frame=[person, desk_mouse], zoomed=[crop_phone, crop_mouse])
 
-    reading = DeskScanner(objects, FakeFaceDetector()).scan(np.zeros((480, 640, 3), np.uint8))
+    reading = DeskScanner(objects).scan(np.zeros((480, 640, 3), np.uint8))
 
     assert [(mouse.confidence, mouse.box) for mouse in reading.mice] == [(0.4, desk_mouse.box), (0.7, Box(x1=292, y1=340, x2=332, y2=397))]
     assert [phone.confidence for phone in reading.phones] == [0.6], "the model's phones, before the veto"
@@ -268,7 +240,7 @@ def test_a_16_9_frame_gets_its_boxes_back_where_they_were_drawn(monkeypatch):
     frame[60:400, 420:760] = (255, 255, 255)
     frame[300:340, 690:740] = (0, 0, 255)  # BGR red, out past where a 4:3 crop would have cut the frame off
 
-    reading = DeskScanner(face_detector=FakeFaceDetector()).scan(frame)
+    reading = DeskScanner().scan(frame)
 
     assert len(reading.people) == 1
     assert len(reading.phones) == 1
@@ -278,7 +250,7 @@ def test_a_16_9_frame_gets_its_boxes_back_where_they_were_drawn(monkeypatch):
 
 
 @pytest.mark.skipif(
-    not (detector.OBJECT_MODEL_PATH.exists() and detector.FACE_MODEL_PATH.exists()),
+    not detector.OBJECT_MODEL_PATH.exists(),
     reason="model files not in models/",
 )
 @pytest.mark.parametrize("shape", [(480, 640, 3), (432, 768, 3)])
@@ -286,5 +258,4 @@ def test_real_models_find_nothing_in_a_blank_frame(shape):
     reading = DeskScanner().scan(np.full(shape, 128, np.uint8))
     assert reading.people == []
     assert reading.phones == []
-    assert reading.faces == []
     assert reading.elapsed_ms > 0

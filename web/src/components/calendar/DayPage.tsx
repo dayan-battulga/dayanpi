@@ -1,13 +1,12 @@
 import { X } from "lucide-react";
 import { AnimatePresence, m } from "motion/react";
 import { Dialog } from "radix-ui";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useState } from "react";
 import { toPercent } from "@/components/apps/AppsCard";
 import { GoalRing, formatGoalProgress } from "@/components/shared/GoalRing";
+import { useFetched } from "@/hooks/useFetched";
 import { formatDayLabel } from "@/lib/calendar";
 import { formatDuration } from "@/lib/format";
-import { fetchJson } from "@/lib/http";
-import { readDayPage, type AppTime, type DayGoal, type DayPageParts, type NamedTime } from "@/lib/markdown";
 import { SPRINGS } from "@/lib/motion";
 import { readInitial } from "@/lib/room";
 import type { DayPageReply, StudiedWith } from "@/lib/types";
@@ -18,37 +17,35 @@ const APP_MIN_S = 60; // apps under a minute are left out
 const ROW_HIDDEN = { opacity: 0 };
 const ROW_SHOWN = { opacity: 1 };
 const TOTALS = [
-  { name: "Focus", label: "focused" },
-  { name: "Phone", label: "phone" },
-  { name: "Away", label: "away" },
-];
+  { key: "focus_seconds", label: "focused" },
+  { key: "phone_seconds", label: "phone" },
+  { key: "away_seconds", label: "away" },
+] as const;
 
-function DayTotals({ totals }: { totals: NamedTime[] }) {
-  const shown = TOTALS.map((total) => ({ ...total, time: totals.find((entry) => entry.name === total.name)?.time })).filter((total) => total.time != null);
+function DayTotals({ page }: { page: DayPageReply }) {
   return (
-    shown.length > 0 && (
-      <p className="day-totals">
-        {shown.map((total, index) => (
-          <Fragment key={total.name}>
-            {index > 0 && " · "}
-            <span>{total.time}</span> {total.label}
-          </Fragment>
-        ))}
-      </p>
-    )
+    <p className="day-totals">
+      {TOTALS.map((total, index) => (
+        <Fragment key={total.key}>
+          {index > 0 && " · "}
+          <span>{formatDuration(page[total.key])}</span> {total.label}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
 // DayPopup's goal box: the ring, then "Goal reached" or how far along it got.
-function DayGoalBox({ goal }: { goal: DayGoal }) {
-  const progress = formatGoalProgress(goal.focusMinutes * 60, goal.minutes);
-  const reached = goal.focusMinutes >= goal.minutes;
+function DayGoalBox({ goalMinutes, focusSeconds }: { goalMinutes: number; focusSeconds: number }) {
+  const focusMinutes = Math.round(focusSeconds / 60); // whole minutes, like the calendar's
+  const progress = formatGoalProgress(focusMinutes * 60, goalMinutes);
+  const reached = focusMinutes >= goalMinutes;
   return (
     <div className="day-goal">
-      <GoalRing seconds={goal.focusMinutes * 60} goalMinutes={goal.minutes} size="large" />
+      <GoalRing seconds={focusMinutes * 60} goalMinutes={goalMinutes} size="large" />
       <div>
         <p className="day-goal-title">{reached ? "Goal reached" : progress}</p>
-        <p className="day-goal-sub">{reached ? progress : `${formatDuration((goal.minutes - goal.focusMinutes) * 60)} to go`}</p>
+        <p className="day-goal-sub">{reached ? progress : `${formatDuration((goalMinutes - focusMinutes) * 60)} to go`}</p>
       </div>
     </div>
   );
@@ -77,7 +74,7 @@ function DayStudiedWith({ people }: { people: StudiedWith[] }) {
 
 // One row per app like Done above it, each with its share of the top app as a thin bar, a browser's YouTube part first.
 // The top five show; the rest open in place under them.
-function DayApps({ apps }: { apps: AppTime[] }) {
+function DayApps({ apps }: { apps: DayPageReply["apps"] }) {
   const [open, setOpen] = useState(false);
   const counted = apps.filter((app) => app.seconds >= APP_MIN_S);
   const longest = Math.max(0, ...counted.map((app) => app.seconds));
@@ -89,14 +86,14 @@ function DayApps({ apps }: { apps: AppTime[] }) {
         <ul className="day-apps">
           <AnimatePresence mode="popLayout" initial={false}>
             {shown.map((app) => (
-              <m.li key={app.name} layout="position" initial={ROW_HIDDEN} animate={ROW_SHOWN} exit={ROW_HIDDEN} transition={SPRINGS.layout}>
+              <m.li key={app.app} layout="position" initial={ROW_HIDDEN} animate={ROW_SHOWN} exit={ROW_HIDDEN} transition={SPRINGS.layout}>
                 <div className="app-line">
-                  <span className="app-name">{app.name}</span>
-                  <span className="app-time">{app.time}</span>
+                  <span className="app-name">{app.app}</span>
+                  <span className="app-time">{formatDuration(app.seconds)}</span>
                 </div>
                 <div className="app-track" aria-hidden="true">
                   <span className="app-bar" style={{ width: toPercent(app.seconds, longest) }}>
-                    {app.youtubeSeconds > 0 && <span className="app-bar-youtube" style={{ width: toPercent(app.youtubeSeconds, app.seconds) }} />}
+                    {app.youtube_seconds > 0 && <span className="app-bar-youtube" style={{ width: toPercent(app.youtube_seconds, app.seconds) }} />}
                   </span>
                 </div>
               </m.li>
@@ -113,31 +110,27 @@ function DayApps({ apps }: { apps: AppTime[] }) {
   );
 }
 
-function DayParts({ parts, studiedWith }: { parts: DayPageParts; studiedWith: StudiedWith[] }) {
+function DayParts({ page }: { page: DayPageReply }) {
   return (
     <>
-      <DayTotals totals={parts.totals} />
-      {parts.notes.map((note) => (
-        <p key={note} className="day-note">
-          {note}
-        </p>
-      ))}
-      {parts.goal != null && <DayGoalBox goal={parts.goal} />}
-      <DayStudiedWith people={studiedWith} />
-      {parts.todos.length > 0 && (
+      {page.logged ? <DayTotals page={page} /> : <p className="day-note">Nothing was logged on this day.</p>}
+      {page.paused_seconds > 0 && <p className="day-note">{`Mac tracking was paused for ${formatDuration(page.paused_seconds)}, so that time isn't counted.`}</p>}
+      {page.goal_minutes != null && <DayGoalBox goalMinutes={page.goal_minutes} focusSeconds={page.focus_seconds} />}
+      <DayStudiedWith people={page.studied_with ?? []} />
+      {page.todos.length > 0 && (
         <>
           <h3 className="day-label">Done</h3>
           <ul className="day-todos">
-            {parts.todos.map((todo, index) => (
+            {page.todos.map((todo, index) => (
               <li key={index}>
-                <span>{todo.name}</span>
-                <span className="day-time">{todo.time}</span>
+                <span>{todo.text}</span>
+                <span className="day-time">{formatDuration(todo.seconds)}</span>
               </li>
             ))}
           </ul>
         </>
       )}
-      <DayApps apps={parts.apps} />
+      <DayApps apps={page.apps} />
     </>
   );
 }
@@ -148,22 +141,9 @@ interface DayPageProps {
   now: number;
 }
 
-// What goes in the day dialog: the day's page from /api/days/<day>, laid out like the mockup's.
+// What goes in the day dialog: the day's numbers from /api/days/<day>, laid out like the mockup's.
 export function DayPage({ day, isToday, now }: DayPageProps) {
-  const [page, setPage] = useState<{ day: string; markdown: string | null; studiedWith: StudiedWith[] } | null>(null);
-  const refresh = isToday ? Math.floor(now / TODAY_REFRESH_S) : 0;
-
-  useEffect(() => {
-    let current = true;
-    fetchJson<DayPageReply>(`/api/days/${day}`).then((reply) => {
-      if (current) {
-        setPage({ day, markdown: reply?.markdown ?? null, studiedWith: reply?.studied_with ?? [] });
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [day, refresh]);
+  const page = useFetched<DayPageReply>(day, `/api/days/${day}`, isToday ? Math.floor(now / TODAY_REFRESH_S) : 0);
 
   return (
     <>
@@ -174,12 +154,12 @@ export function DayPage({ day, isToday, now }: DayPageProps) {
         </Dialog.Close>
       </div>
       <div aria-live="polite">
-        {page?.day !== day ? (
+        {page?.key !== day ? (
           <p className="day-note">Loading…</p>
-        ) : page.markdown == null ? (
+        ) : page.body == null ? (
           <p className="day-note">No page for this day.</p>
         ) : (
-          <DayParts parts={readDayPage(page.markdown)} studiedWith={page.studiedWith} />
+          <DayParts page={page.body} />
         )}
       </div>
     </>

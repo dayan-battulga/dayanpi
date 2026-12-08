@@ -8,7 +8,7 @@ SIZE = FrameSize(width=640, height=480)
 
 
 def make_reading(people=(), phones=()) -> FrameReading:
-    reading = FrameReading(people=list(people), phones=list(phones), faces=[], elapsed_ms=200.0)
+    reading = FrameReading(people=list(people), phones=list(phones), elapsed_ms=200.0)
     return reading
 
 

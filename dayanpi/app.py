@@ -8,7 +8,7 @@ import re
 import threading
 import time
 from collections import defaultdict
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager, suppress
 from urllib.parse import quote, urlsplit
 
@@ -34,7 +34,7 @@ from dayanpi.focus.desks import Desk, Desks, find_seated_room, seat_desks
 from dayanpi.focus.pictures import LIVE_FPS, PICTURE_MAX_BASE64, LiveShrinker, read_browser_picture, shrink_frame
 from dayanpi.focus.sharing import AT_DESK_STATES, LAMP_COLORS, NUDGE_EVERY_S, build_seat, can_nudge, find_fresh_picture, is_here, share_parts
 from dayanpi.focus.tracker import FocusUpdate, find_data_dir, format_day
-from dayanpi.focus.coach import BEDTIME_PATTERN, DEFAULT_BEDTIME, CoachWriter, TodoCoach, format_bedtime, parse_bedtime
+from dayanpi.focus.coach import BEDTIME_PATTERN, CoachWriter, TodoCoach, format_bedtime, parse_bedtime
 from dayanpi.focus.smooth_video import read_smooth_video
 from dayanpi.focus.talk import TALK_PATH, Listener, TalkError, TalkRoom, read_frame, read_signal
 from dayanpi.focus.queue import QueueRefused
@@ -87,13 +87,13 @@ CODE_LINK = re.compile(r"(/|%2F)(join|reset)(/|%2F)[^?&\s]*", re.IGNORECASE)
 MEMBER_WRITES = re.compile(
     r"PATCH /api/me|POST /api/me/password|POST /api/tokens|DELETE /api/tokens/[0-9]+"
     r"|POST /api/todos|(PATCH|DELETE) /api/todos/[^/]+|POST /api/todos/[^/]+/move|POST /api/queue|POST /api/mac/app|POST /api/mac/tracking"
-    r"|POST /api/track/(reading|pause|source)|POST /api/voice(/test)?|POST /api/sharing|POST /api/nudge|POST /api/room/(sit|leave)|POST /api/goal|POST /api/notepad"
+    r"|POST /api/track/(reading|pause|source)|POST /api/voice(/test)?|POST /api/sharing|POST /api/nudge|POST /api/room/(sit|leave)|POST /api/goal"
 )
 OWNER_READS = {"/api/stats", "/api/invites", "/api/accounts"}
 INDEX_PAGE = STATIC_DIR / "index.html"
 # The models the tracker pages run in the browser, by file name: nothing else in models/ is served. The page keeps
 # them in Cache Storage under this name, so a changed model needs a new file name.
-MODEL_FILES = {path.name: path for path in (detector.OBJECT_MODEL_PATH, detector.FACE_MODEL_PATH, hands.PALM_MODEL_PATH, hands.HAND_MODEL_PATH)}
+MODEL_FILES = {path.name: path for path in (detector.OBJECT_MODEL_PATH, hands.PALM_MODEL_PATH, hands.HAND_MODEL_PATH)}
 MODEL_CACHE_CONTROL = "private, max-age=31536000, immutable"
 
 sampler = collector.CpuSampler()
@@ -214,14 +214,14 @@ def build_camera_status(now: float) -> dict:
 
 def find_camera_source(desk: Desk) -> str:
     """"pi" or "browser". Only the owner's desk can have the Pi's cameras, and has them until the owner picks a browser."""
-    source = "pi" if desk is owner_desk and desk.camera_source.source != "browser" else "browser"
+    source = "pi" if desk is owner_desk and desk.camera_source.read()["source"] != "browser" else "browser"
     return source
 
 
 def find_picture_source(desk: Desk) -> str:
     """Where the seat's picture comes from: "pi" (the front Pi camera) or "browser". Only the owner's desk has a choice;
     until I pick, it's wherever my checks come from."""
-    picked = desk.camera_source.picture if desk is owner_desk else "browser"
+    picked = desk.camera_source.read()["picture"] if desk is owner_desk else "browser"
     source = find_camera_source(desk) if picked is None else picked
     return source
 
@@ -236,20 +236,13 @@ def is_picture_live(desk: Desk) -> bool:
 def find_picture_camera(desk: Desk) -> CameraStream:
     """The Pi camera my tile comes from: the side one while I picked it and it's running, otherwise the front, so a side
     camera that's missing or dropped out never leaves my seat blank."""
-    camera = side_stream if desk.camera_source.pi_camera == "side" and is_side_camera_running() else stream
+    camera = side_stream if desk.camera_source.read()["pi_camera"] == "side" and is_side_camera_running() else stream
     return camera
-
-
-def find_bedtime(desk: Desk) -> int:
-    """Minutes after midnight: what the desk picked in Settings, else 00:00."""
-    picked = desk.voice.bedtime
-    bedtime = DEFAULT_BEDTIME if picked is None else picked
-    return bedtime
 
 
 def find_voice_output(desk: Desk) -> str:
     """"pi" or "computer". Only my desk can have the Pi's speaker, which is in my room, and has it until I pick my computer."""
-    output = "pi" if desk is owner_desk and desk.voice.output != "computer" else "computer"
+    output = "pi" if desk is owner_desk and desk.voice.read()["output"] != "computer" else "computer"
     return output
 
 
@@ -257,7 +250,7 @@ def find_coach(desk: Desk) -> TodoCoach:
     """Each desk's own coach, made the first time it's needed: its own to-dos and bedtime, the one LLM."""
     with _coach_lock:
         if desk.coach is None:
-            desk.coach = TodoCoach(desk.todos, lambda: find_bedtime(desk), llm)
+            desk.coach = TodoCoach(desk.todos, lambda: desk.voice.bedtime, llm)
         coach = desk.coach
     return coach
 
@@ -280,18 +273,17 @@ def build_desk_status(desk: Desk, now: float) -> dict:
     status = desk.tracker.status(now) | {
         "todos": todos,
         "queue": desk.queue.snapshot(todos, now),  # your own focus queue; never in a seat
-        "mac_tracking": desk.mac_tracking.enabled,
+        "mac_tracking": desk.mac_tracking.read()["enabled"],
         "camera_source": source,
         "picture_source": find_picture_source(desk),
         "picture_live": is_picture_live(desk),
-        "pi_camera": desk.camera_source.pi_camera,  # which Pi camera, when the picture is the Pi's
+        "pi_camera": desk.camera_source.read()["pi_camera"],  # which Pi camera, when the picture is the Pi's
         "camera_paused": source == "browser" and desk.browser.paused,
         "spoken": describe_spoken(desk, now),
-        "bedtime": format_bedtime(find_bedtime(desk)),
+        "bedtime": format_bedtime(desk.voice.bedtime),
         "voice_output": find_voice_output(desk),
         "sharing": desk.sharing.read(),
         "goal_minutes": desk.goal.read()["minutes"],  # your own; never in a seat, so nobody else sees it
-        "notepad": desk.notepad.read(),  # which priorities your Room notepad shows; yours alone too
         # The room you picked and the last one you sat in (the picker's "Last time"); your seat says where you're sitting.
         "room": desk.room.read()["room"],
         "last_room": desk.room.read()["last"],
@@ -344,7 +336,7 @@ def build_history(desk: Desk, sharing: dict[str, bool], joined_at: float, focus:
     they joined."""
     today = format_day(now)
     live = share_parts(sharing, {"history_today": lambda: {today: days.count_minutes(focus["today"]["working_seconds"])}})
-    written = days.read_focus_minutes(desk.days_dir) | live.get("history_today", {})
+    written = {day: numbers.get("focus_minutes", 0) for day, numbers in days.read_month(desk.days_dir).items()} | live.get("history_today", {})
     joined = format_day(joined_at)
     history = {
         "month": today[:7],
@@ -401,11 +393,6 @@ def find_desk(request: Request) -> Desk:
     """The signed-in person's own desk (a Mac token's account's, for the helper's reports)."""
     desk = desks.open(auth_routes.read_viewer(request).user.username, time.time())
     return desk
-
-
-def find_owner() -> User:
-    owner = next(user for user in auth_routes.accounts.list_users() if user.role == "owner")
-    return owner
 
 
 def find_camera_access(request: Request) -> str:
@@ -593,7 +580,7 @@ auth_routes.on_remove = move_removed_desk
 
 def open_desks(now: float) -> Desk:
     """Opens everyone's desk and returns the owner's."""
-    owner = find_owner()
+    owner = auth_routes.accounts.find_owner()
     for user in auth_routes.accounts.list_users():
         desks.open(user.username, now)
     opened = desks.open(owner.username, now)
@@ -879,33 +866,16 @@ def build_frame_part(jpeg: bytes) -> bytes:
     return part
 
 
-def frame_generator(camera: CameraStream, token: str) -> Iterator[bytes]:
-    """Ends once the viewer's session is gone, like the stats stream: signed out, or ended by a password change."""
-    last_id = -1
-    consecutive_timeouts = 0
-    checked_at = time.monotonic()
-
-    while True:
-        if time.monotonic() - checked_at >= FEED_SESSION_CHECK_S:
-            if auth_routes.accounts.find_session(token, time.time()) is None:
-                return
-            checked_at = time.monotonic()
-        result = camera.frame_after(last_id, timeout=FRAME_TIMEOUT_S)
-        if result is None:
-            consecutive_timeouts += 1
-            if consecutive_timeouts >= MAX_CONSECUTIVE_TIMEOUTS:
-                return
-            continue
-
-        consecutive_timeouts = 0
-        jpeg, last_id = result
-        yield build_frame_part(jpeg)
-
-
-def live_frames(desk: Desk, token: str) -> Iterator[bytes]:
-    """The live seat: the picked Pi camera's frames, shrunk to the seat's picture (once each, however many watch), at
-    most LIVE_FPS. It ends as soon as the seat's picture itself would (find_shared_picture: video, here, at the desk),
-    smooth video goes off, my picture moves to the browser, or the viewer's session is gone: checked every second."""
+def generate_frames(
+    token: str,
+    find_camera: Callable[[], CameraStream],
+    is_shared: Callable[[float], bool],
+    shrink: Callable[[CameraStream, int, bytes], bytes | None],
+    fps: float,
+) -> Iterator[bytes]:
+    """A camera's frames as multipart JPEGs, each through shrink, at most fps a second. It ends once the viewer's session
+    is gone, like the stats stream (signed out, or ended by a password change), or is_shared(now) says no, both checked
+    every FEED_SESSION_CHECK_S, or the camera gave nothing MAX_CONSECUTIVE_TIMEOUTS times in a row."""
     last_id = -1
     camera_was = None
     timeouts = 0
@@ -915,9 +885,9 @@ def live_frames(desk: Desk, token: str) -> Iterator[bytes]:
         started = time.monotonic()
         if started - checked_at >= FEED_SESSION_CHECK_S:
             now = time.time()
-            streaming = auth_routes.accounts.find_session(token, now) is not None and is_picture_live(desk) and find_shared_picture(desk, now) is not None
+            streaming = auth_routes.accounts.find_session(token, now) is not None and is_shared(now)
             checked_at = started
-        camera = find_picture_camera(desk)
+        camera = find_camera()
         last_id = last_id if camera is camera_was else -1  # each camera counts its own frames
         camera_was = camera
         result = camera.frame_after(last_id, timeout=FRAME_TIMEOUT_S) if streaming else None
@@ -925,10 +895,24 @@ def live_frames(desk: Desk, token: str) -> Iterator[bytes]:
         streaming = streaming and timeouts < MAX_CONSECUTIVE_TIMEOUTS
         if result is not None and streaming:
             jpeg, last_id = result
-            shrunk = live_shrinker.shrink(camera, last_id, jpeg)
+            shrunk = shrink(camera, last_id, jpeg)
             if shrunk is not None:
                 yield build_frame_part(shrunk)
-            time.sleep(max(0.0, 1 / LIVE_FPS - (time.monotonic() - started)))
+            time.sleep(max(0.0, 1 / fps - (time.monotonic() - started)))
+
+
+def live_frames(desk: Desk, token: str) -> Iterator[bytes]:
+    """The live seat: the picked Pi camera's frames, shrunk to the seat's picture (once each, however many watch), at
+    most LIVE_FPS. It ends as soon as the seat's picture itself would (find_shared_picture: video, here, at the desk),
+    smooth video goes off, my picture moves to the browser, or the viewer's session is gone: checked every second."""
+    frames = generate_frames(
+        token,
+        lambda: find_picture_camera(desk),
+        lambda now: is_picture_live(desk) and find_shared_picture(desk, now) is not None,
+        live_shrinker.shrink,
+        LIVE_FPS,
+    )
+    return frames
 
 
 async def event_stream(request: Request) -> AsyncIterator[bytes]:
@@ -978,6 +962,10 @@ def focus_now(request: Request):
 TodoText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=TEXT_MAX)]
 
 
+class StrictBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
 class TodoNew(BaseModel):
     text: TodoText
 
@@ -991,15 +979,11 @@ class TodoChange(BaseModel):
     break_minutes: Annotated[int, Field(strict=True, ge=0, le=BREAK_MAX_MINUTES)] | None = None
 
 
-class TodoMove(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class TodoMove(StrictBody):
     before: Annotated[str, StringConstraints(max_length=64)] | None  # the to-do it goes in front of; null is last
 
 
-class QueueAction(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class QueueAction(StrictBody):
     action: Literal["start", "done", "pause", "resume", "end", "close", "order"]
     id: Annotated[str, StringConstraints(max_length=64)] | None = None  # start: the to-do to put on the stopwatch
     next: Annotated[str, StringConstraints(max_length=64)] | None = None  # done: the to-do after it; null ends the queue
@@ -1034,18 +1018,20 @@ def list_apps(request: Request, range: Annotated[Literal["today", "week"], Query
 
 @app.get("/api/days/{day}")
 def day_page(request: Request, day: Annotated[str, PathParam(pattern=days.DAY_PATTERN)]):
-    """One day's page as markdown. The pattern keeps the name to digits and dashes, so it can only be a file in the desk's days/."""
+    """One day's numbers for the day dialog, from that day's log. A past day needs its page, which also keeps the goal it
+    had. The pattern keeps the name to digits and dashes, so it can only be a file in the desk's days/."""
     desk = find_desk(request)
     now = time.time()
     today = format_day(now)
     path = desk.days_dir / f"{day}.md"
     if day == today:
-        page = build_today_page(desk, now)
+        goal_minutes = desk.goal.read()["minutes"]
     elif path.is_file():
-        page = path.read_text(encoding="utf-8")
+        goal_minutes = days.read_page_totals(path.read_text(encoding="utf-8")).get("goal_minutes")
     else:
         raise HTTPException(status_code=404, detail="no page for that day")
-    return {"day": day, "today": day == today, "markdown": page, "studied_with": list_studied_with(desk, day, now)}
+    numbers = days.build_day_numbers(desk.log.read_day(day), day, goal_minutes)
+    return {"day": day, "today": day == today, **numbers, "studied_with": list_studied_with(desk, day, now)}
 
 
 def list_studied_with(mine: Desk, day: str, now: float) -> list[dict]:
@@ -1085,10 +1071,7 @@ def add_todo(request: Request, new: TodoNew):
 def change_todo(request: Request, item_id: str, change: TodoChange):
     todos = find_desk(request).todos
     now = time.time()
-    found = todos.change(
-        item_id, now, text=change.text, done=change.done, current=change.current, priority=change.priority, plan_minutes=change.plan_minutes, break_minutes=change.break_minutes
-    )
-    if not found:
+    if not todos.change(item_id, now, **change.model_dump(exclude_none=True)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such to-do")
     return {"status": "ok", "todos": todos.snapshot(now)}
 
@@ -1155,27 +1138,25 @@ def mac_app(request: Request, report: AppReport):
     """The token's own desk. While its Mac tracking is off the tracker drops the report; "enabled" tells the helper to stop asking."""
     desk = find_desk(request)
     changed = desk.tracker.record_app(report.app.strip(), time.time(), site=report.site)
-    return {"status": "ok", "changed": changed, "enabled": desk.mac_tracking.enabled}
+    return {"status": "ok", "changed": changed, "enabled": desk.mac_tracking.read()["enabled"]}
 
 
 @app.get("/api/mac/tracking")
 def get_mac_tracking(request: Request):
-    return {"enabled": find_desk(request).mac_tracking.enabled}
+    return {"enabled": find_desk(request).mac_tracking.read()["enabled"]}
 
 
 @app.post("/api/mac/tracking")
 def set_mac_tracking(request: Request, change: MacTrackingChange):
     desk = find_desk(request)
-    if desk.mac_tracking.set(change.enabled):
+    if desk.mac_tracking.update({"enabled": change.enabled}):
         desk.tracker.set_mac_tracking(change.enabled, time.time())
-    return {"enabled": desk.mac_tracking.enabled}
+    return {"enabled": desk.mac_tracking.read()["enabled"]}
 
 
-class TrackReading(BaseModel):
+class TrackReading(StrictBody):
     """One check from the browser's camera: what the tracker reads from it and how long it took, plus the seat's
     picture when the last answer asked for one. Nothing else: an extra field is a 422."""
-
-    model_config = ConfigDict(extra="forbid")
 
     person: float = Field(ge=0, le=1)
     phone: float = Field(ge=0, le=1)  # the best phone near a hand
@@ -1185,22 +1166,18 @@ class TrackReading(BaseModel):
     picture: Annotated[str, StringConstraints(max_length=PICTURE_MAX_BASE64)] | None = None
 
 
-class TrackSource(BaseModel):
+class TrackSource(StrictBody):
     """Settings → Camera: where the checks come from, and (the owner's only) where the seat's picture comes from and from
     which Pi camera."""
-
-    model_config = ConfigDict(extra="forbid")
 
     source: Literal[SOURCES] | None = None
     picture: Literal[SOURCES] | None = None
     pi_camera: Literal[PI_CAMERAS] | None = None
 
 
-class TrackPicture(BaseModel):
+class TrackPicture(StrictBody):
     """The seat's picture on its own, for a desk the Pi tracks but whose picture is this browser's: base64 JPEG, or
     null to only ask whether to send one."""
-
-    model_config = ConfigDict(extra="forbid")
 
     picture: Annotated[str, StringConstraints(max_length=PICTURE_MAX_BASE64)] | None = None
 
@@ -1288,15 +1265,13 @@ def set_camera_source(request: Request, change: TrackSource):
             desk.username,
             find_camera_source(desk),
             find_picture_source(desk),
-            desk.camera_source.pi_camera,
+            desk.camera_source.read()["pi_camera"],
         )
-    return {"source": find_camera_source(desk), "picture": find_picture_source(desk), "pi_camera": desk.camera_source.pi_camera}
+    return {"source": find_camera_source(desk), "picture": find_picture_source(desk), "pi_camera": desk.camera_source.read()["pi_camera"]}
 
 
-class SharingChange(BaseModel):
+class SharingChange(StrictBody):
     """Settings → Share with the room: the switches to change, and the lamp color. Status is always on, so it isn't one."""
-
-    model_config = ConfigDict(extra="forbid")
 
     focus: StrictBool | None = None
     todos: StrictBool | None = None
@@ -1359,20 +1334,16 @@ def their_live_seat(username: str, request: Request):
     desk = desks.open(user.username, now)
     if not is_picture_live(desk) or find_shared_picture(desk, now) is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no live picture")
-    slots = _live_slots[auth_routes.read_viewer(request).user.id]
-    if not slots.acquire(blocking=False):
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Too many live pictures")
     return SlotResponse(
         live_frames(desk, request.cookies.get(auth_routes.SESSION_COOKIE, "")),
-        slots,
+        _live_slots[auth_routes.read_viewer(request).user.id],
+        "Too many live pictures",
         media_type=f"multipart/x-mixed-replace; boundary={FRAME_BOUNDARY}",
         headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
-class PersonRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class PersonRequest(StrictBody):
     username: str = Field(min_length=1, max_length=64)
 
 
@@ -1405,9 +1376,7 @@ def nudge(request: Request, asked: PersonRequest):
     return {"status": "ok", "wait_s": NUDGE_EVERY_S}
 
 
-class RoomPick(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class RoomPick(StrictBody):
     room: StrictInt = Field(ge=min(ROOM_IDS), le=max(ROOM_IDS))
 
 
@@ -1443,9 +1412,7 @@ def leave_room(request: Request):
     return {"room": None, "last_room": desk.room.read()["last"]}
 
 
-class RoomRename(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class RoomRename(StrictBody):
     name: Annotated[str, AfterValidator(check_room_name)]
 
 
@@ -1460,26 +1427,7 @@ def rename_room(rename: RoomRename, room_id: Annotated[int, PathParam(ge=min(ROO
     return renamed
 
 
-class NotepadChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    high: StrictBool | None = None
-    medium: StrictBool | None = None
-    low: StrictBool | None = None
-    none: StrictBool | None = None
-
-
-@app.post("/api/notepad")
-def set_notepad(request: Request, change: NotepadChange):
-    """Settings → To-dos: which priorities the Room's notepad shows, for your own desk."""
-    notepad = find_desk(request).notepad
-    notepad.update(change.model_dump(exclude_none=True))
-    return notepad.read()
-
-
-class GoalChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class GoalChange(StrictBody):
     minutes: Annotated[int, Field(strict=True, ge=days.GOAL_MIN_MINUTES, le=days.GOAL_MAX_MINUTES, multiple_of=days.GOAL_STEP_MINUTES)] | None
 
 
@@ -1491,9 +1439,7 @@ def set_goal(request: Request, change: GoalChange):
     return goal.read()
 
 
-class VoiceChange(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class VoiceChange(StrictBody):
     bedtime: Annotated[str, StringConstraints(pattern=rf"^{BEDTIME_PATTERN}$")] | None = None  # "HH:MM"
     output: Literal[OUTPUTS] | None = None
 
@@ -1505,7 +1451,7 @@ def set_voice(request: Request, change: VoiceChange):
     if change.output == "pi" and auth_routes.read_viewer(request).user.role != "owner":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="only the owner's desk has the Pi's speaker")
     desk.voice.set(bedtime=None if change.bedtime is None else parse_bedtime(change.bedtime), output=change.output)
-    return {"bedtime": format_bedtime(find_bedtime(desk)), "output": find_voice_output(desk)}
+    return {"bedtime": format_bedtime(desk.voice.bedtime), "output": find_voice_output(desk)}
 
 
 @app.post("/api/voice/test")
@@ -1533,14 +1479,17 @@ def voice_clip(request: Request):
 
 
 class SlotResponse(StreamingResponse):
-    """A stream on a capped route, which gives its slot back the moment it ends, however it ends.
+    """A stream on a capped route: it takes a slot, or raises a 503 saying full when there's none left, and gives the
+    slot back the moment it ends, however it ends.
 
     A finally inside the generator can't do this. When a viewer hangs up the generator just stops
     being read, so its finally waits for the garbage collector, and until then the next viewer
     gets a 503. If they hang up before it starts, the finally never runs at all.
     """
 
-    def __init__(self, content, slots: threading.BoundedSemaphore, **options) -> None:
+    def __init__(self, content, slots: threading.BoundedSemaphore, full: str, **options) -> None:
+        if not slots.acquire(blocking=False):
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=full)
         super().__init__(content, **options)
         self._slots = slots
 
@@ -1553,16 +1502,10 @@ class SlotResponse(StreamingResponse):
 
 @app.get("/api/stream")
 async def api_stream(request: Request):
-    slots = _stream_slots[auth_routes.read_viewer(request).user.id]
-    if not slots.acquire(blocking=False):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Too many stream connections",
-        )
-
     return SlotResponse(
         event_stream(request),
-        slots,
+        _stream_slots[auth_routes.read_viewer(request).user.id],
+        "Too many stream connections",
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -1573,15 +1516,12 @@ async def api_stream(request: Request):
 
 
 def stream_video(camera: CameraStream, slots: threading.BoundedSemaphore, request: Request) -> StreamingResponse:
-    if not slots.acquire(blocking=False):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Too many video connections",
-        )
-
+    """The full feed: this one camera, always shared, every frame as it is and as fast as it comes."""
+    token = request.cookies.get(auth_routes.SESSION_COOKIE, "")
     response = SlotResponse(
-        frame_generator(camera, request.cookies.get(auth_routes.SESSION_COOKIE, "")),
+        generate_frames(token, lambda: camera, lambda now: True, lambda camera, frame_id, jpeg: jpeg, math.inf),
         slots,
+        "Too many video connections",
         media_type=f"multipart/x-mixed-replace; boundary={FRAME_BOUNDARY}",
     )
     return response
@@ -1625,7 +1565,6 @@ def model_file(name: str):
 @app.get("/me")
 @app.get("/pi")
 @app.get("/track")
-@app.get("/track/test")
 @app.get("/sign")
 @app.get("/rooms")
 @app.get("/people/{username}")

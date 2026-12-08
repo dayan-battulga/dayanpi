@@ -1,20 +1,20 @@
 import { FrameKeeper, openModels } from "@/components/track/workerKit";
 import type { TrackerReply, TrackerRequest } from "@/lib/track";
 import { PHONE_MIN } from "@/lib/track";
-import { CheckPacer, type Pace } from "@/lib/trackPace";
-import { startLoop } from "@/lib/trackTest";
+import { CheckPacer, startLoop, type Pace } from "@/lib/trackPace";
 import { findBestConfidence } from "@/lib/vision/detector";
 import { readSign } from "@/lib/vision/gestures";
 import { readFrame, type VisionModels } from "@/lib/vision/worker";
 
-// The tracker's checks: the Pi's pipeline on this worker's own timer (part 1 showed it keeps one a second in a hidden
-// tab, where the page's timer drops to one every 2 s), and each check's numbers straight to the Pi from here, so a
-// throttled page can't hold them up. The seat's picture goes along only while the Pi's last answer asked for it
-// (video shared, and at the desk); otherwise only numbers leave this worker. A picture-only camera (the Pi tracks the
-// desk, the picture is this browser's) loads no models: once a second it sends the picture alone, or asks whether to.
+// The tracker's checks: the Pi's pipeline on this worker's own timer (the old camera test showed it keeps one a
+// second in a hidden tab, where the page's timer drops to one every 2 s), and each check's numbers straight to the
+// Pi from here, so a throttled page can't hold them up. The seat's picture goes along only while the Pi's last
+// answer asked for it (video shared, and at the desk); otherwise only numbers leave this worker. A picture-only
+// camera (the Pi tracks the desk, the picture is this browser's) loads no models: once a second it sends the picture
+// alone, or asks whether to.
 
 const PERSON_MIN = 0.5; // the tracker's
-const MAX_THREADS = 2; // light enough to run for hours; part 1 had 2 threads close to 4
+const MAX_THREADS = 2; // light enough to run for hours; the old camera test had 2 threads close to 4
 const READING_MS_MAX = 60_000; // the Pi's
 const PICTURE_EVERY_MS = 1000;
 
@@ -29,7 +29,7 @@ function reply(message: TrackerReply): void {
   self.postMessage(message);
 }
 
-// WebGPU when there's a GPU and its sessions start (part 1: the fastest), WASM otherwise.
+// WebGPU when there's a GPU and its sessions start (the fastest in the old camera test), WASM otherwise.
 async function openBestModels(): Promise<{ models: VisionModels; backend: string }> {
   const threads = crossOriginIsolated ? Math.min(MAX_THREADS, navigator.hardwareConcurrency) : 1;
   const adapter = await navigator.gpu?.requestAdapter().catch(() => null);
@@ -49,7 +49,7 @@ async function send(path: string, body: object): Promise<void> {
         const tracked = await response.json();
         sendsPicture = tracked.send_picture === true;
         pacer?.setSendingPicture(sendsPicture);
-        reply({ type: "tracked", ...tracked });
+        reply({ type: "tracked", spoken: tracked.spoken });
       } else if (response.status === 401) {
         reply({ type: "signed-out" });
       } else if (response.status === 409) {
@@ -78,8 +78,8 @@ async function runCheck(): Promise<void> {
       pacer.record(started, ms, { person: person >= PERSON_MIN, stirring: numbers.phone >= PHONE_MIN || numbers.sign !== null });
       pace = pacer.pace(performance.now());
       reply({ type: "check", ms, pace });
-    } catch (error) {
-      reply({ type: "failed", message: String(error) });
+    } catch {
+      reply({ type: "failed" });
     }
   }
 }
@@ -93,7 +93,7 @@ async function sendPicture(): Promise<void> {
 async function start(request: Extract<TrackerRequest, { type: "start" }>): Promise<void> {
   if (request.pictureOnly) {
     frames = new FrameKeeper(request.frames);
-    reply({ type: "ready", backend: null, loadMs: 0 });
+    reply({ type: "ready", backend: null });
     startLoop(sendPicture, () => PICTURE_EVERY_MS);
   } else {
     await startTracking(request);
@@ -102,16 +102,15 @@ async function start(request: Extract<TrackerRequest, { type: "start" }>): Promi
 
 async function startTracking(request: Extract<TrackerRequest, { type: "start" }>): Promise<void> {
   try {
-    const loadStarted = performance.now();
     const opened = await openBestModels();
     models = opened.models;
     frames = new FrameKeeper(request.frames);
     pacer = new CheckPacer(performance.now());
     pacer.setLowBattery(request.lowBattery);
-    reply({ type: "ready", backend: opened.backend, loadMs: performance.now() - loadStarted });
+    reply({ type: "ready", backend: opened.backend });
     startLoop(runCheck, () => pace.intervalMs);
-  } catch (error) {
-    reply({ type: "failed", message: String(error) });
+  } catch {
+    reply({ type: "failed" });
   }
 }
 

@@ -5,34 +5,31 @@ import numpy as np
 import pytest
 
 from dayanpi.focus import check as focus_check
-from dayanpi.vision.detector import Box, Detection, FaceReading, FrameReading, Point
+from dayanpi.vision.detector import Box, Detection, FrameReading
 
 BOX = Box(x1=10, y1=10, x2=50, y2=50)
 
 
-def make_reading(person: float = 0.0, phone: float = 0.0, tilt: float | None = None, mouse: float = 0.0) -> FrameReading:
+def make_reading(person: float = 0.0, phone: float = 0.0, mouse: float = 0.0) -> FrameReading:
     people = [Detection("person", person, BOX)] if person else []
     phones = [Detection("phone", phone, BOX)] if phone else []
     mice = [Detection("mouse", mouse, BOX)] if mouse else []
-    faces = [] if tilt is None else [FaceReading(0.9, BOX, [Point(20, 20)] * 5, turn=0.0, tilt=tilt)]
-    return FrameReading(people=people, phones=phones, faces=faces, elapsed_ms=200.0, mice=mice)
+    return FrameReading(people=people, phones=phones, elapsed_ms=200.0, mice=mice)
 
 
 def test_summary_counts_frames_and_spreads_the_phone_scores_before_and_after_the_veto():
     readings = [
-        make_reading(person=0.9, phone=0.6, tilt=0.7),
-        make_reading(person=0.9, phone=0.7, tilt=0.5, mouse=0.8),  # the mouse outscores it: gone after the veto
+        make_reading(person=0.9, phone=0.6),
+        make_reading(person=0.9, phone=0.7, mouse=0.8),  # the mouse outscores it: gone after the veto
         make_reading(person=0.3),
         make_reading(),
     ]
     summary = focus_check.summarize_phase("phone", readings)
     assert summary.frames == 4
     assert summary.person_share == pytest.approx(0.5)
-    assert summary.face_share == pytest.approx(0.5)
     assert summary.phone_before == focus_check.ScoreSpread(median=0.3, p90=0.7, highest=0.7)
     assert summary.phone_after == focus_check.ScoreSpread(median=0.0, p90=0.6, highest=0.6)
     assert summary.phone_scores == [0.6, 0.0, 0.0, 0.0]
-    assert summary.median_tilt == pytest.approx(0.6)
     assert summary.average_ms == pytest.approx(200.0)
 
 
@@ -80,16 +77,14 @@ def test_working_counts_toward_the_fakes_too():
 def test_summary_of_an_empty_phase_does_not_crash():
     summary = focus_check.summarize_phase("away", [])
     assert summary.frames == 0
-    assert summary.median_turn is None
     assert "away" in focus_check.format_report([summary])
 
 
 def test_reading_line_shows_best_hits():
-    line = focus_check.describe_reading(make_reading(person=0.91, phone=0.42, tilt=0.47))
+    line = focus_check.describe_reading(make_reading(person=0.91, phone=0.42))
     assert "person 0.91" in line
     assert "phone 0.42 " in line
     assert "mouse -" in line
-    assert "tilt 0.47" in line
     vetoed = focus_check.describe_reading(make_reading(person=0.91, phone=0.42, mouse=0.5))
     assert "phone 0.42>-" in vetoed and "mouse 0.50" in vetoed
 
@@ -101,7 +96,6 @@ def test_the_check_has_a_mouse_phase_between_working_and_the_phone():
 def test_reading_line_for_an_empty_desk():
     line = focus_check.describe_reading(make_reading())
     assert "person -" in line
-    assert "no face" in line
 
 
 def test_main_stops_early_when_a_model_is_missing(monkeypatch, tmp_path, capsys):
@@ -119,7 +113,7 @@ class FakeStream:
 
 class FakeScanner:
     def scan(self, image: np.ndarray) -> FrameReading:
-        return make_reading(person=0.9, phone=0.4, tilt=0.5)
+        return make_reading(person=0.9, phone=0.4)
 
 
 def test_run_phase_saves_clean_frames_and_one_snapshot(monkeypatch, tmp_path):
@@ -144,7 +138,7 @@ def test_run_phase_saves_clean_frames_and_one_snapshot(monkeypatch, tmp_path):
 
 def test_draw_reading_keeps_the_frame_size():
     frame = np.zeros((480, 640, 3), np.uint8)
-    marked = focus_check.draw_reading(frame, make_reading(person=0.9, phone=0.5, tilt=0.5), "caption")
+    marked = focus_check.draw_reading(frame, make_reading(person=0.9, phone=0.5), "caption")
     assert marked.shape == frame.shape
     assert not np.array_equal(marked, frame)
     assert frame.sum() == 0

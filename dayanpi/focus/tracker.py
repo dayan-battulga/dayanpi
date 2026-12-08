@@ -92,8 +92,6 @@ class CheckSummary:
     at: float
     person: float = 0.0
     phone: float = 0.0
-    turn: float | None = None
-    tilt: float | None = None
     elapsed_ms: float = 0.0
     side_person: float | None = (
         None  # the side camera's own best numbers; None means no side reading this check
@@ -204,10 +202,6 @@ def summarize_reading(reading: FrameReading, now: float) -> CheckSummary:
         phone=find_best_confidence(reading.phones),
         elapsed_ms=reading.elapsed_ms,
     )
-    if reading.faces:
-        face = max(reading.faces, key=lambda found: found.confidence)
-        summary.turn = face.turn
-        summary.tilt = face.tilt
     if reading.side is not None:
         summary.side_person = find_best_confidence(reading.side.people)
         summary.side_phone = find_best_confidence(reading.side.phones)
@@ -320,7 +314,6 @@ class FocusTracker:
         self._away_since: float | None = None
         self._late_night_fired = False
         self._day_done_fired = False
-        self._streak_start: float | None = None
         self._current_app: str | None = None
         self._current_site: str | None = None
         self._mac_tracking = True  # the dashboard's switch; off drops the Mac helper's reports
@@ -477,12 +470,6 @@ class FocusTracker:
         callouts: list[Callout] = []
         seconds_in_previous = now - self._state_since
 
-        if previous == "working" and self._streak_start is not None:
-            self._totals.longest_streak_seconds = max(
-                self._totals.longest_streak_seconds, now - self._streak_start
-            )
-        self._streak_start = now if next_state == "working" else None
-
         if previous == "away" and next_state in ("working", "phone"):
             self._returned_at = now
             callouts.extend(self._callouts_on_return(now))
@@ -578,10 +565,8 @@ class FocusTracker:
         self._last_update_at = now
         if self._state == "working":
             self._totals.working_seconds += elapsed
-            if self._streak_start is not None:
-                self._totals.longest_streak_seconds = max(
-                    self._totals.longest_streak_seconds, now - self._streak_start
-                )
+            # The open segment is this working streak: a transition and the day rollover both start one at their now.
+            self._totals.longest_streak_seconds = max(self._totals.longest_streak_seconds, now - self._segments[-1].start)
         elif self._state == "phone":
             self._totals.phone_seconds += elapsed
         elif self._state == "away":
@@ -599,8 +584,6 @@ class FocusTracker:
             self._totals = DayTotals(day=today)
             close_open_segment(self._segments, now)
             self._segments = [Segment(state=self._state, start=now)]
-            if self._state == "working":
-                self._streak_start = now
             self._write({"event": "day_start", "state": self._state}, now)
             if not self._mac_tracking:
                 self._write({"event": "mac_tracking", "enabled": False}, now)
@@ -617,16 +600,10 @@ class FocusTracker:
                 "state": self._state,
                 "person": round(check.person, 2),
                 "phone": round(check.phone, 2),
-                "turn": None if check.turn is None else round(check.turn, 2),
-                "tilt": None if check.tilt is None else round(check.tilt, 2),
                 "ms": round(check.elapsed_ms),
                 "app": self._current_app,
                 "site": self._current_site,
-                "streak_s": (
-                    None
-                    if self._streak_start is None
-                    else round(now - self._streak_start)
-                ),
+                "streak_s": round(now - self._segments[-1].start) if self._state == "working" else None,
             }
             if check.side_person is not None:
                 sample["side_person"] = round(check.side_person, 2)

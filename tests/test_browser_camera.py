@@ -13,7 +13,7 @@ def make_pi_reading(person: float, phone: float) -> FrameReading:
     """What the Pi's own camera hands the tracker, boxes and all."""
     people = [Detection("person", person, Box(120, 40, 420, 470))] if person > 0 else []
     phones = [Detection("phone", phone, Box(300, 300, 360, 400))] if phone > 0 else []
-    reading = FrameReading(people=people, phones=phones, faces=[], elapsed_ms=180.0)
+    reading = FrameReading(people=people, phones=phones, elapsed_ms=180.0)
     return reading
 
 
@@ -99,16 +99,16 @@ def test_pause_is_unknown_right_away_and_ends_with_the_next_reading(tmp_path):
 def test_the_camera_source_is_saved_and_a_bad_file_means_no_pick(tmp_path):
     path = tmp_path / "camera_source.json"
     setting = CameraSourceSetting(path)
-    assert setting.source is None
+    assert setting.read()["source"] is None
     assert setting.update({"source": "browser"}) and not setting.update({"source": "browser"})
-    assert CameraSourceSetting(path).source == "browser"
+    assert CameraSourceSetting(path).read()["source"] == "browser"
     path.write_text('{"source": "webcam"}')
-    assert CameraSourceSetting(path).source is None
-    assert CameraSourceSetting(path).pi_camera == "front", "front until picked"
+    assert CameraSourceSetting(path).read()["source"] is None
+    assert CameraSourceSetting(path).read()["pi_camera"] == "front", "front until picked"
     setting = CameraSourceSetting(path)
     setting.update({"picture": "pi", "pi_camera": "side"})
-    assert (CameraSourceSetting(path).picture, CameraSourceSetting(path).pi_camera) == ("pi", "side")
+    assert (CameraSourceSetting(path).read()["picture"], CameraSourceSetting(path).read()["pi_camera"]) == ("pi", "side")
     path.write_text('{"pi_camera": "top"}')
-    assert CameraSourceSetting(path).pi_camera == "front"
+    assert CameraSourceSetting(path).read()["pi_camera"] == "front"
     path.write_text("not json")
-    assert CameraSourceSetting(path).source is None
+    assert CameraSourceSetting(path).read()["source"] is None

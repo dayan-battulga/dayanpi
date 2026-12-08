@@ -185,7 +185,7 @@ it("shows the seat's states: Turn on camera, Starting…, then your own camera l
   expect(tracks[1].applyConstraints).toHaveBeenCalledWith({ frameRate: { max: 5 } });
   expect(tracks[0].applyConstraints).not.toHaveBeenCalled();
 
-  worker.answer({ type: "ready", backend: "WebGPU", loadMs: 900 });
+  worker.answer({ type: "ready", backend: "WebGPU" });
 
   expect(mySeat().getByRole("status")).toHaveTextContent("Camera on");
   expect(mySeat().getByRole("button", { name: "Turn off" })).toBeInTheDocument();
@@ -225,7 +225,7 @@ it("says it needs Chrome without asking for the camera, and when the tracker sto
   tracker.setMode("track");
   tracker.turnOn();
   await waitFor(() => expect(FakeWorker.all).toHaveLength(1));
-  FakeWorker.all[0].answer({ type: "failed", message: "out of memory" });
+  FakeWorker.all[0].answer({ type: "failed" });
   expect(tracker.getView()).toMatchObject({ step: "problem", problem: "failed", preview: null });
   expect(FakeWorker.all[0].terminated).toBe(true);
   tracker.detach();
@@ -247,7 +247,7 @@ it("keeps running from page to page: Room, Desk, Settings and someone's desk", a
   const { getUserMedia, tracks } = pretendChrome();
   const { user } = openApp();
   const worker = await turnOnFromSeat(user);
-  worker.answer({ type: "ready", backend: "WebGPU", loadMs: 900 });
+  worker.answer({ type: "ready", backend: "WebGPU" });
 
   for (const path of ["/me", "/settings", "/people/dayan", "/"]) {
     await user.click(screen.getByRole("button", { name: `go ${path}` }));
@@ -283,7 +283,7 @@ it("forgets it on Turn off: the camera and the models stop, the desk says paused
   const { getUserMedia, tracks } = pretendChrome({ permission: "granted" });
   const { user, sent, unmount } = openApp();
   const worker = await turnOnFromSeat(user);
-  worker.answer({ type: "ready", backend: "WebGPU", loadMs: 900 });
+  worker.answer({ type: "ready", backend: "WebGPU" });
 
   await user.click(mySeat().getByRole("button", { name: "Turn off" }));
 
@@ -369,14 +369,14 @@ it("puts the camera in Settings → Camera with its load line, and a problem's f
   expect(await camera.findByText("Starting…")).toBeInTheDocument();
   expect(camera.getByText("Loading the models")).toBeInTheDocument();
   await waitFor(() => expect(FakeWorker.all).toHaveLength(1));
-  FakeWorker.all[0].answer({ type: "ready", backend: "WebGPU", loadMs: 900 });
+  FakeWorker.all[0].answer({ type: "ready", backend: "WebGPU" });
   FakeWorker.all[0].answer({ type: "check", ms: 142.4, pace: { intervalMs: 1000, reason: "normal" } });
   expect(await camera.findByText("142 ms a check · memory 52 MB · WebGPU")).toBeInTheDocument();
   FakeWorker.all[0].answer({ type: "check", ms: 130, pace: { intervalMs: 3000, reason: "idle" } });
   expect(camera.getByText("130 ms a check · memory 52 MB · WebGPU · Nobody's here, so it checks every 3 s")).toBeInTheDocument();
   expect(camera.getByRole("button", { name: "Turn off" })).toBeInTheDocument();
 
-  FakeWorker.all[0].answer({ type: "failed", message: "out of memory" });
+  FakeWorker.all[0].answer({ type: "failed" });
   expect(camera.getByRole("status")).toHaveTextContent("The tracker stopped");
   expect(camera.getByText("The models stopped running. Try again, or reload the page.")).toBeInTheDocument();
   expect(camera.getByRole("button", { name: "Try again" })).toBeInTheDocument();
@@ -407,7 +407,7 @@ it("takes only the seat's picture while the Pi tracks the desk: no models, and T
   const { user, sent } = openApp("/", PI_TRACKED);
   const worker = await turnOnFromSeat(user); // on your seat even though the Pi is feeding the desk
   expect(worker.sent[0]).toMatchObject({ type: "start", pictureOnly: true });
-  worker.answer({ type: "ready", backend: null, loadMs: 0 });
+  worker.answer({ type: "ready", backend: null });
   expect(mySeat().getByRole("status")).toHaveTextContent("Camera on");
   expect(document.querySelector(".seat-live")).not.toBeNull();
 
@@ -421,7 +421,7 @@ it("starts over when the picture moves: the picture-only camera stops once the P
   pretendChrome({ permission: "granted" });
   const { user } = openApp("/", PI_TRACKED);
   const worker = await turnOnFromSeat(user);
-  worker.answer({ type: "ready", backend: null, loadMs: 0 });
+  worker.answer({ type: "ready", backend: null });
 
   FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus({ ...PI_TRACKED, picture_source: "pi" })), room: { seats: [makeSeat({ username: "sam", name: "Sam", state: "working" })] } });
 

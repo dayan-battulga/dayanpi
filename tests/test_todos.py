@@ -3,7 +3,7 @@ from datetime import datetime
 
 import pytest
 
-from dayanpi.focus.todos import SAVE_EVERY_S, TODOS_MAX, NotepadSetting, TodoList, TodoListFull, hide_own_fields
+from dayanpi.focus.todos import SAVE_EVERY_S, TODOS_MAX, TodoList, TodoListFull, hide_own_fields
 from dayanpi.focus.tracker import MAX_STEP_S, FocusLog
 
 NOON = datetime(2026, 11, 15, 12, 0).timestamp()
@@ -224,10 +224,3 @@ def test_move_puts_a_to_do_before_another_or_last_and_keeps_it(tmp_path):
     assert texts(todos) == ["one", "two", "three"]
     todos.move(first, None, NOON + 4)
     assert texts(make_list(tmp_path)) == ["two", "three", "one"]
-
-
-def test_the_notepad_shows_every_priority_until_one_is_switched_off(tmp_path):
-    notepad = NotepadSetting(tmp_path / "notepad.json")
-    assert notepad.read() == {"high": True, "medium": True, "low": True, "none": True}
-    notepad.update({"low": False, "none": "no", "urgent": False})
-    assert NotepadSetting(tmp_path / "notepad.json").read() == {"high": True, "medium": True, "low": False, "none": True}

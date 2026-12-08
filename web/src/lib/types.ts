@@ -122,7 +122,6 @@ export interface FocusStatus {
   goal_minutes?: number | null; // your daily focus goal (Settings → Profile), null when off; never anyone else's
   room?: number | null; // the room you picked (POST /api/room/sit), until you leave it; your seat says once you're in it
   last_room?: number | null; // the last room you sat in, the picker's "Last time"
-  notepad?: Record<Priority, boolean>; // which priorities the Room's notepad shows (Settings → To-dos)
   queue?: FocusQueue; // your own focus queue; never anyone else's
 }
 
@@ -259,10 +258,18 @@ export interface MonthDays {
   days: Record<string, DayNumbers>;
 }
 
+// One day for the day dialog (focus/days.py's build_day_numbers): whole seconds, from that day's log.
 export interface DayPageReply {
   day: string;
   today: boolean;
-  markdown: string;
+  logged: boolean; // false when nothing was logged that day
+  focus_seconds: number;
+  phone_seconds: number;
+  away_seconds: number;
+  goal_minutes: number | null; // the day's focus goal; none on days without one
+  paused_seconds: number; // how long Mac tracking was switched off
+  todos: { text: string; seconds: number }[]; // the to-dos done, in the order they were finished
+  apps: { app: string; seconds: number; youtube_seconds: number }[]; // most first
   studied_with?: StudiedWith[]; // most minutes first
 }
 

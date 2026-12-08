@@ -189,81 +189,6 @@
     },
     "/api/focus": {
       "state": "working",
-      "since": 1794875400,
-      "seconds_in_state": 2538,
-      "today": {
-        "working_seconds": 11538,
-        "phone_seconds": 1440,
-        "pickups": 2,
-        "longest_streak_seconds": 4800,
-        "first_seen": 1794844800
-      },
-      "app": "Code",
-      "site": null,
-      "mac_tracking": true,
-      "camera_source": "pi",
-      "picture_source": "pi",
-      "pi_camera": "front",
-      "camera_paused": false,
-      "camera_ok": true,
-      "last_check": {
-        "person": 0.93,
-        "phone": 0.02,
-        "elapsed_ms": 190
-      },
-      "enabled": true,
-      "side_camera": true,
-      "side_camera_running": true,
-      "overlay": null,
-      "side_overlay": null,
-      "voice": {
-        "enabled": true,
-        "backend": "piper",
-        "problem": null
-      },
-      "todos": {
-        "current": "t1",
-        "open": [
-          {
-            "id": "t1",
-            "text": "Problem set 3",
-            "seconds": 2280,
-            "done_at": null,
-            "priority": "none",
-            "plan_minutes": 0,
-            "break_minutes": 5
-          },
-          {
-            "id": "t2",
-            "text": "Lab report outline",
-            "seconds": 720,
-            "done_at": null,
-            "priority": "medium",
-            "plan_minutes": 0,
-            "break_minutes": 5
-          },
-          {
-            "id": "t3",
-            "text": "Read chapter 7",
-            "seconds": 0,
-            "done_at": null,
-            "priority": "none",
-            "plan_minutes": 0,
-            "break_minutes": 5
-          }
-        ],
-        "done": [
-          {
-            "id": "t4",
-            "text": "Review lecture 18 notes",
-            "seconds": 1500,
-            "done_at": 1794868800,
-            "priority": "none",
-            "plan_minutes": 0,
-            "break_minutes": 5
-          }
-        ]
-      },
       "segments": [
         {
           "state": "working",
@@ -305,20 +230,7 @@
           "start": 1794875400,
           "end": null
         }
-      ],
-      "spoken": null,
-      "queue": {
-        "phase": "off",
-        "task_id": null,
-        "elapsed_s": null,
-        "paused": false,
-        "started_at": null,
-        "ended_at": null,
-        "break_s": 0,
-        "finished": [],
-        "order": []
-      },
-      "picture_live": false
+      ]
     },
     "/api/apps?range=today": {
       "range": "today",
@@ -552,7 +464,43 @@
     "/api/days/2026-11-15": {
       "day": "2026-11-15",
       "today": false,
-      "markdown": "---\ndate: 2026-11-15\nfocus_minutes: 250\nphone_minutes: 30\naway_minutes: 125\npickups: 4\nbest_streak_minutes: 95\ntodos_done: 3\nyoutube_minutes: 8\n---\n\n# Sunday, November 15, 2026\n\n## Totals\n- Focus: 4h10\n- Phone: 30m\n- Away: 2h05\n- Pickups: 4\n- Best streak: 1h35\n- YouTube: 8m\n\n## To-dos done\n- Problem set 2 (1h40)\n- Lecture 17 notes (35m)\n- Email the TA (10m)\n\n## Apps\n- Code: 2h05\n- Google Chrome: 1h10\n- Notion: 30m\n"
+      "logged": true,
+      "focus_seconds": 15000,
+      "phone_seconds": 1800,
+      "away_seconds": 7500,
+      "goal_minutes": null,
+      "paused_seconds": 0,
+      "todos": [
+        {
+          "text": "Problem set 2",
+          "seconds": 6000
+        },
+        {
+          "text": "Lecture 17 notes",
+          "seconds": 2100
+        },
+        {
+          "text": "Email the TA",
+          "seconds": 600
+        }
+      ],
+      "apps": [
+        {
+          "app": "Code",
+          "seconds": 7500,
+          "youtube_seconds": 0
+        },
+        {
+          "app": "Google Chrome",
+          "seconds": 4200,
+          "youtube_seconds": 0
+        },
+        {
+          "app": "Notion",
+          "seconds": 1800,
+          "youtube_seconds": 0
+        }
+      ]
     }
   }
 }

@@ -92,11 +92,11 @@ def list_counted_samples(lines: list[dict], day: str) -> list[dict]:
     return counted
 
 
-def count_app_seconds(lines: list[dict], day: str) -> dict[str, AppSeconds]:
-    """Seconds per Mac app (every app, no cutoff) while you were at the desk. The day page and /api/apps both use this.
-    Without a site, all the time is plain app time."""
+def count_app_seconds(samples: list[dict]) -> dict[str, AppSeconds]:
+    """Seconds per Mac app (every app, no cutoff) while you were at the desk, from list_counted_samples' lines: one day's
+    or several days' together. The day page and /api/apps both use this. Without a site, all the time is plain app time."""
     apps: dict[str, AppSeconds] = {}
-    for line in list_counted_samples(lines, day):
+    for line in samples:
         counted = apps.setdefault(line["app"], AppSeconds())
         counted.total += SAMPLE_LOG_INTERVAL_S
         counted.youtube += SAMPLE_LOG_INTERVAL_S if is_youtube(line.get("site")) else 0.0
@@ -130,21 +130,10 @@ def rank_apps(apps: dict[str, AppSeconds]) -> list[str]:
 
 def count_mac_seconds(lines: list[dict], day: str) -> MacTime:
     """Time per Mac app (the TOP_APPS) and on YouTube while you were at the desk. Other sites aren't counted."""
-    apps = count_app_seconds(lines, day)
+    apps = count_app_seconds(list_counted_samples(lines, day))
     top = {app: apps[app] for app in rank_apps(apps)[:TOP_APPS]}
     mac_time = MacTime(apps=top, youtube=sum(counted.youtube for counted in apps.values()))
     return mac_time
-
-
-def merge_app_seconds(parts: list[dict[str, AppSeconds]]) -> dict[str, AppSeconds]:
-    merged: dict[str, AppSeconds] = {}
-    for part in parts:
-        for app, counted in part.items():
-            into = merged.setdefault(app, AppSeconds())
-            into.total += counted.total
-            into.youtube += counted.youtube
-            into.has_site = into.has_site or counted.has_site
-    return merged
 
 
 def list_range_days(now: float, range_name: str) -> list[str]:
@@ -157,7 +146,7 @@ def list_range_days(now: float, range_name: str) -> list[str]:
 
 def build_apps_chart(log: FocusLog, now: float, range_name: str) -> list[dict]:
     """The Apps card's rows: the CHART_APPS biggest apps, then the rest summed as "Other apps"."""
-    apps = merge_app_seconds([count_app_seconds(log.read_day(day), day) for day in list_range_days(now, range_name)])
+    apps = count_app_seconds([sample for day in list_range_days(now, range_name) for sample in list_counted_samples(log.read_day(day), day)])
     ranked = rank_apps(apps)
     rows = []
     for app in ranked[:CHART_APPS]:
@@ -277,6 +266,24 @@ def build_day_page(lines: list[dict], day: str, goal_minutes: int | None = None)
     return page
 
 
+def build_day_numbers(lines: list[dict], day: str, goal_minutes: int | None = None) -> dict:
+    """The day dialog's numbers, from the same log lines build_day_page writes the page from. Whole seconds, cut the way
+    format_duration cuts them, so the dialog and the page say the same times."""
+    replay = replay_day(lines, day)
+    totals = total_day(replay)
+    numbers = {
+        "logged": replay.events > 0,
+        "focus_seconds": int(totals.working_seconds),
+        "phone_seconds": int(totals.phone_seconds),
+        "away_seconds": int(totals.away_seconds),
+        "goal_minutes": goal_minutes,
+        "paused_seconds": int(count_paused_seconds(lines, day)),
+        "todos": [{"text": " ".join(str(todo.get("text", "")).split()), "seconds": int(todo.get("seconds", 0))} for todo in find_finished_todos(lines, day)],
+        "apps": [{"app": app, "seconds": int(counted.total), "youtube_seconds": int(counted.youtube)} for app, counted in count_mac_seconds(lines, day).apps.items()],
+    }
+    return numbers
+
+
 def read_page_totals(page: str) -> dict:
     """The whole numbers in a page's frontmatter, the lines between the first two ---."""
     totals = {}
@@ -311,24 +318,14 @@ def write_missing_pages(log: FocusLog, days_dir: Path, now: float, goal_minutes:
     return written
 
 
-def read_month(days_dir: Path, month: str) -> dict[str, dict]:
-    """Each written day of the month (YYYY-MM) and the numbers from its page."""
+def read_month(days_dir: Path, month: str = "*") -> dict[str, dict]:
+    """Each written day of the month (YYYY-MM; every month's without one) and the numbers from its page, oldest first."""
     month_days = {
         path.stem: read_page_totals(path.read_text(encoding="utf-8"))
         for path in sorted(days_dir.glob(f"{month}-*.md"))
         if re.fullmatch(DAY_PATTERN, path.stem)
     }
     return month_days
-
-
-def read_focus_minutes(days_dir: Path) -> dict[str, int]:
-    """Every written day's focused minutes, from its page, oldest first."""
-    minutes = {
-        path.stem: read_page_totals(path.read_text(encoding="utf-8")).get("focus_minutes", 0)
-        for path in sorted(days_dir.glob("*.md"))
-        if re.fullmatch(DAY_PATTERN, path.stem)
-    }
-    return minutes
 
 
 def find_seconds_until_midnight(now: float) -> float:

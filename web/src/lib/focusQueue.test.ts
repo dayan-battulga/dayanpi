@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OFF_QUEUE, PLAN_OPTIONS, applyQueueOrder, describeOver, formatMinutes, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
-import { SHOW_EVERY_PRIORITY } from "@/lib/todos";
+import { formatCompactMinutes } from "@/lib/calendar";
+import { OFF_QUEUE, PLAN_OPTIONS, applyQueueOrder, describeOver, formatPlanField, layoutPlanRing, layoutSummaryRing, listQueueOrder, planQueue, readDial, readPlanText, summarizeQueue } from "@/lib/focusQueue";
 import type { FocusQueue, TodoItem, Todos } from "@/lib/types";
 
 const NOW = 1_800_000_000;
@@ -21,11 +21,11 @@ describe("times", () => {
   });
 
   it("offers every 5 minutes to an hour, then jumps straight to whole hours (no 1h 30m)", () => {
-    expect(PLAN_OPTIONS.slice(10).map(formatMinutes)).toEqual(["55m", "1h", "2h", "3h", "4h", "5h", "6h"]);
+    expect(PLAN_OPTIONS.slice(10).map(formatCompactMinutes)).toEqual(["55m", "1h", "2h", "3h", "4h", "5h", "6h"]);
   });
 
   it("writes times the way the mockups do", () => {
-    expect([5, 60, 90, 360, 125].map(formatMinutes)).toEqual(["5m", "1h", "1h 30m", "6h", "2h 5m"]);
+    expect([5, 60, 90, 360, 125].map(formatCompactMinutes)).toEqual(["5m", "1h", "1h 30m", "6h", "2h 5m"]);
     expect([0, 5, 90].map(formatPlanField)).toEqual(["", "0:05", "1:30"]);
     expect([660, -180, 20, 0].map(describeOver)).toEqual(["+11m", "−3m", "on time", "on time"]);
   });
@@ -73,17 +73,11 @@ describe("listQueueOrder", () => {
   const todos: Todos = { current: "c", open: [task("a", 0, 5, "low"), task("b", 0, 5, "high"), task("c", 0, 5, "none"), task("d", 0, 5, "high")], done: [] };
 
   it("goes in the notepad's order: what you're working on, then high to none in the list's order", () => {
-    expect(listQueueOrder(todos, SHOW_EVERY_PRIORITY, [], null, []).map((item) => item.id)).toEqual(["c", "b", "d", "a"]);
+    expect(listQueueOrder(todos, []).map((item) => item.id)).toEqual(["c", "b", "d", "a"]);
   });
 
   it("goes in the order you dragged it into once you have, whatever the priorities", () => {
-    expect(listQueueOrder(todos, SHOW_EVERY_PRIORITY, [], null, ["a", "c", "d", "b"]).map((item) => item.id)).toEqual(["a", "c", "d", "b"]);
-  });
-
-  it("leaves out what the notepad hides, but never the task on the stopwatch", () => {
-    const onlyHigh = { high: true, medium: false, low: false, none: false };
-    expect(listQueueOrder({ ...todos, current: null }, onlyHigh, [], "a", []).map((item) => item.id)).toEqual(["a", "b", "d"]);
-    expect(listQueueOrder({ ...todos, current: null }, onlyHigh, [], "a", ["d", "a", "c", "b"]).map((item) => item.id)).toEqual(["a", "d", "b"]);
+    expect(listQueueOrder(todos, ["a", "c", "d", "b"]).map((item) => item.id)).toEqual(["a", "c", "d", "b"]);
   });
 });
 

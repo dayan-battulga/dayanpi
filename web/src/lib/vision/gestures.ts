@@ -1,10 +1,9 @@
 import type { Hand } from "@/lib/vision/hands";
 
-// dayanpi/vision/gestures.py for the browser: hand shapes into hand signs. They're holds, not flicks: one check
-// a second is too slow to catch a flick.
+// dayanpi/vision/gestures.py for the browser: hand shapes into hand signs. The browser only reads the sign each check
+// shows; the Pi holds it (the desk's GestureTracker).
 
 export const PEACE = "peace";
-export const HOLD_SECONDS: Record<string, number> = { [PEACE]: 1.0 };
 
 const WRIST_JOINT = 0;
 // Each finger's tip and middle joint. The thumb isn't read: peace ignores it.
@@ -13,7 +12,6 @@ const INDEX_KNUCKLE = 5;
 const MIDDLE_KNUCKLE = 9;
 // "v": the index and middle tips are at least this many times as far apart as their knuckles.
 const V_SPREAD = 1.8;
-const ALLOWED_MISSES = 1;
 
 export type HandPart = keyof typeof FINGER_JOINTS | "v";
 export type HandShape = Record<HandPart, boolean>;
@@ -59,50 +57,4 @@ export function readSign(hands: Hand[]): string | null {
     sign ??= Object.keys(HAND_SIGNS).find((name) => Object.entries(HAND_SIGNS[name]).every(([part, wanted]) => shape[part as HandPart] === wanted)) ?? null;
   }
   return sign;
-}
-
-interface GestureHold {
-  name: string;
-  startedAt: number;
-  hasFired: boolean;
-  misses: number;
-}
-
-// Feed it the sign each check shows (readSign(), or null) and it says when one fires:
-// - A hold starts on the first check that shows a sign, and fires on the first check that still shows it once
-//   HOLD_SECONDS have passed. Each hold fires once.
-// - A hold survives one check without it; a second miss in a row ends it, and whatever that check shows starts
-//   the next one.
-// - Once a sign fires, nothing else can until two checks in a row show no sign.
-export class GestureTracker {
-  private current: GestureHold | null = null;
-
-  // now is the caller's clock in seconds.
-  hold(gesture: string | null, now: number): string | null {
-    const hold = this.current;
-    let fired: string | null = null;
-    if (hold === null) {
-      this.startHold(gesture, now);
-    } else if (gesture === hold.name) {
-      hold.misses = 0;
-      if (!hold.hasFired && now - hold.startedAt >= HOLD_SECONDS[hold.name]) {
-        hold.hasFired = true;
-        fired = hold.name;
-      }
-    } else {
-      this.countMiss(hold, gesture, now);
-    }
-    return fired;
-  }
-
-  private startHold(gesture: string | null, now: number): void {
-    this.current = gesture === null ? null : { name: gesture, startedAt: now, hasFired: false, misses: 0 };
-  }
-
-  private countMiss(hold: GestureHold, gesture: string | null, now: number): void {
-    hold.misses = hold.hasFired && gesture !== null ? 0 : hold.misses + 1;
-    if (hold.misses > ALLOWED_MISSES) {
-      this.startHold(gesture, now);
-    }
-  }
 }

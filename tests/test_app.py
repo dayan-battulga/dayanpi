@@ -322,7 +322,7 @@ def test_peace_speaks_the_coachs_message_and_logs_which_kind(monkeypatch, tmp_pa
 
 
 class FakeAplay:
-    """subprocess.run for run_speech_job: Piper answers at once, and aplay plays until it's released."""
+    """subprocess.run for the announcer: Piper answers at once, and aplay plays until it's released."""
 
     def __init__(self):
         self.playing = threading.Event()
@@ -336,7 +336,7 @@ class FakeAplay:
 
 
 def test_the_status_says_what_the_peace_sign_is_saying_until_aplay_finishes(monkeypatch, tmp_path):
-    from dayanpi.hardware.voice import VoiceAnnouncer, VoiceSettings, run_speech_job
+    from dayanpi.hardware.voice import VoiceAnnouncer, VoiceSettings
 
     model = tmp_path / "voice.onnx"
     model.write_bytes(b"not a real model")
@@ -344,9 +344,9 @@ def test_the_status_says_what_the_peace_sign_is_saying_until_aplay_finishes(monk
     aplay = FakeAplay()
     speaker = VoiceAnnouncer(
         VoiceSettings(backend="piper", piper_model=model, audio_device=None),
-        runner=lambda job: run_speech_job(job, run=aplay),
         find_program=lambda name: f"/usr/bin/{name}",
         piper_installed=lambda: True,
+        run=aplay,
     )
     monkeypatch.setattr(app, "voice", speaker)
     with open_client() as client:
@@ -822,7 +822,7 @@ def test_each_video_route_serves_its_own_camera(monkeypatch):
 )
 def test_a_full_feed_does_not_lock_out_the_other(monkeypatch, full_route, full_slots, open_route):
     monkeypatch.setattr(app, "side_stream", FakeCamera())
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     slots = getattr(app, full_slots)
     with open_client() as client:
         held = [slots.acquire(blocking=False) for _ in range(app.VIDEO_MAX_CONCURRENT)]
@@ -844,7 +844,7 @@ def test_the_side_camera_starts_and_stops_with_the_service(monkeypatch):
 
 
 def test_video_frees_its_slot_and_turns_away_viewers_past_the_cap(monkeypatch):
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     with open_client() as client:
         for _ in range(app.VIDEO_MAX_CONCURRENT):
             assert client.get("/video").status_code == 200
@@ -893,8 +893,8 @@ def test_day_routes_serve_past_pages_and_build_today_live():
     assert listed["month"] == month and listed["today"] == today
     assert listed["days"][past] == {"focus_minutes": 95}
     assert listed["days"][today]["focus_minutes"] == 10, "today comes live from the log"
-    assert page == {"day": past, "today": False, "markdown": "---\nfocus_minutes: 95\n---\n\n# A past day\n", "studied_with": []}
-    assert live["today"] is True and "- Focus: 10m" in live["markdown"]
+    assert (page["day"], page["today"], page["logged"], page["studied_with"]) == (past, False, False, []), "a page with no log has no numbers"
+    assert (live["today"], live["logged"], live["focus_seconds"]) == (True, True, 600)
     assert not (days_dir / f"{today}.md").exists(), "today's page is never saved"
     assert missing.status_code == 404
     assert all(code in (404, 422) for code in bad_names)
@@ -951,7 +951,7 @@ def test_starting_up_switched_off_logs_that_it_is_paused():
     from dayanpi.focus.mac_tracking import MacTrackingSetting
     from dayanpi.focus.tracker import format_day
 
-    MacTrackingSetting(app.desks.find_folder(find_owner().username) / "mac_tracking.json").set(False)
+    MacTrackingSetting(app.desks.find_folder(find_owner().username) / "mac_tracking.json").update({"enabled": False})
     with TestClient(app.app):
         pass
     lines = [line for line in desk_of(find_owner()).log.read_day(format_day(time.time())) if line["event"] == "mac_tracking"]
@@ -1473,7 +1473,6 @@ ACCESS = {
     ("POST", "/api/voice/test"): ("/api/voice/test", {}, 401, 200, 200),
     ("POST", "/api/sharing"): ("/api/sharing", {"focus": "maybe"}, 401, 422, 422),
     ("POST", "/api/goal"): ("/api/goal", {"minutes": 45}, 401, 422, 422),
-    ("POST", "/api/notepad"): ("/api/notepad", {"high": "yes"}, 401, 422, 422),
     ("GET", "/api/talk"): ("/api/talk", None, 401, 404, 404),  # a WebSocket: plain HTTP finds nothing there
     ("GET", "/api/rtc"): ("/api/rtc", None, 401, 200, 200),
     ("GET", "/api/people/{username}"): (f"/api/people/{AUTH[0]}", None, 401, 200, 200),  # the owner's desk, only what it shares
@@ -1497,7 +1496,6 @@ ACCESS = {
     ("GET", "/me"): ("/me", None, 303, 200, 200),
     ("GET", "/pi"): ("/pi", None, 303, 200, 200),  # members get the page too; it sends them on to /me
     ("GET", "/track"): ("/track", None, 303, 200, 200),
-    ("GET", "/track/test"): ("/track/test", None, 303, 200, 200),
     ("GET", "/sign"): ("/sign", None, 303, 200, 200),  # the desk sign: signed in only
     ("GET", "/rooms"): ("/rooms", None, 303, 200, 200),  # the room picker
     ("GET", "/api/models/{name}"): ("/api/models/palm_detection_mediapipe_2023feb.onnx", None, 401, 200, 200),
@@ -1513,7 +1511,7 @@ def test_every_route_has_an_access_rule_and_keeps_it(monkeypatch):
         yield b"data: {}\n\n"
 
     monkeypatch.setattr(app, "event_stream", one_event)
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     monkeypatch.setattr(app, "side_stream", FakeCamera())
     owner = find_owner()
     member = add_member()
@@ -1535,13 +1533,13 @@ def test_the_owner_only_reads_turn_a_member_away():
 
 
 @pytest.mark.parametrize(
-    "path", ["/login", "/welcome", "/forgot", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/rooms", "/people/sam"]
+    "path", ["/login", "/welcome", "/forgot", "/join/abc_DEF-123", "/reset/abc_DEF-123", "/settings", "/me", "/pi", "/track", "/sign", "/rooms", "/people/sam"]
 )
 def test_the_page_routes_serve_the_page(path):
     signed_in = let_in(stranger(), find_owner()).get(path)
     signed_out = stranger().get(path, follow_redirects=False)
     assert (signed_in.status_code, signed_in.text) == (200, app.INDEX_PAGE.read_text())
-    if path in ("/settings", "/me", "/pi", "/track", "/track/test", "/sign", "/rooms", "/people/sam"):
+    if path in ("/settings", "/me", "/pi", "/track", "/sign", "/rooms", "/people/sam"):
         assert (signed_out.status_code, signed_out.headers["location"]) == (303, "/login?next=" + quote(path, safe=""))
     else:
         assert (signed_out.status_code, signed_out.text) == (200, app.INDEX_PAGE.read_text())
@@ -1549,13 +1547,12 @@ def test_the_page_routes_serve_the_page(path):
 
 MODEL_NAMES = {
     "yolo26n_480x640.onnx",
-    "face_detection_yunet_2023mar.onnx",
     "palm_detection_mediapipe_2023feb.onnx",
     "handpose_estimation_mediapipe_2023feb.onnx",
 }
 
 
-def test_the_models_route_serves_the_four_models_and_nothing_else():
+def test_the_models_route_serves_the_three_models_and_nothing_else():
     client = let_in(stranger(), add_member())
     assert set(app.MODEL_FILES) == MODEL_NAMES
     for name in MODEL_NAMES:
@@ -1581,7 +1578,7 @@ def test_every_page_is_cross_origin_isolated_so_the_camera_runs_anywhere():
     assert {path: (seen.get("cross-origin-opener-policy"), seen.get("cross-origin-embedder-policy")) for path, seen in headers.items()} == {
         path: ("same-origin", "require-corp") for path in headers
     }
-    assert {"/", "/me", "/settings", "/pi", "/track", "/track/test", "/sign", "/login"} <= set(pages) | {"/"}
+    assert {"/", "/me", "/settings", "/pi", "/track", "/sign", "/login"} <= set(pages) | {"/"}
 
 
 def test_without_a_session_pages_go_to_the_sign_in_and_the_api_says_401():
@@ -1671,7 +1668,7 @@ def test_a_members_token_reports_to_their_own_desk_and_manages_only_their_tokens
     today = format_day(time.time())
     assert [(line["event"], line.get("app")) for line in desk_of(bo).log.read_day(today)] == [("mac_app", "Code"), ("mac_tracking", None)]
     assert fresh_mac_tracking.read_day(today) == [], "nothing on the owner's desk"
-    assert desk_of(find_owner()).mac_tracking.enabled
+    assert desk_of(find_owner()).mac_tracking.read()["enabled"]
     assert delete(member, f"/api/tokens/{owner_token.token.id}").status_code == 404
     assert [token["id"] for token in member.get("/api/tokens").json()["tokens"]] == [made["token"]["id"]]
     assert auth_routes.accounts.find_token_user(owner_token.secret, time.time()) is not None
@@ -1690,7 +1687,7 @@ def test_a_members_token_reports_to_their_own_desk_and_manages_only_their_tokens
 def test_the_camera_only_answers_the_owner_on_their_own_devices(monkeypatch, role, header, expected):
     monkeypatch.setattr(auth_routes, "TAILSCALE_LOGIN", MY_LOGIN)
     monkeypatch.setattr(app, "side_stream", FakeCamera())
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     headers = {} if header is None else {auth_routes.TAILSCALE_HEADER: header}
     client = let_in(stranger(headers=headers), find_owner() if role == "owner" else add_member())
     feeds = [client.get(path) for path in ("/video", "/video/side")]
@@ -1704,7 +1701,7 @@ def test_the_camera_only_answers_the_owner_on_their_own_devices(monkeypatch, rol
 def test_the_tailscale_header_means_nothing_on_my_own_domain(monkeypatch):
     # A tunnel passes a visitor's headers on as they came, so anyone could send my login there.
     monkeypatch.setattr(auth_routes, "TAILSCALE_LOGIN", MY_LOGIN)
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     find_owner()
     forged = {auth_routes.TAILSCALE_HEADER: MY_LOGIN}
     owner = let_in(stranger(base_url=CUSTOM_DOMAIN_URL, headers=forged), find_owner())
@@ -1719,7 +1716,7 @@ def test_the_tailscale_header_means_nothing_on_my_own_domain(monkeypatch):
 
 def test_a_second_copy_of_the_tailscale_header_does_not_count(monkeypatch):
     monkeypatch.setattr(auth_routes, "TAILSCALE_LOGIN", MY_LOGIN)
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     client = let_in(stranger(), find_owner())
     reply = client.get("/video", headers=[(auth_routes.TAILSCALE_HEADER, MY_LOGIN), (auth_routes.TAILSCALE_HEADER, "someone@example.com")])
     assert reply.status_code == 404
@@ -1727,7 +1724,7 @@ def test_a_second_copy_of_the_tailscale_header_does_not_count(monkeypatch):
 
 def test_without_the_lock_the_owner_gets_the_camera_like_before(monkeypatch, caplog):
     monkeypatch.setattr(app, "side_stream", FakeCamera())
-    monkeypatch.setattr(app, "frame_generator", lambda camera, token: iter([b"frame"]))
+    monkeypatch.setattr(app, "generate_frames", lambda token, *hooks: iter([b"frame"]))
     with caplog.at_level(logging.INFO):
         with open_client() as client:
             feeds = [client.get(path).status_code for path in ("/video", "/video/side")]
@@ -1884,7 +1881,7 @@ def test_every_desk_route_answers_with_your_own_desk_and_never_mine():
     assert [item["text"] for item in my_view["todos"]["open"]] == ["mine"] and my_view["todos"]["current"] is None
     assert my_view["mac_tracking"] is True and my_view["app"] is None
     assert [item["text"] for item in desk_of(bo).todos.snapshot(now)["open"]] == ["theirs"]
-    assert desk_of(bo).mac_tracking.enabled is False
+    assert desk_of(bo).mac_tracking.read()["enabled"] is False
 
 
 def test_members_change_their_own_desk_but_the_owners_things_stay_403():
@@ -2069,19 +2066,34 @@ def test_a_peace_sign_from_the_browser_is_on_their_desk_and_their_pill_only(monk
     assert (mine["spoken"], said) == (None, [])
 
 
-def make_clip_voice(tmp_path):
-    """A working Piper voice whose clips are made at once: "RIFF" and the phrase, so a test can tell them apart."""
+CLIP_RATE = 22050
+
+
+def echo_phrase(command, **options):
+    """subprocess.run for make_clip_voice: Piper's audio is the phrase's own bytes, at once."""
+    return subprocess.CompletedProcess(command, 0, stdout=options["input"], stderr=b"")
+
+
+def make_clip(phrase):
+    """The WAV make_clip_voice's voice makes for a phrase."""
+    from dayanpi.hardware.voice import wrap_wav
+
+    return wrap_wav((phrase + "\n").encode(), CLIP_RATE)
+
+
+def make_clip_voice(tmp_path, run=echo_phrase):
+    """A working Piper voice whose clips are made at once: a WAV of the phrase's own bytes (make_clip), so a test can
+    tell them apart."""
     from dayanpi.hardware.voice import VoiceAnnouncer, VoiceSettings
 
     model = tmp_path / "voice.onnx"
     model.write_bytes(b"not a real model")
-    model.with_name("voice.onnx.json").write_text('{"audio": {"sample_rate": 22050}}')
+    model.with_name("voice.onnx.json").write_text(json.dumps({"audio": {"sample_rate": CLIP_RATE}}))
     speaker = VoiceAnnouncer(
         VoiceSettings(backend="piper", piper_model=model, audio_device=None),
-        runner=lambda job: None,
         find_program=lambda name: f"/usr/bin/{name}",
         piper_installed=lambda: True,
-        synthesizer=lambda job, rate: b"RIFF" + job.text_input,
+        run=run,
     )
     return speaker
 
@@ -2107,7 +2119,7 @@ def test_bedtime_is_per_person_and_kept_in_their_folder(monkeypatch):
     assert after == ("22:30", "23:15")
     assert json.loads((theirs.folder / "voice.json").read_text()) == {"bedtime": "23:15", "output": None}
     assert "until bed" in coach_text or "past your bedtime" in coach_text
-    assert app.find_bedtime(theirs) == 23 * 60 + 15
+    assert theirs.voice.bedtime == 23 * 60 + 15
     assert extra.status_code == 422
 
 
@@ -2160,7 +2172,7 @@ def test_a_clip_waits_in_memory_for_its_own_person_once_and_never_touches_the_di
     assert (status["text"], status["clip"], status["speaking"]) == (app.TEST_LINE, True, False)
     assert (not_mine.status_code, signed_out.status_code) == (404, 401), "my clip shelf is empty, and strangers get nothing"
     assert (clip.status_code, clip.headers["content-type"], clip.headers["cache-control"]) == (200, "audio/wav", "no-store")
-    assert clip.content == b"RIFF" + (app.TEST_LINE + "\n").encode()
+    assert clip.content == make_clip(app.TEST_LINE)
     assert (again.status_code, after["clip"], stale.status_code) == (404, False, 404), "once, and only for a minute"
     assert [path for path in tmp_path.rglob("*") if path.is_file() and path.read_bytes().startswith(b"RIFF")] == []
     assert app.TEST_LINE not in caplog.text
@@ -2168,15 +2180,14 @@ def test_a_clip_waits_in_memory_for_its_own_person_once_and_never_touches_the_di
 
 def test_a_newer_message_never_gets_an_older_ones_clip(monkeypatch, tmp_path):
     (tmp_path / "voice").mkdir()
-    speaker = make_clip_voice(tmp_path / "voice")
     first_done = threading.Event()
 
-    def slow_first(job, rate):
-        if b"first" in job.text_input:
+    def slow_first(command, **options):
+        if b"first" in options["input"]:
             first_done.wait(timeout=5)  # still making the first clip when the second message comes
-        return b"RIFF" + job.text_input
+        return echo_phrase(command, **options)
 
-    speaker._synthesizer = slow_first
+    speaker = make_clip_voice(tmp_path / "voice", slow_first)
     monkeypatch.setattr(app, "voice", speaker)
     theirs = desk_of(add_member())
     speaker.start()
@@ -2192,7 +2203,7 @@ def test_a_newer_message_never_gets_an_older_ones_clip(monkeypatch, tmp_path):
         assert wait_for_clip("bo")
     finally:
         speaker.stop()
-    assert app.clips.take("bo", time.time()) == b"RIFFthird\n"
+    assert app.clips.take("bo", time.time()) == make_clip("third")
 
 
 def test_the_voice_test_waits_ten_seconds_per_desk():
@@ -2509,7 +2520,7 @@ def test_the_daily_goal_starts_off_is_your_own_and_only_you_see_it(monkeypatch):
     member.post("/api/goal", json={"minutes": 240})
     assert "goal" not in json.dumps(make_room(monkeypatch, time.time())), "the room never gets anyone's goal"
     today = format_day(time.time())
-    assert "goal_minutes: 240\n" in member.get(f"/api/days/{today}").json()["markdown"], "today's page has it live"
+    assert member.get(f"/api/days/{today}").json()["goal_minutes"] == 240, "today's page has it live"
 
 
 # ----- the seats' small pictures (study room step 7) -----
@@ -2944,7 +2955,7 @@ def test_only_i_pick_front_or_side_and_it_survives_a_restart():
     assert wrong.status_code == 422
     assert (member_pick.status_code, member_pick.json()) == (403, {"detail": "your picture is always your browser's"})
     saved = CameraSourceSetting(desk_of(find_owner()).days_dir.parent / CAMERA_SOURCE_FILE)
-    assert saved.pi_camera == "side", "read back from the disk, as a restart would"
+    assert saved.read()["pi_camera"] == "side", "read back from the disk, as a restart would"
 
 
 def test_a_member_cant_send_a_picture_on_its_own():
@@ -3058,19 +3069,6 @@ def test_a_member_reorders_times_and_runs_their_own_focus_queue():
     [seat] = [seat for seat in app.build_room({"sam": app.build_desk_status(desk_of(sam), now)}, now)["seats"] if seat["username"] == "sam"]
     assert not {"queue", "finished", "plan_minutes"} & set(json.dumps(seat).replace('"', " ").split()), "a seat never carries the queue"
     assert member.post("/api/queue", json={"action": "close"}).json()["queue"]["phase"] == "off"
-
-
-def test_the_notepad_setting_is_your_own_and_starts_with_everything():
-    owner, sam = find_owner(), add_member("sam")
-    me, member = let_in(stranger(), owner), let_in(stranger(), sam)
-    assert me.get("/api/focus").json()["notepad"] == {"high": True, "medium": True, "low": True, "none": True}
-    picked = member.post("/api/notepad", json={"low": False, "none": False})
-    assert (picked.status_code, picked.json()) == (200, {"high": True, "medium": True, "low": False, "none": False})
-    assert json.loads((desk_of(sam).folder / "notepad.json").read_text()) == picked.json()
-    assert member.get("/api/focus").json()["notepad"]["low"] is False
-    assert me.get("/api/focus").json()["notepad"]["low"] is True
-    for wrong in ({"low": "no"}, {"low": 0}, {"urgent": True}):
-        assert member.post("/api/notepad", json=wrong).status_code == 422, wrong
 
 
 # ----- talking in the room (/api/talk, focus/talk.py) -----

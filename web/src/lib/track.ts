@@ -1,5 +1,5 @@
 import type { Pace, PaceReason } from "@/lib/trackPace";
-import type { FocusState, Spoken } from "@/lib/types";
+import type { Spoken } from "@/lib/types";
 
 // The browser's camera: what the page (hooks/useCamera) and the tracker's worker say to each other, and what the page
 // shows from it.
@@ -13,25 +13,16 @@ export const PICTURE_MAX_BYTES = 44 * 1024;
 export const PHONE_MIN = 0.6;
 const BASE64_CHUNK = 0x8000; // String.fromCharCode takes its bytes as arguments, so not all at once
 
-// The Pi's answer to a reading, in its own clock, with the peace sign's last message, so this page can play its clip.
-export interface Tracked {
-  state: FocusState;
-  seconds_in_state: number;
-  paused: boolean;
-  spoken?: Spoken | null;
-  send_picture?: boolean; // the Pi wants the seat's picture with the next reading: video shared, and at the desk
-}
-
 // pictureOnly: the Pi tracks the desk and this camera only sends the seat's picture, so no models load.
 export type TrackerRequest = { type: "start"; frames: ReadableStream<VideoFrame>; lowBattery: boolean; pictureOnly: boolean } | { type: "battery"; low: boolean };
 
 export type TrackerReply =
-  | { type: "ready"; backend: string | null; loadMs: number } // no backend for a picture-only camera
+  | { type: "ready"; backend: string | null } // no backend for a picture-only camera
   | { type: "check"; ms: number; pace: Pace }
-  | ({ type: "tracked" } & Tracked)
+  | { type: "tracked"; spoken?: Spoken | null } // the Pi took a reading: the peace sign's last message, so this page can play its clip
   | { type: "signed-out" }
   | { type: "refused" }
-  | { type: "failed"; message: string };
+  | { type: "failed" };
 
 // A JPEG's bytes as base64, for the reading's JSON (every write to the Pi is JSON).
 export function encodeBase64(bytes: Uint8Array): string {

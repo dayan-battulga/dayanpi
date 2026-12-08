@@ -28,7 +28,6 @@ from dayanpi.hardware.camera import CameraStream, create_stream
 from dayanpi.paths import FOCUS_CHECK_DIR
 from dayanpi.focus.tracker import PHONE_ENTER_HITS, PHONE_MIN, PHONE_WINDOW
 from dayanpi.vision.detector import (
-    FACE_MODEL_PATH,
     OBJECT_MODEL_PATH,
     DeskScanner,
     Detection,
@@ -58,7 +57,6 @@ NOT_A_PHONE_PHASES = ("working", "mouse")
 PERSON_COLOR = (80, 200, 80)
 PHONE_COLOR = (0, 140, 255)
 MOUSE_COLOR = (200, 80, 200)
-FACE_COLOR = (255, 200, 0)
 TEXT_COLOR = (255, 255, 255)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
@@ -81,12 +79,9 @@ class PhaseSummary:
     name: str
     frames: int
     person_share: float
-    face_share: float
     phone_before: ScoreSpread  # each check's best phone, as the model scored it
     phone_after: ScoreSpread  # the same after drop_mouse_phones, which is what the tracker gets
     phone_scores: list[float]  # each check's best phone after the veto, for the suggestion
-    median_turn: float | None
-    median_tilt: float | None
     average_ms: float
 
 
@@ -151,31 +146,21 @@ def describe_reading(reading: FrameReading) -> str:
     mouse = format_optional(find_best_confidence(reading.mice) or None, ".2f")
     phone = before if before == after else f"{before}>{after}"
 
-    face_text = "no face"
-    if reading.faces:
-        face = max(reading.faces, key=lambda found: found.confidence)
-        face_text = f"face turn {face.turn:+.2f} tilt {face.tilt:.2f}"
-
-    line = f"person {person:<9} | phone {phone:<9} | mouse {mouse:<4} | {face_text:<25} | {reading.elapsed_ms:4.0f} ms"
+    line = f"person {person:<9} | phone {phone:<9} | mouse {mouse:<4} | {reading.elapsed_ms:4.0f} ms"
     return line
 
 
 def summarize_phase(name: str, readings: list[FrameReading]) -> PhaseSummary:
     frames = len(readings)
     share_base = max(frames, 1)
-    best_faces = [max(reading.faces, key=lambda found: found.confidence) for reading in readings if reading.faces]
-
     phone_scores = [score_phone(r) for r in readings]
     summary = PhaseSummary(
         name=name,
         frames=frames,
         person_share=sum(find_best_confidence(r.people) >= PERSON_SEEN for r in readings) / share_base,
-        face_share=len(best_faces) / share_base,
         phone_before=spread_scores([find_best_confidence(r.phones) for r in readings]),
         phone_after=spread_scores(phone_scores),
         phone_scores=phone_scores,
-        median_turn=statistics.median(face.turn for face in best_faces) if best_faces else None,
-        median_tilt=statistics.median(face.tilt for face in best_faces) if best_faces else None,
         average_ms=statistics.fmean(r.elapsed_ms for r in readings) if readings else 0.0,
     )
     return summary
@@ -205,13 +190,12 @@ def format_report(summaries: list[PhaseSummary]) -> str:
         "Summary (send this back to Claude):",
         f"person seen = confidence >= {PERSON_SEEN}; phone = each check's best phone, as median p90 highest,",
         "before and after the mouse veto (after is what the tracker gets)",
-        "phase    frames  person  face  phone before      phone after       turn   tilt   scan",
+        "phase    frames  person  phone before      phone after       scan",
     ]
     for summary in summaries:
         lines.append(
-            f"{summary.name:<8} {summary.frames:>6}  {summary.person_share:>6.0%}  {summary.face_share:>4.0%}  "
+            f"{summary.name:<8} {summary.frames:>6}  {summary.person_share:>6.0%}  "
             f"{format_spread(summary.phone_before):<16}  {format_spread(summary.phone_after):<16}  "
-            f"{format_optional(summary.median_turn, '+.2f'):>5}  {format_optional(summary.median_tilt, '.2f'):>5}  "
             f"{summary.average_ms:>4.0f} ms"
         )
     lines.append(describe_suggestion(summaries))
@@ -242,11 +226,6 @@ def draw_reading(image: np.ndarray, reading: FrameReading, caption: str) -> np.n
         draw_box(marked, phone, PHONE_COLOR)
     for mouse in reading.mice:
         draw_box(marked, mouse, MOUSE_COLOR)
-    for face in reading.faces:
-        box = face.box
-        cv2.rectangle(marked, (int(box.x1), int(box.y1)), (int(box.x2), int(box.y2)), FACE_COLOR, 2)
-        for point in face.landmarks:
-            cv2.circle(marked, (int(point.x), int(point.y)), 3, FACE_COLOR, -1)
 
     cv2.rectangle(marked, (0, 0), (marked.shape[1], 24), (0, 0, 0), -1)
     cv2.putText(marked, caption, (6, 17), FONT, 0.5, TEXT_COLOR, 1)
@@ -343,10 +322,9 @@ def main() -> int:
     OUTPUT_DIR.mkdir(exist_ok=True)
     clear_saved_frames()
 
-    missing = [path.name for path in (OBJECT_MODEL_PATH, FACE_MODEL_PATH) if not path.exists()]
     exit_code = 1
-    if missing:
-        print(f"Missing model files in models/: {', '.join(missing)}. See 'Where the models come from' in docs/focus-tracker.md.")
+    if not OBJECT_MODEL_PATH.exists():
+        print(f"Missing model file in models/: {OBJECT_MODEL_PATH.name}. See 'Where the models come from' in docs/focus-tracker.md.")
     else:
         exit_code = run_check(args.seconds)
     return exit_code

@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MotionConfig } from "motion/react";
 import { MemoryRouter } from "react-router";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -30,14 +31,16 @@ const LIST: Todos = {
 };
 const TIMED: Todos = { ...LIST, open: [item("t1", "Lab report outline", "none", 30), item("t2", "Problem set 3", "high", 30), item("t3", "Email TA about lab grade", "medium", 15), item("t4", "CS 571 project demo", "high", 45, 10)] };
 
-function openQueue(focus: Partial<FocusStatus>, routes: Record<string, Route> = {}) {
+function openQueue(focus: Partial<FocusStatus>, routes: Record<string, Route> = {}, reducedMotion: "never" | "always" = "never") {
   window.matchMedia = (asked: string) => ({ ...realMatchMedia(asked), matches: asked === WIDE_QUERY });
   window.localStorage.setItem("dayanpi.room-panel", "queue");
   const sent = serveApi({ "GET /api/me": answer({ user: OWNER }), "GET /api/focus": answer({ segments: [] }), ...routes });
   render(
-    <MemoryRouter initialEntries={["/"]}>
-      <App />
-    </MemoryRouter>,
+    <MotionConfig reducedMotion={reducedMotion}>
+      <MemoryRouter initialEntries={["/"]}>
+        <App />
+      </MemoryRouter>
+    </MotionConfig>,
   );
   const send = (changes: Partial<FocusStatus>) => FakeEventSource.latest?.send({ ...makeSnapshot(makeFocus({ todos: LIST, ...focus, ...changes })), room: { seats: [makeSeat()] } });
   send({});
@@ -46,6 +49,11 @@ function openQueue(focus: Partial<FocusStatus>, routes: Record<string, Route> = 
 
 const running = (changes: Partial<FocusQueue>): FocusQueue => ({ ...OFF_QUEUE, phase: "task", task_id: "t2", elapsed_s: 0, started_at: Date.now() / 1000 - 60, ...changes });
 const panelOf = () => screen.findByRole("complementary", { name: "Focus queue" });
+// The progress pips, as [how many, how many filled], found by the count they're named for.
+const readPips = (panel: HTMLElement, name: string) => {
+  const pips = within(panel).getByRole("img", { name });
+  return [pips.querySelectorAll(".queue-pip").length, pips.querySelectorAll(".queue-pip[data-done]").length];
+};
 
 beforeEach(() => {
   vi.stubGlobal("EventSource", FakeEventSource);
@@ -193,7 +201,7 @@ it("runs a task on the dial against its time, and Done closes the dial before th
   expect(within(panel).getByText("Problem set 3")).toHaveClass("dial-title-text");
   expect(within(panel).getByRole("timer", { name: "18:05 on Problem set 3" })).toBeInTheDocument();
   expect(within(panel).getByRole("button", { name: "Planned time for Problem set 3: 30m" })).toHaveTextContent("of 30m");
-  expect(within(panel).getByText("0 of 4 done")).toBeInTheDocument();
+  expect(readPips(panel, "0 of 4 done")).toEqual([4, 0]);
   expect(panel.querySelector(".dial")).not.toHaveAttribute("data-over");
   const upNext = within(within(panel).getByRole("list", { name: "Up next" })).getAllByRole("listitem");
   const names = upNext.map((row) => row.querySelector(".up-next-name")?.textContent).filter((name) => name != null);
@@ -205,9 +213,49 @@ it("runs a task on the dial against its time, and Done closes the dial before th
   expect(sent.find((request) => request.path === "/api/queue")?.body).toEqual({ action: "done", next: "t4" });
   expect(await within(panel).findByText("Done · 18:05 · break next")).toBeInTheDocument();
   expect(panel.querySelector(".dial-done")).toBeInTheDocument();
+  expect(readPips(panel, "1 of 4 done")).toEqual([4, 0]); // its pip waits while the check flies up from the dial
+  expect(panel.querySelector(".queue-flight")).toBeInTheDocument();
   expect(await within(panel).findByText("left of a 10m break", {}, { timeout: 3000 })).toBeInTheDocument();
+  expect(readPips(panel, "1 of 4 done")).toEqual([4, 1]); // landed
+  expect(panel.querySelector(".queue-flight")).toBeNull();
   expect(within(panel).getByRole("timer", { name: /^(10:00|09:5\d) left of your break$/ })).toBeInTheDocument();
   expect(within(panel).getByText("then 2 more · all done around", { exact: false })).toBeInTheDocument();
+});
+
+it("shows a pip per task in the queue, filled for the done ones, and follows the queue as it changes", async () => {
+  const finished = { id: "t2", text: "Problem set 3", priority: "high" as const, plan_minutes: 30, spent_s: 1085 };
+  const left = TIMED.open.filter((entry) => entry.id !== "t2");
+  const queue = { ...running({ task_id: "t4" }), finished: [finished] }; // as the Pi keeps it, so this is a reload too
+  const { send } = openQueue({ todos: { ...TIMED, open: left, current: "t4" }, queue });
+  const panel = await panelOf();
+  expect(readPips(panel, "1 of 4 done")).toEqual([4, 1]);
+  expect(within(panel).getByRole("img", { name: "1 of 4 done" }).firstElementChild).toHaveAttribute("data-done"); // done ones first, in the queue's order
+  send({ todos: { ...TIMED, open: [...left, item("t5", "Quiz review", "none", 20)], current: "t4" }, queue });
+  await waitFor(() => expect(readPips(panel, "1 of 5 done")).toEqual([5, 1]));
+  send({ todos: { ...TIMED, open: left.slice(1), current: "t4" }, queue });
+  await waitFor(() => expect(readPips(panel, "1 of 3 done")).toEqual([3, 1]));
+});
+
+it("says the count in words when the queue is too long for pips", async () => {
+  const many = Array.from({ length: 13 }, (_, index) => item(`m${index}`, `Task ${index}`, "none", 10));
+  openQueue({ todos: { ...LIST, open: many, current: "m0" }, queue: running({ task_id: "m0" }) });
+  const panel = await panelOf();
+  expect(within(panel).getByText("0 of 13 done")).toBeInTheDocument();
+  expect(panel.querySelector(".queue-pips")).toBeNull();
+});
+
+it("just fills the pip with reduced motion: no closing dial and no flight", async () => {
+  const finished = { id: "t2", text: "Problem set 3", priority: "high" as const, plan_minutes: 30, spent_s: 1085 };
+  const onBreak = { ...running({}), phase: "break" as const, task_id: null, elapsed_s: 0, finished: [finished] };
+  const { user } = openQueue(
+    { todos: { ...TIMED, current: "t2" }, queue: running({ elapsed_s: 1085 }) },
+    { "POST /api/queue": answer({ queue: onBreak, todos: { ...TIMED, open: TIMED.open.filter((entry) => entry.id !== "t2") } }) },
+    "always",
+  );
+  const panel = await panelOf();
+  await user.click(within(panel).getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(readPips(panel, "1 of 4 done")).toEqual([4, 1]));
+  expect(panel.querySelector(".dial-done, .queue-flight")).toBeNull();
 });
 
 it("steps out onto a warm lap past its time, and pushes All done around later", async () => {
@@ -300,6 +348,7 @@ it("sums the queue up at the end, and starts a new one or closes it", async () =
   const { sent, user } = openQueue({ todos: TIMED, queue: done }, { "POST /api/queue": answer({ queue: OFF_QUEUE, todos: TIMED }) });
   const panel = await panelOf();
   expect(within(panel).getByText("All done")).toBeInTheDocument();
+  expect(readPips(panel, "2 of 2 done")).toEqual([2, 2]);
   expect(within(panel).getByText("2 tasks, start to finish")).toBeInTheDocument();
   expect(within(panel).getByRole("timer", { name: "1:23:00" })).toBeInTheDocument();
   expect(panel.querySelectorAll(".dial-part")).toHaveLength(3); // Problem set 3 ran 11 minutes over, so it has an amber part

@@ -12,7 +12,7 @@ import { useNudge } from "@/hooks/useNudge";
 import { useStageSize } from "@/hooks/useStageSize";
 import { formatDuration } from "@/lib/format";
 import { describeRooms, listRoomSeats, summarizeRoom } from "@/lib/room";
-import { findSeatFit, placeSeats } from "@/lib/roomLayout";
+import { placeSeats } from "@/lib/roomLayout";
 import { EVERYONE } from "@/lib/talk";
 import type { Seat } from "@/lib/types";
 
@@ -57,7 +57,7 @@ function SeatedRoom() {
   const stage = useRef<HTMLElement | null>(null);
   const stageSize = useStageSize(stage, phone ? 100 : 28);
   // Nothing is placed until the stage is measured, or every seat would glide in from a zero size.
-  const boxes = stageSize.width > 0 ? placeSeats(seats.length, stageSize.width, stageSize.height, findSeatFit(seats.length, phone)) : [];
+  const boxes = stageSize.width > 0 ? placeSeats(seats.length, stageSize.width, stageSize.height, phone) : [];
   const lone = boxes.length === 1 ? boxes[0] : undefined;
   // The one person you're talking to. Your mic stays on when you leave the page (the frame's useMicStops turns it off).
   const listener = talk.target == null || talk.target === EVERYONE ? null : (seats.find((seat) => seat.username === talk.target) ?? null);

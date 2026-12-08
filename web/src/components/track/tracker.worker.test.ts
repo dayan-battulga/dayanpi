@@ -27,7 +27,7 @@ it("loads no models for a picture-only camera, and sends the picture alone once 
   await vi.advanceTimersByTimeAsync(1000);
 
   expect(openModels).not.toHaveBeenCalled();
-  expect(replies).toHaveBeenCalledWith({ type: "ready", backend: null, loadMs: 0 });
+  expect(replies).toHaveBeenCalledWith({ type: "ready", backend: null });
   expect(fetch.mock.calls.map(([path, init]) => [path, JSON.parse(String(init.body))])).toEqual([
     ["/api/track/picture", { picture: null }], // asks first, like a reading
     ["/api/track/picture", { picture: "SlBFRw==" }],

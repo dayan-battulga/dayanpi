@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { buildMonthWeeks, formatCompactMinutes, formatMonthLabel, readShade, shiftMonth } from "@/lib/calendar";
-import { parseDayPage, readDayPage } from "@/lib/markdown";
 
 describe("buildMonthWeeks", () => {
   it("starts on Sunday and pads with the neighbouring months", () => {
@@ -46,50 +45,4 @@ it("spells durations like the mockup", () => {
 it("adds the year only to another year's month", () => {
   expect(formatMonthLabel("2026-10", "2026-11")).toBe("October");
   expect(formatMonthLabel("2025-12", "2026-11")).toBe("December 2025");
-});
-
-it("reads a day page's headings, lists and lines, and skips the frontmatter", () => {
-  const page = "---\ndate: 2026-11-14\nfocus_minutes: 140\n---\n\n# Saturday\n\n## Totals\n- Focus: 2h20\n- Phone: 10m\n\nNothing else.\n";
-  expect(parseDayPage(page)).toEqual([
-    { kind: "heading", level: 1, text: "Saturday" },
-    { kind: "heading", level: 2, text: "Totals" },
-    { kind: "list", items: ["Focus: 2h20", "Phone: 10m"] },
-    { kind: "paragraph", text: "Nothing else." },
-  ]);
-  expect(parseDayPage("---\nno end")).toEqual([
-    { kind: "paragraph", text: "---" },
-    { kind: "paragraph", text: "no end" },
-  ]);
-});
-
-it("splits a day page into totals, to-dos, apps and notes", () => {
-  const page = "---\n---\n# Friday\n\n## Totals\n- Focus: 2h05\n- Pickups: 3\n\n## To-dos done\n- Read: ch. 7 (notes) (45s)\n- No time\n\n## Apps\nPaused for 5m.\n- None\n";
-  expect(readDayPage(page)).toEqual({
-    totals: [
-      { name: "Focus", time: "2h 05m" },
-      { name: "Pickups", time: "3" },
-    ],
-    todos: [
-      { name: "Read: ch. 7 (notes)", time: "45s" },
-      { name: "No time", time: "" },
-    ],
-    apps: [],
-    goal: null,
-    notes: ["Paused for 5m."],
-  });
-  expect(readDayPage("---\n---\n# Friday\n\nNothing was logged on this day.\n")).toEqual({ totals: [], todos: [], apps: [], goal: null, notes: ["Nothing was logged on this day."] });
-});
-
-it("reads each app's seconds and a browser's YouTube part, old pages too", () => {
-  const page = "---\nfocus_minutes: 163\ngoal_minutes: 240\n---\n\n## Apps\n- Google Chrome: 1h41 (YouTube 22m)\n- Code: 2h05\n- Mail: Inbox: 12m\n- Finder: 45s\n- Odd line\n";
-  const parts = readDayPage(page);
-  expect(parts.apps).toEqual([
-    { name: "Google Chrome", time: "1h 41m", seconds: 6060, youtubeSeconds: 1320 },
-    { name: "Code", time: "2h 05m", seconds: 7500, youtubeSeconds: 0 },
-    { name: "Mail: Inbox", time: "12m", seconds: 720, youtubeSeconds: 0 },
-    { name: "Finder", time: "45s", seconds: 45, youtubeSeconds: 0 },
-    { name: "Odd line", time: "", seconds: 0, youtubeSeconds: 0 },
-  ]);
-  expect(parts.goal).toEqual({ minutes: 240, focusMinutes: 163 });
-  expect(readDayPage("---\nfocus_minutes: 250\n---\n\n## Apps\n- Code: 2h05\n").goal).toBeNull();
 });

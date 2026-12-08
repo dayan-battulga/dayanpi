@@ -22,15 +22,3 @@ class CameraSourceSetting(JsonSetting):
 
     def accepts(self, key: str, value: object) -> bool:
         return value in (PI_CAMERAS if key == "pi_camera" else SOURCES)
-
-    @property
-    def source(self) -> str | None:
-        return self.read()["source"]
-
-    @property
-    def picture(self) -> str | None:
-        return self.read()["picture"]
-
-    @property
-    def pi_camera(self) -> str:
-        return self.read()["pi_camera"]

@@ -38,16 +38,15 @@ GestureHook = Callable[[str, float], None]
 
 
 def build_scanner() -> DeskScanner | None:
-    """Loads the models, or returns None (focus disabled) when the files aren't there."""
+    """Loads the model, or returns None (focus disabled) when the file isn't there."""
     scanner = None
-    missing = [path.name for path in (detector.OBJECT_MODEL_PATH, detector.FACE_MODEL_PATH) if not path.exists()]
-    if missing:
-        logger.warning("focus tracker disabled: missing model files %s", ", ".join(missing))
+    if not detector.OBJECT_MODEL_PATH.exists():
+        logger.warning("focus tracker disabled: missing model file %s", detector.OBJECT_MODEL_PATH.name)
     else:
         try:
             scanner = DeskScanner()
         except Exception:
-            logger.exception("focus tracker disabled: the models failed to load")
+            logger.exception("focus tracker disabled: the model failed to load")
     return scanner
 
 

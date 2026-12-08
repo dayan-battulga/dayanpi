@@ -4,9 +4,9 @@ from dayanpi.vision.detector import FrameReading
 
 
 def merge_readings(front: FrameReading | None, side: FrameReading | None) -> FrameReading | None:
-    """People and phones from both cameras; faces and hands from the front only.
+    """People and phones from both cameras; hands from the front only.
 
-    Face turn and tilt and the hand signs assume the straight-on view. With no side reading,
+    The hand signs assume the straight-on view. With no side reading,
     front comes back untouched, so one camera behaves as if this function weren't here.
 
     The merged boxes mix two cameras' coordinates, so only their confidences mean anything.
@@ -14,11 +14,10 @@ def merge_readings(front: FrameReading | None, side: FrameReading | None) -> Fra
     """
     merged = front
     if side is not None:
-        base = front if front is not None else FrameReading(people=[], phones=[], faces=[], elapsed_ms=0.0)
+        base = front if front is not None else FrameReading(people=[], phones=[], elapsed_ms=0.0)
         merged = FrameReading(
             people=base.people + side.people,
             phones=base.phones + side.phones,
-            faces=base.faces,
             elapsed_ms=base.elapsed_ms + side.elapsed_ms,
             hands=base.hands,
             side=side,

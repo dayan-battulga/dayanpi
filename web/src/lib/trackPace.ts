@@ -87,3 +87,23 @@ export class CheckPacer {
     return pace;
   }
 }
+
+// Each check waits findIntervalMs() (asked after the one before), counted from that one's start, and never two at
+// once, like the Pi's LoopThread: a slow check pushes the next one back. Returns the stop.
+export function startLoop(runCheck: () => Promise<void>, findIntervalMs: () => number): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const step = async () => {
+    const started = performance.now();
+    await runCheck();
+    if (!stopped) {
+      timer = setTimeout(step, Math.max(0, findIntervalMs() - (performance.now() - started)));
+    }
+  };
+  void step();
+  const stop = () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+  return stop;
+}

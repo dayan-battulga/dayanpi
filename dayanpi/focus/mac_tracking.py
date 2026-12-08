@@ -18,11 +18,3 @@ class MacTrackingSetting(JsonSetting):
 
     def accepts(self, key: str, value: object) -> bool:
         return isinstance(value, bool)
-
-    @property
-    def enabled(self) -> bool:
-        return self.read()["enabled"]
-
-    def set(self, enabled: bool) -> bool:
-        """Returns whether it changed."""
-        return self.update({"enabled": enabled})

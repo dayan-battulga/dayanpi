@@ -7,7 +7,7 @@ import pytest
 
 from dayanpi.vision import detector
 from dayanpi.focus import worker as focus_worker
-from dayanpi.vision.detector import Box, Detection, FaceReading, FrameReading, Point
+from dayanpi.vision.detector import Box, Detection, FrameReading
 from dayanpi.focus.tracker import FocusTracker
 from dayanpi.focus.worker import FocusWorker
 from dayanpi.vision.hands import Hand
@@ -54,7 +54,7 @@ class FakeScanner:
         box = Box(100, 100, 300, 400)
         phones = [Detection("phone", self.phone, box)] if self.phone else []
         mice = [Detection("mouse", self.mouse, box)] if self.mouse else []
-        reading = FrameReading([Detection("person", 0.9, box)], phones, [], 120.0, mice=mice)
+        reading = FrameReading([Detection("person", 0.9, box)], phones, 120.0, mice=mice)
         return reading
 
 
@@ -198,9 +198,7 @@ def test_wait_for_clock_skips_machines_without_timesyncd(tmp_path):
 def test_build_scanner_loads_the_plain_scanner(monkeypatch, tmp_path):
     monkeypatch.setattr(focus_worker, "DeskScanner", lambda: "plain-scanner")
     monkeypatch.setattr(detector, "OBJECT_MODEL_PATH", tmp_path / "yolo.onnx")
-    monkeypatch.setattr(detector, "FACE_MODEL_PATH", tmp_path / "face.onnx")
     (tmp_path / "yolo.onnx").write_bytes(b"x")
-    (tmp_path / "face.onnx").write_bytes(b"x")
     assert focus_worker.build_scanner() == "plain-scanner"
 
 
@@ -230,9 +228,9 @@ def find_camera(image: np.ndarray) -> str:
     return camera
 
 
-def make_view(box: Box, phone: float = 0.0, faces: tuple = ()) -> FrameReading:
+def make_view(box: Box, phone: float = 0.0) -> FrameReading:
     phones = [Detection("phone", phone, box)] if phone else []
-    view = FrameReading([Detection("person", 0.9, box)], phones, list(faces), 100.0)
+    view = FrameReading([Detection("person", 0.9, box)], phones, 100.0)
     return view
 
 
@@ -317,15 +315,13 @@ def test_a_frozen_side_camera_counts_as_no_frame_for_that_camera():
     assert tracker.status(NOON + 39)["last_check"]["side_person"] is None
 
 
-def test_a_frozen_front_camera_keeps_tracking_from_the_side_without_faces():
+def test_a_frozen_front_camera_keeps_tracking_from_the_side():
     tracker = FocusTracker(started_at=NOON)
     front = FakeStream(fake_jpeg())
-    face = FaceReading(0.9, FRONT_BOX, [Point(200, 200)] * 5, turn=0.1, tilt=0.4)
-    scanner = TwoCameraScanner(front=make_view(FRONT_BOX, faces=(face,)))
+    scanner = TwoCameraScanner(front=make_view(FRONT_BOX))
     worker = FocusWorker(front, scanner, tracker, side_stream=FakeStream(side_jpeg()))
     for second in range(1, 4):
         worker.run_once(NOON + second)
-    assert tracker.status(NOON + 3)["last_check"]["turn"] == 0.1
     front.frozen = True
     for second in range(4, 40):
         worker.run_once(NOON + second)
@@ -333,7 +329,6 @@ def test_a_frozen_front_camera_keeps_tracking_from_the_side_without_faces():
     assert scanner.scans == {"front": 3, "side": 39}
     assert worker.last_update.state == "working"
     assert status["camera_ok"] is True
-    assert status["last_check"]["turn"] is None
     assert worker.last_overlay["at"] == NOON + 3
     assert worker.last_side_overlay["at"] == NOON + 39
 
@@ -397,7 +392,7 @@ def make_hand_over(box: Box) -> Hand:
 
 
 def make_phone_view(person: Box, phone: Box) -> FrameReading:
-    view = FrameReading([Detection("person", 0.9, person)], [Detection("phone", 0.8, phone)], [], 100.0)
+    view = FrameReading([Detection("person", 0.9, person)], [Detection("phone", 0.8, phone)], 100.0)
     return view
 
 

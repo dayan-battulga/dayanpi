@@ -5,7 +5,7 @@ file and swaps it in with os.replace, so a power cut leaves the old list or the 
 never half of one. The current item collects the seconds spent working.
 Checked items stay in Done until local midnight, then leave the list; their "done" lines
 in the focus log are what's left of them. Each item has a priority (high, medium, low or none, which new items and
-items saved before priorities start with), and the desk's notepad.json says which of them the Room's notepad shows.
+items saved before priorities start with).
 The list's own order, which move() changes, is the order inside each priority, on the page and in the focus queue
 (focus/queue.py), and each item carries the queue's planned time for it and the break before it.
 """
@@ -19,7 +19,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from dayanpi.focus.tracker import MAX_STEP_S, FocusLog, format_day
-from dayanpi.utils.files import JsonSetting, write_atomically
+from dayanpi.utils.files import write_atomically
 
 TODO_FILE = "todos.json"
 TEXT_MAX = 200
@@ -32,7 +32,6 @@ PLAN_MAX_MINUTES = 12 * 60  # the focus queue's planned time for one to-do; 0 is
 BREAK_MAX_MINUTES = 120  # the queue's break before a to-do
 BREAK_MINUTES = 5  # every to-do's break until it's changed
 OWN_FIELDS = ("priority", "plan_minutes", "break_minutes")  # for the list's owner only, never someone else's view
-NOTEPAD_FILE = "notepad.json"  # {"high": true, ...}: which priorities the Room's notepad shows, all of them until changed
 
 logger = logging.getLogger(__name__)
 
@@ -67,16 +66,6 @@ def hide_own_fields(snapshot: dict) -> dict:
     return hidden
 
 
-class NotepadSetting(JsonSetting):
-    """read() is {priority: shown} for each of PRIORITIES; update(changes) changes the ones given."""
-
-    def __init__(self, path: Path) -> None:
-        super().__init__(path, dict.fromkeys(PRIORITIES, True))
-
-    def accepts(self, key: str, value: object) -> bool:
-        return isinstance(value, bool)
-
-
 class TodoList:
     """Thread-safe: the worker's checks and the API's requests both land here."""
 
@@ -105,30 +94,16 @@ class TodoList:
             added = describe_item(item)
         return added
 
-    def change(
-        self,
-        item_id: str,
-        now: float,
-        text: str | None = None,
-        done: bool | None = None,
-        current: bool | None = None,
-        priority: str | None = None,
-        plan_minutes: int | None = None,
-        break_minutes: int | None = None,
-    ) -> bool:
-        """Edits, checks or unchecks an item, changes its priority (one of PRIORITIES) or its queue times (the caller
-        checks them all), or makes it (or stops it being) the current one. False if there's no such item."""
+    def change(self, item_id: str, now: float, done: bool | None = None, current: bool | None = None, **fields) -> bool:
+        """Edits, checks or unchecks an item, changes its priority (one of PRIORITIES) or its queue times (fields: text
+        and OWN_FIELDS, never None; the caller checks them all), or makes it (or stops it being) the current one. False
+        if there's no such item."""
+        assert fields.keys() <= {"text", *OWN_FIELDS}
         with self._lock:
             item = self._find(item_id)
             if item is not None:
-                if text is not None:
-                    item.text = text
-                if priority is not None:
-                    item.priority = priority
-                if plan_minutes is not None:
-                    item.plan_minutes = plan_minutes
-                if break_minutes is not None:
-                    item.break_minutes = break_minutes
+                for name, value in fields.items():
+                    setattr(item, name, value)
                 if done is not None and done != (item.done_at is not None):
                     self._set_done_locked(item, done, now)
                 if current and item.done_at is None:

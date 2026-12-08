@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
@@ -25,11 +25,15 @@ function renderHeader(user: User | null, lamp: FocusState | null = null, color: 
   return clicker;
 }
 
+const realMatchMedia = window.matchMedia;
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.mocked(loadPage).mockClear();
   window.localStorage.clear();
+  window.matchMedia = realMatchMedia;
   document.documentElement.dataset.theme = "light";
+  delete document.documentElement.dataset.themePick;
 });
 
 it("shows who's signed in as a round initial, with Settings and Sign out in its menu", async () => {
@@ -79,15 +83,38 @@ it("never shows a member the Pi tab", () => {
   expect(screen.queryByRole("link", { name: "Pi" })).toBeNull();
 });
 
-it("flips the theme from the sun/moon button and remembers it", async () => {
+it("goes round System, Light and Dark from the theme button and remembers the pick", async () => {
   const user = renderHeader(OWNER);
 
-  await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+  await user.click(screen.getByRole("button", { name: "Theme: System. Switch to light" })); // where everyone starts
+  expect([document.documentElement.dataset.theme, window.localStorage.getItem("dayanpi.theme")]).toEqual(["light", "light"]);
+  await user.click(screen.getByRole("button", { name: "Theme: Light. Switch to dark" }));
+  expect([document.documentElement.dataset.theme, window.localStorage.getItem("dayanpi.theme")]).toEqual(["dark", "dark"]);
+  await user.click(screen.getByRole("button", { name: "Theme: Dark. Switch to system" }));
+  expect([document.documentElement.dataset.theme, window.localStorage.getItem("dayanpi.theme")]).toEqual(["light", "system"]); // the device's, here light
+  expect(screen.getByRole("button", { name: "Theme: System. Switch to light" })).toHaveAttribute("data-pick", "system");
+});
 
-  expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(window.localStorage.getItem("dayanpi.theme")).toBe("dark");
-  await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
+it("follows the device live on System, and leaves a pick of your own alone", async () => {
+  const media = { matches: false, listeners: new Set<(event: MediaQueryListEvent) => void>() };
+  window.matchMedia = (query: string) =>
+    ({ ...realMatchMedia(query), matches: media.matches, addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => media.listeners.add(listener), removeEventListener: () => {} }) as unknown as MediaQueryList;
+  const turnDevice = (dark: boolean) => {
+    media.matches = dark;
+    act(() => media.listeners.forEach((listener) => listener({ matches: dark } as MediaQueryListEvent)));
+  };
+  const user = renderHeader(OWNER);
+
+  turnDevice(true);
+  expect(document.documentElement.dataset.theme).toBe("dark"); // sunset: no click, no reload
+  turnDevice(false);
   expect(document.documentElement.dataset.theme).toBe("light");
+  await user.click(screen.getByRole("button", { name: "Theme: System. Switch to light" }));
+  turnDevice(true);
+  expect(document.documentElement.dataset.theme).toBe("light"); // your pick wins
+  await user.click(screen.getByRole("button", { name: "Theme: Light. Switch to dark" }));
+  await user.click(screen.getByRole("button", { name: "Theme: Dark. Switch to system" }));
+  expect(document.documentElement.dataset.theme).toBe("dark"); // back on System: the device's again
 });
 
 // The wordmark's d: its round part is the tab icon's lamp, painted from the dark palette (.icon-palette), whose shades

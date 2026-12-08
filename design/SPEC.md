@@ -31,6 +31,7 @@ A fixture is one JSON file per mockup:
 | --- | --- |
 | `now` | The page's clock, frozen, like `"2026-11-16T19:12:18-06:00"` |
 | `timezone` | Like `"America/Chicago"` |
+| `$base` | Optional: another fixture's name to start from, like `"Desk"`. This file's keys go over it: objects merge key by key, arrays and plain values replace the base's whole, and a value of `"$drop"` takes a key out. Most fixtures are a base with a few changes (`Desk-peace.json`), so an API change mostly touches the bases: Desk, Room, RoomV2, Settings, Pi, SideRail, FocusQ, Sign and Room-camera |
 | `mockupOptions` | Options for the mockup side, like `{ "moment": "none" }` |
 | `storage` | Optional localStorage entries to set before the page loads |
 | `permissions` | Optional browser permissions to grant, like `["camera"]` for /track. Chrome's fake camera (a test pattern) stands in for a real one; leave it out and the camera is blocked |
@@ -129,7 +130,7 @@ These come straight from the mockups. The CSS ones go in dashboard.css once and 
 - **The state word.** When it changes (Focused → On your phone), the old word blurs out and the new one blurs in. That's the existing "swap" motion, 0.7 s.
 - **Tabs.** The active pill (`--surface`) slides to the tab you picked (Motion `layoutId`, the "toggle" spring). Apps' Today/Week has no pill: it's two quiet text buttons, and the picked one turns ink.
 - **Page changes.** React's `<ViewTransition>`: a cross-fade with a small rise, 0.3 s.
-- **Theme.** The colors cross-fade (the existing `theme-fade`, 0.6 s), and the sun/moon icon swaps with a quarter turn and a fade.
+- **Theme.** The colors cross-fade (the existing `theme-fade`, 0.6 s), and the button's icon (monitor for System, sun, moon: it shows your pick) swaps with a quarter turn and a fade. System is the default and follows the device live.
 - **Presses.** Buttons and seats squish to 0.97 while you press them (the "press" spring).
 - **Switches.** The thumb slides with the "toggle" spring. Flipping a sharing switch updates the preview right away, and that piece fades in or out there.
 - **Their desk.** When someone stops sharing a piece, it fades out and the rest slide into the space (Motion `layout`, the "layout" spring). Same when they start sharing again.

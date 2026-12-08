@@ -2,7 +2,7 @@
 per account.
 
 A desk lives in data/users/<username>/ (DAYANPI_DATA_DIR overrides data/), with focus_log/, todos.json,
-days/, mac_tracking.json, camera_source.json, voice.json, sharing.json, room.json, goal.json, notepad.json and queue.json in it. Usernames can't change, so neither does the folder.
+days/, mac_tracking.json, camera_source.json, voice.json, sharing.json, room.json, goal.json and queue.json in it. Usernames can't change, so neither does the folder.
 A removed account's folder moves to data/users/removed/<username>-<date>/ and stays there until someone
 deletes it by hand, so whoever picks that username next starts empty. The classes in tracker.py, todos.py,
 mac_tracking.py, camera_source.py, voice_setting.py, sharing.py, rooms.py and queue.py don't know about desks; they just get their paths from here.
@@ -23,7 +23,7 @@ from dayanpi.focus.mac_tracking import MAC_TRACKING_FILE, MacTrackingSetting
 from dayanpi.focus.queue import QUEUE_FILE, FocusQueue
 from dayanpi.focus.rooms import ROOM_FILE, ROOM_SEATS, RoomSetting
 from dayanpi.focus.sharing import SHARING_FILE, SharingSetting
-from dayanpi.focus.todos import NOTEPAD_FILE, TODO_FILE, NotepadSetting, TodoList
+from dayanpi.focus.todos import TODO_FILE, TodoList
 from dayanpi.focus.tracker import FOCUS_LOG_DIR_NAME, FocusLog, FocusTracker, format_day
 from dayanpi.focus.voice_setting import VOICE_FILE, VoiceSetting
 
@@ -49,7 +49,6 @@ class Desk:
     sharing: SharingSetting  # what the room sees (focus/sharing.py)
     room: RoomSetting  # the room it sits in and the last one it sat in (focus/rooms.py)
     goal: GoalSetting  # the daily focus goal, Settings → Profile (focus/days.py)
-    notepad: NotepadSetting  # which priorities the Room's notepad shows, Settings → To-dos (focus/todos.py)
     queue: FocusQueue  # the focus queue over the to-dos (focus/queue.py)
     seen_at: float | None = None  # the last second this person's site had the stream open; memory only
     last_nudged: dict | None = None  # {"by", "at"}: the last nudge this person got, for its ripples and the 10 min wait; memory only
@@ -68,14 +67,14 @@ def open_desk(folder: Path, username: str, now: float) -> Desk:
     log = FocusLog(folder / FOCUS_LOG_DIR_NAME)
     tracker = FocusTracker(log, started_at=now)
     mac_tracking = MacTrackingSetting(folder / MAC_TRACKING_FILE)
-    if not mac_tracking.enabled:
+    if not mac_tracking.read()["enabled"]:
         tracker.set_mac_tracking(False, now)
         logger.info("Mac tracking is paused for %s (switched off on the dashboard)", username)
     todos = TodoList(folder / TODO_FILE, log)
     desk = Desk(
         username, folder, log, tracker, todos, mac_tracking, CameraSourceSetting(folder / CAMERA_SOURCE_FILE), BrowserCamera(tracker), VoiceSetting(folder / VOICE_FILE),
         SharingSetting(folder / SHARING_FILE), RoomSetting(folder / ROOM_FILE), GoalSetting(folder / GOAL_FILE),
-        NotepadSetting(folder / NOTEPAD_FILE), FocusQueue(folder / QUEUE_FILE, todos),
+        FocusQueue(folder / QUEUE_FILE, todos),
     )
     return desk
 

@@ -2,21 +2,22 @@ import { X } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { Dialog } from "radix-ui";
 import { Reorder } from "motion/react-m";
-import { useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
-import { Link } from "react-router";
+import { useState, type ReactNode } from "react";
 import { QueueIcon } from "@/components/queue/Dial";
 import { QueueContents, type QueueSetup } from "@/components/queue/FocusQueue";
 import { DragItem } from "@/components/shared/DragItem";
 import { PriorityChip } from "@/components/todo/PriorityChip";
+import { TodoAdd } from "@/components/todo/TodoAdd";
 import { TodoText } from "@/components/todo/TodoText";
 import { PopDialog } from "@/components/ui/dialog";
 import { useDragOrder } from "@/hooks/useDragOrder";
 import { useFocusQueue } from "@/hooks/useFocusQueue";
 import { PHONE_QUERY, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useTodos } from "@/hooks/useTodos";
-import { formatMinutes, listQueueOrder, readPlan } from "@/lib/focusQueue";
+import { formatCompactMinutes } from "@/lib/calendar";
+import { listQueueOrder, readPlan } from "@/lib/focusQueue";
 import { SPRINGS } from "@/lib/motion";
-import { SHOW_EVERY_PRIORITY, TODO_TEXT_MAX, describeShown, listNotepad } from "@/lib/todos";
+import { listNotepad } from "@/lib/todos";
 import type { FocusStatus, Priority, TodoItem } from "@/lib/types";
 
 // Below 1280 px the notepad is a sheet: from the right on a laptop, from the bottom on a phone (SPEC's slide).
@@ -39,27 +40,14 @@ interface NotepadProps {
   now: number;
 }
 
-export interface NotepadContentsProps extends NotepadProps {
-  kept: string[]; // added from the notepad this visit: they stay on it, whatever Settings → To-dos shows, until they get a priority
-  setKept: Dispatch<SetStateAction<string[]>>;
-}
-
-export function countShown(focus: FocusStatus | undefined, kept: string[]): number {
-  const listed = listNotepad(focus?.todos ?? { current: null, open: [], done: [] }, focus?.notepad ?? SHOW_EVERY_PRIORITY, kept);
-  const count = listed.rows.length + (listed.current == null ? 0 : 1);
-  return count;
-}
-
 const readPriority = (item: TodoItem): Priority => item.priority ?? "none";
 
-// The notepad (RoomV2.dc.html): which priorities show, what you're working on first, the rest by priority with their
+// The notepad (RoomV2.dc.html): every open to-do, what you're working on first, the rest by priority with their
 // chips, and the add box. Checking one off sends it to Done on your Desk. Each row's dots drag it up or down inside its
 // priority (Reorder.dc.html), or move it a row with the arrow keys; top to bottom is the order the focus queue starts in.
-export function NotepadContents({ focus, now, kept, setKept }: NotepadContentsProps) {
+export function NotepadContents({ focus, now }: NotepadProps) {
   const { todos, addTodo, changeTodo, moveTodo } = useTodos(focus?.todos, now);
-  const shown = focus?.notepad ?? SHOW_EVERY_PRIORITY;
-  const { current, rows } = listNotepad(todos, shown, kept);
-  const [newText, setNewText] = useState("");
+  const { current, rows } = listNotepad(todos);
   const working = focus?.state === "working";
   const byId = new Map(rows.map((item) => [item.id, item]));
   const groupOf = (id: string) => rows.filter((row) => readPriority(row) === readPriority(byId.get(id) ?? row)).map((row) => row.id);
@@ -67,34 +55,9 @@ export function NotepadContents({ focus, now, kept, setKept }: NotepadContentsPr
   // (which keeps it last of its priority too).
   const place = (order: string[], moved: string) => moveTodo(moved, order[order.indexOf(moved) + 1] ?? null);
   const drag = useDragOrder(rows.map((item) => item.id), place, groupOf);
-
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const text = newText.trim();
-    if (text !== "") {
-      setNewText("");
-      const added = await addTodo(text);
-      if (added == null) {
-        setNewText((typed) => typed || text);
-      } else {
-        setKept((ids) => [...ids, added]);
-      }
-    }
-  };
-  const pick = (id: string, priority: Priority) => {
-    changeTodo(id, { priority });
-    if (priority !== "none") {
-      setKept((ids) => ids.filter((keptId) => keptId !== id));
-    }
-  };
   return (
     <>
-      <p className="notepad-sub">
-        {describeShown(shown)} · only you see this ·{" "}
-        <Link className="notepad-change" to="/settings" state={{ section: "todos" }}>
-          change
-        </Link>
-      </p>
+      <p className="notepad-sub">Only you see this</p>
       {current != null && (
         <div className="notepad-current" data-working={working || undefined}>
           <input type="checkbox" className="todo-check" checked={false} onChange={() => changeTodo(current.id, { done: true })} aria-label={`Done: ${current.text}`} />
@@ -109,93 +72,70 @@ export function NotepadContents({ focus, now, kept, setKept }: NotepadContentsPr
               key={item.id}
               id={item.id}
               order={drag}
-              label={`Move ${item.text}: drag, or use the up and down arrows`}
+              name={item.text}
               className="notepad-row"
               data-row={item.id}
               initial={{ opacity: 0 }}
               animate={ROW_IN}
               exit={ROW_OUT}
             >
-              {(grip) => (
-                <>
-                  {grip}
-                  <input type="checkbox" className="todo-check" checked={false} onChange={() => changeTodo(item.id, { done: true })} aria-label={`Done: ${item.text}`} />
-                  <TodoText text={item.text} place="notepad" onSave={(text) => changeTodo(item.id, { text })} />
-                  {readPlan(item) > 0 && <span className="notepad-plan">{formatMinutes(readPlan(item))}</span>}
-                  <PriorityChip priority={readPriority(item)} text={item.text} onPick={(priority) => pick(item.id, priority)} />
-                </>
-              )}
+              <input type="checkbox" className="todo-check" checked={false} onChange={() => changeTodo(item.id, { done: true })} aria-label={`Done: ${item.text}`} />
+              <TodoText text={item.text} place="notepad" onSave={(text) => changeTodo(item.id, { text })} />
+              {readPlan(item) > 0 && <span className="notepad-plan">{formatCompactMinutes(readPlan(item))}</span>}
+              <PriorityChip priority={readPriority(item)} text={item.text} onPick={(priority) => changeTodo(item.id, { priority })} />
             </DragItem>
           ))}
         </AnimatePresence>
       </Reorder.Group>
-      <form className="notepad-add" onSubmit={submit}>
-        <label htmlFor="notepad-new" className="sr-only">
-          New to-do
-        </label>
-        <input
-          id="notepad-new"
-          className="notepad-add-input"
-          value={newText}
-          onChange={(event) => setNewText(event.target.value)}
-          maxLength={TODO_TEXT_MAX}
-          placeholder="Add a to-do"
-          autoComplete="off"
-        />
+      <TodoAdd id="notepad-new" className="notepad-add" onAdd={addTodo}>
         <span className="notepad-enter" aria-hidden="true">
           ↵
         </span>
-      </form>
+      </TodoAdd>
       <p className="notepad-note">New to-dos start with no priority. Drag the dots to reorder inside a priority: the focus queue starts in this order.</p>
+    </>
+  );
+}
+
+// A button in the room's head that opens its contents as a sheet, under its own name.
+function RoomSheet({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const phone = useMediaQuery(PHONE_QUERY);
+  return (
+    <>
+      <button type="button" className="button button-line notepad-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {icon}
+        <span className="head-button-text">{label}</span>
+      </button>
+      <PopDialog open={open} onOpenChange={setOpen} className="notepad-sheet" hidden={phone ? FROM_BOTTOM : FROM_SIDE}>
+        <div className="rail-head">
+          <Dialog.Title className="rail-title">{label}</Dialog.Title>
+          <Dialog.Close className="rail-toggle" aria-label="Close">
+            <X size={18} strokeWidth={1.8} aria-hidden="true" />
+          </Dialog.Close>
+        </div>
+        {children}
+      </PopDialog>
     </>
   );
 }
 
 // Below 1280 px: a Notepad button that opens the same notepad as a sheet.
 export function NotepadSheet({ focus, now }: NotepadProps) {
-  const [open, setOpen] = useState(false);
-  const [kept, setKept] = useState<string[]>([]);
-  const phone = useMediaQuery(PHONE_QUERY);
   return (
-    <>
-      <button type="button" className="button button-line notepad-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <NotepadIcon />
-        <span className="head-button-text">Notepad</span>
-      </button>
-      <PopDialog open={open} onOpenChange={setOpen} className="notepad-sheet" hidden={phone ? FROM_BOTTOM : FROM_SIDE}>
-        <div className="rail-head">
-          <Dialog.Title className="rail-title">Notepad</Dialog.Title>
-          <Dialog.Close className="rail-toggle" aria-label="Close">
-            <X size={18} strokeWidth={1.8} aria-hidden="true" />
-          </Dialog.Close>
-        </div>
-        <NotepadContents focus={focus} now={now} kept={kept} setKept={setKept} />
-      </PopDialog>
-    </>
+    <RoomSheet icon={<NotepadIcon />} label="Notepad">
+      <NotepadContents focus={focus} now={now} />
+    </RoomSheet>
   );
 }
 
 // Below 1280 px, next to it: a Focus queue button that opens the queue as the same kind of sheet.
 export function QueueSheet({ focus, now, receivedAt, setup }: NotepadProps & { receivedAt: number; setup: QueueSetup }) {
-  const [open, setOpen] = useState(false);
-  const phone = useMediaQuery(PHONE_QUERY);
   const control = useFocusQueue(focus, now, receivedAt);
-  const order = listQueueOrder(control.todos, focus?.notepad ?? SHOW_EVERY_PRIORITY, [], control.queue.task_id, control.queue.order);
+  const order = listQueueOrder(control.todos, control.queue.order);
   return (
-    <>
-      <button type="button" className="button button-line notepad-open" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        <QueueIcon size={18} />
-        <span className="head-button-text">Focus queue</span>
-      </button>
-      <PopDialog open={open} onOpenChange={setOpen} className="notepad-sheet" hidden={phone ? FROM_BOTTOM : FROM_SIDE}>
-        <div className="rail-head">
-          <Dialog.Title className="rail-title">Focus queue</Dialog.Title>
-          <Dialog.Close className="rail-toggle" aria-label="Close">
-            <X size={18} strokeWidth={1.8} aria-hidden="true" />
-          </Dialog.Close>
-        </div>
-        <QueueContents control={control} order={order} now={now} setup={setup} />
-      </PopDialog>
-    </>
+    <RoomSheet icon={<QueueIcon size={18} />} label="Focus queue">
+      <QueueContents control={control} order={order} now={now} setup={setup} />
+    </RoomSheet>
   );
 }

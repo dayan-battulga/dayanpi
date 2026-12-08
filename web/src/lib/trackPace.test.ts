@@ -1,5 +1,9 @@
-import { expect, it } from "vitest";
-import { BUSY_INTERVAL_MS, CheckPacer, IDLE_INTERVAL_MS, NORMAL_INTERVAL_MS, STEADY_INTERVAL_MS } from "@/lib/trackPace";
+import { afterEach, expect, it, vi } from "vitest";
+import { BUSY_INTERVAL_MS, CheckPacer, IDLE_INTERVAL_MS, NORMAL_INTERVAL_MS, STEADY_INTERVAL_MS, startLoop } from "@/lib/trackPace";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 // Checks one after another from `from`, each taking ms and seeing someone or not; returns the pace after the last one.
 // stirring: a phone or a sign on every check, which keeps the settled pace out of the tests about the others.
@@ -85,4 +89,35 @@ it("stays at once a second while the seat's picture goes along", () => {
   expect(runChecks(pacer, 0, 90, 150, true, false).pace.reason).toBe("normal");
   pacer.setSendingPicture(false);
   expect(pacer.pace(90_000).reason).toBe("steady");
+});
+
+it("asks for the wait again after every check", async () => {
+  vi.useFakeTimers();
+  const starts: number[] = [];
+  const waits = [3000, 1000, 2000];
+  const stop = startLoop(
+    async () => {
+      starts.push(performance.now());
+    },
+    () => waits[starts.length - 1] ?? 1000,
+  );
+  await vi.advanceTimersByTimeAsync(6500);
+  stop();
+  const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+  expect(gaps).toEqual([3000, 1000, 2000]);
+});
+
+it("starts a check every second from each start, waits out a slow one, and stops", async () => {
+  vi.useFakeTimers();
+  const starts: number[] = [];
+  const stop = startLoop(async () => {
+    starts.push(performance.now());
+    await new Promise((resolve) => setTimeout(resolve, starts.length === 2 ? 1500 : 200));
+  }, () => 1000);
+  await vi.advanceTimersByTimeAsync(4200);
+  stop();
+  await vi.advanceTimersByTimeAsync(3000);
+  const gaps = starts.slice(1).map((start, index) => start - starts[index]);
+  // A zero wait is a 1 ms timer under fake timers.
+  expect(gaps).toEqual([1000, expect.closeTo(1500, -1), 1000]);
 });

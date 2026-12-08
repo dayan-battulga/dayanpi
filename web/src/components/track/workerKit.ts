@@ -5,8 +5,8 @@ import { readRgba, type Picture } from "@/lib/vision/image";
 import { loadModel, MODEL_NAMES } from "@/lib/vision/models";
 import type { VisionModels } from "@/lib/vision/worker";
 
-// What the camera test's workers and the tracker's worker share. Only workers import this, so ORT never lands in a
-// page's own download.
+// The tracker worker's camera frames and models. Only the worker imports this, so ORT never lands in a page's own
+// download.
 
 export type ExecutionProvider = "webgpu" | "wasm";
 

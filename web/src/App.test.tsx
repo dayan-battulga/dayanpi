@@ -74,6 +74,7 @@ afterEach(() => {
   window.localStorage.clear();
   window.matchMedia = realMatchMedia;
   document.documentElement.dataset.theme = "light";
+  delete document.documentElement.dataset.themePick;
   // Sonner hands every toast that was never dismissed to the next Toaster that mounts, so the next test's page.
   toast.dismiss();
 });
@@ -633,7 +634,9 @@ it("goes to a page with G then a letter, and flips the theme with T", async () =
   await user.keyboard("gp");
   await waitFor(() => expect(screen.getByRole("status", { name: "Path" })).toHaveTextContent("/pi"));
   await user.keyboard("t");
+  expect(screen.getByRole("button", { name: "Theme: Light. Switch to dark" })).toBeInTheDocument();
+  await user.keyboard("t");
 
   expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Theme: Dark. Switch to system" })).toBeInTheDocument();
 });

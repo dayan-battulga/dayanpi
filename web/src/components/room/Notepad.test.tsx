@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { App } from "@/App";
 import { PHONE_QUERY, WIDE_QUERY } from "@/hooks/useMediaQuery";
-import type { FocusStatus, Priority, Todos } from "@/lib/types";
+import type { FocusStatus, Todos } from "@/lib/types";
 import { answer, serveApi, type Route } from "@/test/fakeApi";
 import { FakeEventSource } from "@/test/fakeStream";
 import { OWNER, makeFocus, makeSeat, makeSnapshot } from "@/test/fixtures";
@@ -26,7 +26,6 @@ const NOTES: Todos = {
   done: [],
 };
 const SAM = makeSeat({ username: "sam", name: "Sam", todos: { current: "Read chapter 7", current_seconds: 60, done: 0, total: 3 } });
-const ONLY_HIGH: Record<Priority, boolean> = { high: true, medium: false, low: false, none: false };
 
 function sizeWindow(query: string | null) {
   window.matchMedia = (asked: string) => ({ ...realMatchMedia(asked), matches: asked === query });
@@ -63,8 +62,7 @@ it("pins your notepad to the right edge from 1280 px: what you're working on fir
   const panel = await screen.findByRole("complementary", { name: "Notepad" });
   expect(document.querySelector(".frame-column")?.contains(panel)).toBe(false); // its own column, like the room sidebar
   expect(panel).toHaveClass("rail", "rail-notepad");
-  expect(within(panel).getByText(/only you see this/)).toHaveTextContent("All to-dos · only you see this · change");
-  expect(within(panel).getByRole("link", { name: "change" })).toHaveAttribute("href", "/settings");
+  expect(within(panel).getByText("Only you see this")).toBeInTheDocument();
   const current = panel.querySelector(".notepad-current") as HTMLElement;
   expect(current).toHaveTextContent("Problem set 3Working");
   expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Lab report outline", "Buy a gift", "Read chapter 8"]);
@@ -98,20 +96,11 @@ it("folds to a strip with a count, and remembers it", async () => {
   expect(window.localStorage.getItem("dayanpi.notepad")).toBe("open");
 });
 
-it("shows only the priorities Settings → To-dos picks, and always what you're working on", async () => {
-  sizeWindow(WIDE_QUERY);
-  openRoom({ notepad: ONLY_HIGH });
-  const panel = await screen.findByRole("complementary", { name: "Notepad" });
-  expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA"]);
-  expect(panel.querySelector(".notepad-current")).toHaveTextContent("Problem set 3"); // no priority, still first
-  expect(within(panel).getByText(/only you see this/)).toHaveTextContent(/^High priority · only you see this/);
-});
-
-it("keeps a to-do you add from the notepad on it until you give it a priority", async () => {
+it("adds a to-do with no priority, and moves it into the priority you pick", async () => {
   sizeWindow(WIDE_QUERY);
   const added = { id: "t10", text: "Quiz review", seconds: 0, done_at: null, priority: "none" as const };
   const { sent, user } = openRoom(
-    { notepad: ONLY_HIGH },
+    {},
     {
       "POST /api/todos": answer({ item: added, todos: { ...NOTES, open: [...NOTES.open, added] } }),
       "PATCH /api/todos/t10": answer({ todos: { ...NOTES, open: [...NOTES.open, { ...added, priority: "low" }] } }),
@@ -120,12 +109,12 @@ it("keeps a to-do you add from the notepad on it until you give it a priority", 
   const panel = await screen.findByRole("complementary", { name: "Notepad" });
   await user.type(within(panel).getByRole("textbox", { name: "New to-do" }), "Quiz review{Enter}");
   expect(sent.find((request) => request.method === "POST")?.body).toEqual({ text: "Quiz review" }); // no priority
-  await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Quiz review"]));
+  await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Lab report outline", "Buy a gift", "Read chapter 8", "Quiz review"]));
   expect(within(panel).getByText(/^New to-dos start with no priority\./)).toHaveTextContent("the focus queue starts in this order");
 
   await user.click(within(panel).getByRole("button", { name: "Priority of Quiz review: No priority" }));
   await user.click(screen.getByRole("menuitemradio", { name: "Low" }));
-  await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA"])); // Low isn't shown
+  await waitFor(() => expect(rowNames(panel)).toEqual(["CS 571 project demo", "Email the TA", "Lab report outline", "Buy a gift", "Quiz review", "Read chapter 8"]));
   expect(sent.find((request) => request.method === "PATCH")?.body).toEqual({ priority: "low" });
 });
 
@@ -240,9 +229,9 @@ it("opens it from the bottom on a phone", async () => {
 
 it("is only on your own Room: the Desk keeps the room sidebar and every to-do", async () => {
   sizeWindow(WIDE_QUERY);
-  openRoom({ notepad: ONLY_HIGH }, {}, "/me");
+  openRoom({}, {}, "/me");
   expect(await screen.findByRole("complementary", { name: "In the room" })).toBeInTheDocument();
   expect(screen.queryByRole("complementary", { name: "Notepad" })).toBeNull();
   const desk = within(screen.getByRole("list", { name: "To-do" })).getAllByRole("listitem");
-  expect(desk).toHaveLength(6); // the Desk shows everything, whatever the notepad picks
+  expect(desk).toHaveLength(6);
 });

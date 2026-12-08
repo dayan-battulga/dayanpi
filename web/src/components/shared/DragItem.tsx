@@ -9,13 +9,13 @@ const STEP_KEYS: Partial<Record<string, number>> = { ArrowUp: -1, ArrowDown: 1 }
 interface DragItemProps extends Omit<HTMLMotionProps<"li">, "children" | "value" | "layout" | "onDragStart" | "onDragEnd"> {
   id: string;
   order: DragOrder;
-  label: string; // the dots' name, "Move <task>: drag, or use the up and down arrows"
-  children: (grip: ReactNode) => ReactNode; // the row, with the dots wherever it puts them
+  name: string; // the to-do's words, for the dots' name
+  children: ReactNode; // the row, after its dots
 }
 
 // One row of a Reorder.Group (hooks/useDragOrder): only its dots start a drag, so its text, boxes and menus work as
 // ever and a finger on the rest of it still scrolls. It lifts while it's dragged and the others slide out of its way.
-export function DragItem({ id, order, label, children, transition = { layout: SPRINGS.layout }, ...rest }: DragItemProps) {
+export function DragItem({ id, order, name, children, ...rest }: DragItemProps) {
   const controls = useDragControls();
   const press = (event: PointerEvent<HTMLButtonElement>) => {
     event.preventDefault(); // no text selection or focus ring from a drag
@@ -29,18 +29,6 @@ export function DragItem({ id, order, label, children, transition = { layout: SP
       order.step(id, by);
     }
   };
-  const grip = (
-    <button type="button" className="drag-grip" aria-label={label} title="Drag to reorder" onPointerDown={press} onPointerUp={order.release} onKeyDown={nudge}>
-      <svg width="10" height="15" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true">
-        <circle cx="3" cy="3" r="1.4" />
-        <circle cx="9" cy="3" r="1.4" />
-        <circle cx="3" cy="9" r="1.4" />
-        <circle cx="9" cy="9" r="1.4" />
-        <circle cx="3" cy="15" r="1.4" />
-        <circle cx="9" cy="15" r="1.4" />
-      </svg>
-    </button>
-  );
   return (
     <Reorder.Item
       value={id}
@@ -51,10 +39,20 @@ export function DragItem({ id, order, label, children, transition = { layout: SP
       onDragStart={order.lift}
       onDragEnd={order.drop}
       data-lifted={order.lifted === id || undefined}
-      transition={transition}
+      transition={{ layout: SPRINGS.layout }}
       {...rest}
     >
-      {children(grip)}
+      <button type="button" className="drag-grip" aria-label={`Move ${name}: drag, or use the up and down arrows`} title="Drag to reorder" onPointerDown={press} onPointerUp={order.release} onKeyDown={nudge}>
+        <svg width="10" height="15" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true">
+          <circle cx="3" cy="3" r="1.4" />
+          <circle cx="9" cy="3" r="1.4" />
+          <circle cx="3" cy="9" r="1.4" />
+          <circle cx="9" cy="9" r="1.4" />
+          <circle cx="3" cy="15" r="1.4" />
+          <circle cx="9" cy="15" r="1.4" />
+        </svg>
+      </button>
+      {children}
     </Reorder.Item>
   );
 }

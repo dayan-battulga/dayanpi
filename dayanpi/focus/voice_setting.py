@@ -1,7 +1,7 @@
 """Each desk's Settings → Voice and bedtime: its bedtime and where its peace sign speaks.
 
 Kept in the desk's folder as voice.json, {"bedtime": "HH:MM", "output": "pi"|"computer"}, saved whole on every
-change. Either one can be missing, which means not picked: app.find_bedtime and app.find_voice_output give the
+change. Either one can be missing, which means not picked: bedtime and app.find_voice_output give the
 defaults (00:00; the Pi's speaker for me, this computer for everyone else, since only I can have the speaker).
 A file that can't be read means nothing was picked.
 """
@@ -24,14 +24,9 @@ class VoiceSetting(JsonSetting):
         return accepted
 
     @property
-    def bedtime(self) -> int | None:
-        """Minutes after midnight."""
-        saved = self.read()["bedtime"]
-        return None if saved is None else parse_bedtime(saved)
-
-    @property
-    def output(self) -> str | None:
-        return self.read()["output"]
+    def bedtime(self) -> int:
+        """Minutes after midnight: the one picked, else 00:00."""
+        return parse_bedtime(self.read()["bedtime"] or "00:00")
 
     def set(self, bedtime: int | None = None, output: str | None = None) -> None:
         """Changes what's given; None leaves it as it is."""

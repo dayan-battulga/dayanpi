@@ -37,8 +37,6 @@ export const PRIORITIES: { value: Priority; label: string }[] = [
   { value: "low", label: "Low" },
   { value: "none", label: "No priority" },
 ];
-export const SHOW_EVERY_PRIORITY: Record<Priority, boolean> = { high: true, medium: true, low: true, none: true };
-const PRIORITY_WORDS: Record<Priority, string> = { high: "high", medium: "medium", low: "low", none: "no" };
 
 const readPriority = (item: TodoItem): Priority => item.priority ?? "none";
 const rankPriority = (item: TodoItem) => PRIORITIES.findIndex((entry) => entry.value === readPriority(item));
@@ -56,24 +54,11 @@ export interface NotepadList {
 }
 
 // The Room's notepad: what you're working on, then your other open to-dos, high first and none last (each group in the
-// list's own order). Only the priorities you show, plus the ones you just added from the notepad (kept).
-export function listNotepad(todos: Todos, shown: Record<Priority, boolean>, kept: string[]): NotepadList {
-  const rows = orderByPriority(todos.open.filter((item) => item.id !== todos.current && (shown[readPriority(item)] || kept.includes(item.id))));
+// list's own order).
+export function listNotepad(todos: Todos): NotepadList {
+  const rows = orderByPriority(todos.open.filter((item) => item.id !== todos.current));
   const listed = { current: todos.open.find((item) => item.id === todos.current) ?? null, rows };
   return listed;
-}
-
-// The notepad's header: "All to-dos", "High and medium priority", "No priority", "Only what you’re working on".
-export function describeShown(shown: Record<Priority, boolean>): string {
-  const words = PRIORITIES.filter((entry) => shown[entry.value]).map((entry) => PRIORITY_WORDS[entry.value]);
-  const joined = words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}` : words.join("");
-  let text = `${joined.charAt(0).toUpperCase()}${joined.slice(1)} priority`;
-  if (words.length === PRIORITIES.length) {
-    text = "All to-dos";
-  } else if (words.length === 0) {
-    text = "Only what you’re working on";
-  }
-  return text;
 }
 
 // What the list will look like once the Pi takes a change, the way focus/todos.py does it: a checked item leaves

@@ -1,5 +1,6 @@
+import { formatCompactMinutes } from "@/lib/calendar";
 import { listNotepad } from "@/lib/todos";
-import type { FocusQueue, Priority, QueueFinished, TodoItem, Todos } from "@/lib/types";
+import type { FocusQueue, QueueFinished, TodoItem, Todos } from "@/lib/types";
 
 // The menu of times (the Dial board's setup, FocusQ.dc.html): every 5 minutes up to an hour, then whole hours to 6, with
 // nothing between 1h and 2h (a typed 1:30 still works).
@@ -11,14 +12,6 @@ export const OFF_QUEUE: FocusQueue = { phase: "off", task_id: null, elapsed_s: n
 
 export const readPlan = (item: TodoItem) => item.plan_minutes ?? 0;
 export const readBreak = (item: TodoItem) => item.break_minutes ?? 5;
-
-// "30m", "1h", "1h 30m".
-export function formatMinutes(minutes: number): string {
-  const hours = Math.floor(minutes / 60);
-  const rest = Math.round(minutes % 60);
-  const text = hours === 0 ? `${rest}m` : rest === 0 ? `${hours}h` : `${hours}h ${rest}m`;
-  return text;
-}
 
 // The time field's "0:30", empty while there's no time.
 export function formatPlanField(minutes: number): string {
@@ -37,7 +30,7 @@ export function readPlanText(text: string): number | null {
 }
 
 // The queue's own order (FocusQueue.order, once you've dragged a task somewhere else in it) over the notepad's: the
-// to-dos it has in that order, whatever their priorities, and each one it doesn't (added since, or shown again) right
+// to-dos it has in that order, whatever their priorities, and each one it doesn't (added since) right
 // after the one before it on the notepad.
 export function applyQueueOrder(notepad: TodoItem[], saved: string[]): TodoItem[] {
   const kept = saved.flatMap((id) => notepad.filter((item) => item.id === id));
@@ -49,12 +42,10 @@ export function applyQueueOrder(notepad: TodoItem[], saved: string[]): TodoItem[
 }
 
 // The queue's order: the notepad's, top to bottom (what you're working on, then high to none), or the one you dragged
-// it into (saved), plus the task on the stopwatch if the notepad doesn't show its priority.
-export function listQueueOrder(todos: Todos, shown: Record<Priority, boolean>, kept: string[], taskId: string | null, saved: string[]): TodoItem[] {
-  const { current, rows } = listNotepad(todos, shown, kept);
-  const listed = applyQueueOrder(current != null ? [current, ...rows] : rows, saved);
-  const running = todos.open.find((item) => item.id === taskId);
-  const order = running != null && !listed.includes(running) ? [running, ...listed] : listed;
+// it into (saved).
+export function listQueueOrder(todos: Todos, saved: string[]): TodoItem[] {
+  const { current, rows } = listNotepad(todos);
+  const order = applyQueueOrder(current != null ? [current, ...rows] : rows, saved);
   return order;
 }
 
@@ -105,7 +96,7 @@ export function summarizeQueue(queue: FocusQueue): QueueSummary {
 // "+11m", "−3m" or "on time": a task's time against its plan, to the minute.
 export function describeOver(seconds: number): string {
   const minutes = Math.round(seconds / 60);
-  const text = minutes > 0 ? `+${formatMinutes(minutes)}` : minutes < 0 ? `−${formatMinutes(-minutes)}` : "on time";
+  const text = minutes > 0 ? `+${formatCompactMinutes(minutes)}` : minutes < 0 ? `−${formatCompactMinutes(-minutes)}` : "on time";
   return text;
 }
 

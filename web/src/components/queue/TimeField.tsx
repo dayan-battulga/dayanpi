@@ -1,7 +1,8 @@
 import { ChevronDown } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { BREAK_OPTIONS, PLAN_OPTIONS, formatMinutes, formatPlanField, readPlanText } from "@/lib/focusQueue";
+import { formatCompactMinutes } from "@/lib/calendar";
+import { BREAK_OPTIONS, PLAN_OPTIONS, formatPlanField, readPlanText } from "@/lib/focusQueue";
 
 interface TimeMenuProps {
   minutes: number;
@@ -109,7 +110,7 @@ export function TimeField({ name, minutes, onDraft = () => undefined, onSave }: 
       <TimeMenu
         minutes={minutes}
         options={PLAN_OPTIONS}
-        label={formatMinutes}
+        label={formatCompactMinutes}
         onPick={pick}
         trigger={
           <DropdownMenu.Trigger className="time-field-menu" aria-label={`Pick a time for ${name}`}>
@@ -136,15 +137,15 @@ export function PlanPill({ name, minutes, onPick, text, className = "" }: PlanPi
     <TimeMenu
       minutes={minutes}
       options={PLAN_OPTIONS}
-      label={formatMinutes}
+      label={formatCompactMinutes}
       onPick={onPick}
       trigger={
         <DropdownMenu.Trigger
           className={`plan-pill ${className}`}
           data-set={minutes > 0 || undefined}
-          aria-label={`Planned time for ${name}: ${minutes > 0 ? formatMinutes(minutes) : "none"}`}
+          aria-label={`Planned time for ${name}: ${minutes > 0 ? formatCompactMinutes(minutes) : "none"}`}
         >
-          {text ?? (minutes > 0 ? formatMinutes(minutes) : "Set time")}
+          {text ?? (minutes > 0 ? formatCompactMinutes(minutes) : "Set time")}
           <ChevronDown size={11} strokeWidth={2.2} aria-hidden="true" />
         </DropdownMenu.Trigger>
       }

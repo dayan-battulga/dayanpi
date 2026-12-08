@@ -3,8 +3,7 @@ import { cropPicture, padPicture, resizePicture, roundHalfEven, type Picture } f
 
 // dayanpi/vision/detector.py for the browser: YOLO26 nano finds people in the whole frame, letterboxed into
 // 640x480, and phones in a second, zoomed-in pass around the main person. Both passes find mice too, for the mouse
-// veto (dropMousePhones). YuNet's faces aren't ported: the tracker only logs their turn and tilt on its sample lines,
-// and nothing reads those back.
+// veto (dropMousePhones).
 
 export const INPUT_WIDTH = 640;
 export const INPUT_HEIGHT = 480;

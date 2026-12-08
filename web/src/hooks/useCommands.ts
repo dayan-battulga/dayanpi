@@ -23,7 +23,7 @@ interface CommandSources {
 // What ⌘K lists and what its shortcuts do. Owner-only things only show for the owner, the same as on the page.
 export function useCommands({ user, hasFocus, macTracking }: CommandSources): PaletteCommand[] {
   const navigate = useNavigate();
-  const { toggleTheme } = useTheme();
+  const { cycleTheme } = useTheme();
   const owner = user?.role === "owner";
   const { tracking, flipTracking } = macTracking;
   const all = [
@@ -32,7 +32,7 @@ export function useCommands({ user, hasFocus, macTracking }: CommandSources): Pa
     { label: "Go to Desk", keys: ["g", "d"], run: () => void navigate("/me"), shown: true },
     { label: "Go to Pi", keys: ["g", "p"], run: () => void navigate("/pi"), shown: owner },
     { label: "Go to Settings", keys: ["g", "s"], run: () => void navigate("/settings"), shown: true },
-    { label: "Switch theme", keys: ["t"], run: toggleTheme, shown: true },
+    { label: "Switch theme", keys: ["t"], run: cycleTheme, shown: true },
     { label: tracking ? "Pause Mac tracking" : "Resume Mac tracking", keys: [], run: () => void flipTracking(!tracking), shown: hasFocus },
   ];
   const commands = all.filter((command) => command.shown).map(({ label, keys, run }) => ({ label, keys, run }));

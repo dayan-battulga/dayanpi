@@ -30,12 +30,10 @@ It walks you through four 20-second phases with a 5-second countdown before each
 About once a second it prints a line like this:
 
 ```text
-[mouse     7s] person 0.91      | phone 0.58>-    | mouse 0.71 | face turn +0.04 tilt 0.47   |  212 ms
+[mouse     7s] person 0.91      | phone 0.58>-    | mouse 0.71 |  212 ms
 ```
 
 - **person / phone / mouse:** how sure the model is (0 to 1). `-` means it saw nothing. `0.58>-` means the model saw a phone at 0.58, and the [mouse veto](#the-mouse-veto) threw it out because a mouse outscored it in the same spot.
-- **turn:** how far your nose is left or right of center, in eye-widths. Around 0 means you're facing the camera.
-- **tilt:** where your nose sits between your eyes (0) and your mouth (1). This changes when you look down.
 - **ms:** how long one check took.
 
 At the end it prints a summary table: for each phase, each check's best phone score as the median, the 90th percentile and the highest, before the mouse veto and after it (after is what the tracker gets). Under it is a suggested `PHONE_MIN`: the lowest 0.05 step above everything the working and mouse phases scored (never under 0.5), as long as at least 3 of 5 phone checks reach it, since that's what the tracker needs to say "on phone". If nothing fits it says "No PHONE_MIN separates them" instead of guessing. Send the summary to Claude to set `PHONE_MIN` from it. The check doesn't run the hand models, so its phone scores are the detector's, before the "in your hand" filter below.
@@ -61,7 +59,6 @@ If it says **No camera frames**, the service is still running. Run `sudo systemc
 
 ## Where the models come from
 
-- `models/face_detection_yunet_2023mar.onnx` is YuNet from OpenCV's model zoo (github.com/opencv/opencv_zoo, MIT license).
 - `models/yolo26n_480x640.onnx` is Ultralytics' YOLO26 nano (AGPL-3.0), converted to ONNX at 640x480 (the webcam's size; the Pi camera's 768x432 gets padded to fit). The original weights are a PyTorch file, so the conversion happens on the Mac, not the Pi. To redo it (`-U` matters if you're reusing an old `/tmp/yolo-export`: older Ultralytics doesn't know `yolo26n`):
 
 ```bash
@@ -150,7 +147,7 @@ Hand signs get a `gesture` line in the log too.
 
 **Everyone has their own desk**: their own focus log, to-do list, Mac tracking switch and day pages, all in their own folder, `data/users/<username>/` on the Pi (`focus_log/`, `todos.json`, `mac_tracking.json`, `days/`). Usernames can't change, so neither does the folder. The Pi's cameras, the voice and the peace sign only feed **your** desk (the owner's); everyone else's desk sits in "Waiting" and says "No camera on your desk yet" until their own camera comes in a later step, and their Apps stay empty until then, because apps only count while you're working or on your phone. A member's Mac helper token reports to their own desk.
 
-**The log** lives in `data/users/<you>/focus_log/`, one file per day (`2026-10-29.jsonl`), one JSON line per event: state changes, pickups, callouts, hand signs, the Mac's front app (and the site, for a browser), a day summary at midnight, and a `sample` line every 30 seconds with the latest detector numbers (person / phone confidence, face turn and tilt, plus the side camera's own numbers when you [run both cameras](#with-both-cameras)). Older files still have `snack` lines and `food` / `drink` / `side_food` numbers from when it tracked snacks, and `block` lines from when it had work blocks; the restart, the stats tool and the day pages just skip them. **Never frames or images.** It's gitignored. `DAYANPI_DATA_DIR` in `/etc/dayanpi.env` moves the whole data folder somewhere else.
+**The log** lives in `data/users/<you>/focus_log/`, one file per day (`2026-10-29.jsonl`), one JSON line per event: state changes, pickups, callouts, hand signs, the Mac's front app (and the site, for a browser), a day summary at midnight, and a `sample` line every 30 seconds with the latest detector numbers (person / phone confidence, plus the side camera's own numbers when you [run both cameras](#with-both-cameras)). Older files still have `snack` lines and `food` / `drink` / `side_food` numbers from when it tracked snacks, `turn` / `tilt` from when it read your face, and `block` lines from when it had work blocks; the restart, the stats tool and the day pages just skip them. **Never frames or images.** It's gitignored. `DAYANPI_DATA_DIR` in `/etc/dayanpi.env` moves the whole data folder somewhere else.
 
 Check it's filling up (in the commands in this guide, `ME` is your username, the folder's name under `data/users/`):
 
@@ -221,12 +218,13 @@ The site is a few pages inside one frame now (the look comes from the mockups in
 
 The frame around them:
 
-- **The top bar:** the wordmark (its "d" is the tab icon's lamp, see below; click it to get to all four rooms at `/rooms`), the Room / Desk / Pi tabs (the white pill slides over to the one you pick), on the Room a little face for everyone who's here, ringed in their state color, the **⌘K** button (see below), the sun/moon button for the theme, and a round button with your initial that opens Settings and Sign out. It gets a teal ring while you're in Settings.
+- **The top bar:** the wordmark (its "d" is the tab icon's lamp, see below; click it to get to all four rooms at `/rooms`), the Room / Desk / Pi tabs (the white pill slides over to the one you pick), on the Room a little face for everyone who's here, ringed in their state color, the **⌘K** button (see below), the theme button, and a round button with your initial that opens Settings and Sign out. It gets a teal ring while you're in Settings.
 - **On a phone** (under 640 px wide) the tabs move into a frosted dock at the bottom: Room, Desk, a **+** that jumps straight to the new to-do box (from any page), and Settings. The Pi page isn't in the dock yet, so on a phone open `/pi` yourself.
 - **Reconnecting:** when the live stream drops (the Pi restarting, the Wi-Fi blinking), an amber **Reconnecting** chip shows next to the wordmark and the Desk and Pi pages (and the Room's seats) dim until it's back. The old Live badge is gone: no chip means it's live.
 - **Switching pages** cross-fades with a small rise. With Reduce motion on (on a Mac: System Settings → Accessibility → Display → Reduce motion) nothing slides: pages just fade and the tab pill jumps.
 - **Toasts:** little frosted pills at the bottom right (on a phone, centered just above the dock). One at a time, gone after 4 seconds. You get one when a hand sign other than peace fires (peace has its own pill, see [Hand signs](#hand-signs)), and when the Mac tracking switch couldn't reach the Pi (the switch flips back on its own).
 - **The tab icon** is a lowercase "d" whose round part is your lamp: your lamp color while you're focused (teal until you pick one in Settings → Sharing), orange on your phone, purple away, gray when it's unknown or you're signed out. It changes the moment your state does, and in a hidden tab it still checks every 10 s for the first hour, so the tab turns orange when you pick up your phone while you're in another one. The files are in `web/public/assets/` (one SVG per state, and one focused SVG per lamp color, `icon-working-<color>.svg`, plus a 32 px PNG and a 180 px home screen icon of the teal one).
+- **The theme button** goes round three picks: **System** (a little monitor, and where everyone starts), **Light** (the sun) and **Dark** (the moon). On System the site is light or dark like your computer or phone is, and it switches by itself the moment that changes, like at sunset if your device does that. Pick Light or Dark and it stays that way on this browser until you click round to System again. The page sets the theme before it draws anything (a few lines at the top of `web/index.html`), so it never flashes the wrong one while loading.
 - **The wordmark's d** is the same lamp: a filled circle in the tab icon's color for the round part, the stem running through its right side, on the top bar, sign-in, join and the desk sign. It follows the same state as the tab icon (gray signed out or before the first state comes) and eases to a new color over 0.4 s, or switches at once with Reduce motion on. Screen readers read "dayanpi". `findLampColor` in `web/src/hooks/useTabIcon.ts` picks the color as a CSS variable and `components/shared/Wordmark.tsx` draws it inside `.icon-palette`, which gives it the dark theme's shades in both themes, the same as the icon. A white lamp is the wordmark's own ink, so it reads as a plain d. The lamp colors and their two shades live in `dashboard.css`, next to `--work`, `--phone` and `--away`.
 - **Only the Room and the Desk download up front.** Settings, the Pi page, sign-in, join and the ⌘K box load the first time you open them.
 
@@ -253,7 +251,7 @@ Press **⌘K** (or **Ctrl+K** on Windows and Linux) anywhere, even while you're 
 | Go to Desk | **G** then **D** | everyone |
 | Go to Pi | **G** then **P** | you |
 | Go to Settings | **G** then **S** | everyone |
-| Switch theme | **T** | everyone |
+| Switch theme (System, Light, Dark, and round again) | **T** | everyone |
 | Pause Mac tracking, or Resume when it's paused (same as the button on the Mac line) | | you |
 
 The single keys only work when you're not typing in a box, so typing "n" into a to-do never jumps anywhere. For the **G** ones, press the second key within a second. A phone has no ⌘K button (it has the dock instead), but a keyboard plugged into it still opens the box.
@@ -391,14 +389,14 @@ Every check grabs a new frame from each camera and gives each one its own full s
 | What | Comes from |
 | --- | --- |
 | People, phones | Both cameras (each camera's phones only count near that camera's own view of your hands) |
-| Face turn and tilt, hand signs | The front camera only, because they assume the straight-on view |
+| Hand signs | The front camera only, because they assume the straight-on view |
 
 What that means day to day:
 
 - **You count as there if either camera sees you.** So **away** needs both to lose you, and someone walking through the side view can hold it off.
 - **A phone in your hand that either camera sees counts.** That's the point, but a false alarm from either one counts too. With the hand models in, the side camera has to see your hand on the phone too. The cutoffs were tuned on front-view frames, so watch for pickups that didn't happen.
 - **The side camera has to see you first.** It only does the zoomed phone pass when it finds a person at 0.5 or above. If it only catches part of you, a phone in your lap never gets looked at. `side_person` in the log tells you.
-- **A stuck camera just drops out.** Its frames stop counting and the other camera carries on, same as a frozen camera today. With only the side camera working, you get people and phones but no face numbers or hand signs. With neither, it goes to **unknown** after 30 s.
+- **A stuck camera just drops out.** Its frames stop counting and the other camera carries on, same as a frozen camera today. With only the side camera working, you get people and phones but no hand signs. With neither, it goes to **unknown** after 30 s.
 - **A dead front camera doesn't look dead.** The tracker keeps running off the side camera and the card looks normal, but hand signs stop. What gives it away is the front feed stopping and `camera read failing` in the journal.
 
 **Which camera caught it?** Sample lines gain `side_person` and `side_phone`, the side camera's own best numbers. The usual `person` and `phone` are the best of both cameras, so if `phone` is higher than `side_phone`, the front camera saw it better. If they match, the side did at least as well. No `side_` fields means the side camera gave no frame for that check. Samples only come every 30 s, so they show the long stretches, and a quick pickup can fall between them.
@@ -447,8 +445,6 @@ Your to-dos come with you to the Room as a notepad (RoomV2.dc.html). Only you ev
 - **Below 1280 px** a **Notepad** button next to the room's total opens the same notepad as a sheet: from the right on a laptop, from the bottom on a phone.
 - **What's on it:** what you're working on first, tinted, with Working while you're focused (Paused otherwise); then your other open to-dos, High first, then Medium, Low and none, each with its chip. Click a to-do's words to change them (Enter or clicking away saves, Esc puts them back), the same as on the Desk. Check one off and it goes to Done on your Desk. **Add a to-do** at the bottom adds one with no priority when you press Enter. A to-do with a [focus queue](#the-focus-queue) time shows it in small gray text.
 - **Reorder** with the dots at the left of a row: grab them and the row lifts and follows your mouse or finger while the others slide out of its way, and it saves where you let go. It moves inside its priority (it can't jump to another priority, change its chip for that), or focus the dots and use the up and down arrows. Only the dots start a drag, so on a phone a finger anywhere else on the list still scrolls it. Top to bottom is the order the focus queue starts in, and the Desk follows it too.
-- **Which priorities show** is Settings → **To-dos**: a switch each for High, Medium, Low and No priority, all on to start, kept in `data/users/<name>/notepad.json`. The notepad's header says which show ("All to-dos", "High and medium priority"...) with a **change** link there. What you're working on always shows, and a to-do you add from the notepad stays on it for that visit even if none is switched off, until you give it a priority. The Desk always shows every to-do.
-- `POST /api/notepad` with any of `{"high", "medium", "low", "none"}` as true/false changes the switches; every stream event carries yours as `focus.notepad`.
 
 ### The focus queue
 
@@ -458,6 +454,7 @@ Your to-dos one at a time, each on a dial that fills against the time you planne
 - **Its order.** It starts in the notepad's order: what you're working on, then High to none, and your drag order inside each priority. Then drag any task by its dots (in setup, or in Up next while it runs) anywhere in the queue, whatever its priority, or focus the dots and use the up and down arrows. That order is the queue's own: the notepad and the Desk keep sorting by priority, and changing a priority or reordering the notepad doesn't move anything in the queue anymore. A to-do the queue doesn't have yet (added since) slots in right after the one before it on the notepad. The order lasts until you close the summary (ending with nothing done keeps it, for the next try), and then the next queue starts from the notepad again.
 - **Setting up.** **Start focus queue** lists everything with a time box each (0:00 to start). Type `1:30` or `45` (minutes), or pick from the menu next to it: every 5 minutes up to an hour, then 2h, 3h, 4h, 5h and 6h (type `1:30` for anything in between). Between each two tasks is a dashed **5m break** pill; click it for no break or 5 to 60 minutes. Times save as you set them, onto the to-do itself, so they're there next time. A small ring splits into one piece per task as you set them, **All done around** shows when you'd finish with breaks, and Start only unlocks (with one soft glow) once every task has a time. Setup stays open while you hop over to the **To-dos** tab (or close the sheet, or visit the Desk) to add something, and the new to-do is in the list when you come back. A reload starts over.
 - **Running.** The top task sits in the middle of a dial: the stopwatch counts up, "of 30m" sits under it (click it to change the time), and a teal arc creeps round with a bead at its tip. The bead's glow swells once as each minute starts and otherwise holds still, since anything moving all the time costs battery. Past the plan the clock and bead go amber, the bead steps out onto a thin outer lap (one lap is 10 minutes over), one warm ripple goes out the moment it tips over, and **All done around** turns amber with "+Nm". **Done** and **Pause** are round buttons under it. **Up next** lists the next three with the break before each; their times and breaks change right there, and drag them by their dots to change what's next. "then N more" opens the rest, to drag any of them up (**Show fewer** folds it again). **Done** plays a short moment (the arc sweeps shut, a check pops, "Done · 18:05 · break next") and then the break comes in. **Pause** stops the stopwatch until **Resume**, and the clock blinks while it waits. The stopwatch is wall time you control, so it keeps going while you're on your phone (the to-do's own collected time still only counts focus).
+- **Progress pips.** Top right of the queue is a row of small circles, one per task in the queue's order: filled green for each one that's done, an outline for the rest. Add, remove or reorder tasks and the row follows. When you finish a task, the check in the dial shrinks and flies up along a short arc into the next empty pip, which fills with a little pop (with reduced motion the pip just fills). They come from what the Pi already keeps (`queue.json`'s `finished`), so they're right after a reload too. With more than 12 tasks the row would get too long, so it says "3 of 14 done" in words instead. They aren't on the mockup: they were added on top of the Dial board.
 - **Breaks.** A break drains its arc back the other way while a soft disc breathes (5 s in, 5 s out, with "Breathe in" / "Breathe out"). Under it is the next task on a card with **Start next**, which glows once the break's over. A next task with no break goes straight on.
 - **To-dos added mid-queue.** A new one joins in its spot with **Set time** instead of a time, never blocking what's running. All done around leaves it out and says "+1 without a time". If the queue gets to it without a time, the break asks "How long will it take?" and Start next waits for an answer.
 - **All done.** After the last task (or **End the queue** partway, if anything's finished) you get a summary: a ring drawn one piece per task (sized by the time it took, with any time over in amber), the total counting up in the middle, a few sparks, then planned vs over, breaks, and each task's time against its plan. **New queue** sets up the next one; **Close** puts it away. A summary left open goes away by itself the next day.
@@ -491,13 +488,13 @@ Every finished day gets its own page, on every desk: `data/users/<username>/days
 
 It's all built from that day's focus log (the to-dos come from its `todo` lines), with the same math the restart and the stats tool use.
 
-**When pages get written.** Once when the service starts, for every past day that has a log and no page yet (that's how the old days get filled in the first time), then again a few seconds after each local midnight for the day that just ended. Like the focus checks, it waits for the network clock first. A page is never written over, so if you edit one, your edits stay. Today never gets a file; asking for today builds its page live from the log.
+**When pages get written.** Once when the service starts, for every past day that has a log and no page yet (that's how the old days get filled in the first time), then again a few seconds after each local midnight for the day that just ended. Like the focus checks, it waits for the network clock first. A page is never written over, so if you edit one, your edits stay in the file (the popup on the site shows the day from its log, not from the file). Today never gets a file; asking for today builds it live from the log.
 
 **The calendar** sits under the to-do list and Apps, with the month's name and its total focus on top ("November · 41h 42m focused"). Each day shows its focus time and gets a darker green the more you focused (any focus, then 1 h, 2 h and 4 h and up). Today's number comes straight from the live stream, and today has an outline. The arrows move between months. New pages show up within 5 minutes, so yesterday appears a few minutes after midnight.
 
-Click a day and its page opens in a popup (DayPopup.dc.html): the totals (focused, phone, away), the goal box if you had a goal that day, who you [studied with](#studied-with), the to-dos you finished that day with their time, and the apps. Apps are one row each with the time on the right and a thin bar for their share of the top app (a browser's YouTube part first, in red, on pages that have it). The top 5 show and the rest fold into "+N more", which opens them in place (Show less folds them back). Anything under a minute is left out. Older pages without the goal or the YouTube part still open fine. Esc, the ×, or a click outside closes it. Today works too, built live, and it refreshes every minute while it's open.
+Click a day and it opens in a popup (DayPopup.dc.html): the totals (focused, phone, away), the goal box if you had a goal that day, who you [studied with](#studied-with), the to-dos you finished that day with their time, and the apps. Apps are one row each with the time on the right and a thin bar for their share of the top app (a browser's YouTube part first, in red). The top 5 show and the rest fold into "+N more", which opens them in place (Show less folds them back). Anything under a minute is left out. The numbers come from that day's log, and the goal from the day's page, so a day from before goals has no goal box. Esc, the ×, or a click outside closes it. Today works too, built live, and it refreshes every minute while it's open.
 
-The routes, behind the login: `GET /api/days?month=YYYY-MM` gives each day's numbers for a month (today's live), and `GET /api/days/YYYY-MM-DD` gives one day's page as `{"day", "today", "markdown", "studied_with"}` (see [Studied with](#studied-with)). The name has to be exactly digits and dashes in that shape (anything else is a 422), so it can only ever read a file from your own desk's `days/`. A day with no page is a 404.
+The routes, behind the login: `GET /api/days?month=YYYY-MM` gives each day's numbers for a month (today's live), and `GET /api/days/YYYY-MM-DD` gives one day's numbers as `{"day", "today", "logged", "focus_seconds", "phone_seconds", "away_seconds", "goal_minutes", "paused_seconds", "todos", "apps", "studied_with"}` (see [Studied with](#studied-with)), worked out from that day's log (`days.build_day_numbers`). The name has to be exactly digits and dashes in that shape (anything else is a 422), so it can only ever read a file from your own desk's `days/`. A past day with no page is a 404.
 
 ```bash
 ls data/users/$ME/days/
@@ -547,71 +544,9 @@ Three lines. A finger rule in `HAND_SIGNS` in `dayanpi/vision/gestures.py` (whic
 | `V_SPREAD` | `vision/gestures.py` | `1.8` | How wide the V has to be (fingertip gap over knuckle gap). Raise it if it still goes off by accident; lower it if a real peace sign gets no `peace` box. |
 | `SPOKEN_MAX` | `focus/coach.py` | `5` | How many to-dos of each list it reads before "and N more" |
 
-## The camera test (study room step 4, part 1)
-
-Before anyone else's desk gets a tracker, we need to know their laptop can run the Pi's models in Chrome, once a second, without cooking itself, and keep doing it when the tab isn't in front. `/track/test` measures exactly that. Nothing from it reaches the Pi: no frames, no numbers. The numbers stay on the page until they press **Copy** and send them to you.
-
-### How they run it
-
-1. Turn on Funnel if they're not on your tailnet (see the [manual](MANUAL.md)), and send them an invite from Settings.
-2. They sign in on a laptop, in **Chrome** (it needs Chrome's camera-frame reader; Safari and Firefox get a "needs Chrome" line), and open **https://dayoon.tail279594.ts.net/track/test**. Typing the address matters: the page needs a full page load to get its headers, so there's no link to it from the other pages yet.
-3. **Start the test**, allow the camera. The first visit downloads the three models (about 18 MB) and keeps them in the browser, so the next visit doesn't.
-4. **Speed**, about 4 minutes: each way the browser can run the models gets a minute of one check a second, with the tab in front. They just sit at the desk like normal.
-5. **In the background**, about 11 minutes, if they have the time: press Start, then follow the steps on the page (tab in front for a minute, another tab for 6 minutes, minimized for 2, then **Pop out** and another app for 2), then **Stop**. Six minutes on another tab is on purpose: Chrome slows hidden pages down harder after 5.
-6. **Copy**, and send it to you. The results box fills in as it goes, so they can copy after the speed part if they're out of time.
-
-If the camera's blocked, missing or busy in another app, the page says which and offers Start again. Clearing the site's data in Chrome removes the kept models.
-
-### What the numbers mean
-
-**Speed**, one line per way of running the models:
-
-- **WebGPU** runs them on the graphics chip. **WASM, N threads** on N processor cores at once (that needs the page's special headers, so "isolated: yes" on the second line). **WASM, 1 thread** on one core: the slowest, but it works everywhere.
-- **median / slowest**: how long one whole check took (grabbing the frame, YOLO on the whole frame, then with someone there the zoomed phone pass, the palm model and a hand model per palm), counted after 3 warm-up checks. **first scan** is the very first one, with WebGPU's setup in it.
-- **late N of 60**: checks that started over 1.25 s after the one before. A check that takes longer than a second pushes the next one back.
-- **no frame**: checks where the camera hadn't sent a new picture. The very first check is often one (the camera's still waking up); more than that means the camera stalls.
-- **person seen**: how often it saw someone at 0.5 or more. They sat there the whole time, so it should be close to 100%. If one way says much less than the others, that way computes something wrong; don't use it.
-- **memory**: the page and its workers, from Chrome. The graphics chip's own memory isn't in it.
-
-**Fast enough** means, for the best way on the list:
-
-| | Good | Workable | Not yet |
-| --- | --- | --- | --- |
-| median | under 300 ms | 300 to 600 ms (fans, battery) | over 600 ms |
-| slowest | under 1 s | | over 1 s more than once |
-| late | 0 to 2 of 60 | | more than 3 |
-| memory | under 300 MB | | over 1 GB |
-
-For comparison, a recent Mac in headless Chrome came out at 103 ms (WebGPU), 133 ms (4 threads) and 328 ms (1 thread), 51 to 88 MB.
-
-**In the background**, two copies run at once with the fastest way: one on a **page timer** (the plain way: a timer on the page) and one on a **worker timer** (the timer lives in a background worker). Each line is a stretch of time in one place, in order, so for someone who followed the steps that's: tab in front, other tab, tab in front, minimized, tab in front, popped out. ("Other tab" and "minimized" both show as *other tab or minimized*; Chrome can't tell them apart.)
-
-- **gap median / longest**: time between checks. About 1.00 s is perfect. The tracker copes with up to about 2 s; at 30 s with no check it gives up and says "unknown".
-- **late**: gaps over 1.25 s.
-- **no frame** in a hidden stretch means Chrome stopped sending camera frames to a hidden page. That would sink background tracking whichever timer we pick.
-
-What we're looking for: one of the two timers holding about 1 s everywhere, with no "no frame" in the hidden stretches. The page timer slowing down while hidden is expected (Chrome throttles hidden pages' timers); that's why the worker timer is there.
-
-### If it isn't fast enough
-
-In rough order of how cheap they are:
-
-1. **Run the hand models less.** They run on every check that sees someone (the palm model, then a hand model per palm), but phones only need them when the zoomed pass found a phone, and the peace sign survives one missed check. Running them only then, or every other check, takes out most of a check.
-2. **Check every 2 seconds.** The rules count checks, so the phone rule would need 3 of the last 5 to mean 10 s instead of 5. Still fine for a study tracker.
-3. **Smaller models**: YOLO at 320x240, or the models quantized to int8 for WASM. Both mean re-measuring accuracy on real desk frames first, like step 1 did.
-4. If only the background part fails: the real tracker uses whichever timer held up. If frames stop while hidden, the pop-out window (or a pinned tab in front) becomes part of the setup.
-
-### How it works (for changing it)
-
-- `GET /api/models/<name>` serves the four ONNX files in `models/` (signed in, read-only, cached for a year). Nothing else in that folder is reachable. A changed model needs a new file name, because browsers keep the old one.
-- Every page gets `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (since the camera moved into the app, it runs from any page), which is what gives WASM its threads. Files under `/assets/` get them too, because a worker inside an isolated page only starts when its own script says so. An isolated page refuses anything from another site, which is fine: everything it loads comes off the Pi, so the Pi page's feeds, the voice clips and the seat pictures all still load.
-- The browser runs the same pipeline as the Pi, ported to TypeScript in `web/src/lib/vision/`: `detector.ts`, `hands.ts`, `gestures.ts`, and `worker.ts` (the per-frame part of `focus/worker.py`), with `image.ts` standing in for the few OpenCV calls. Same constants, same steps. The face model isn't ported: the tracker only logs its turn and tilt, and nothing reads them. ONNX Runtime Web runs the models, from npm (pinned to one exact version, so the 29.5 MB WASM file in `dayanpi/static/assets/` only changes when we upgrade on purpose), and only the workers load it, never a page.
-- **The port is checked against the Pi's code.** `.venv/bin/python -m dayanpi.vision.export_fixture` runs made-up model outputs, boxes and hands through the Python and saves what comes out to `web/src/lib/vision/python-fixture.json`; the TypeScript tests (`npm test`) run the same inputs and have to match. Change anything in `dayanpi/vision/` and `tests/test_vision_fixture.py` fails until you re-run the export, and then `npm test` tells you what the TypeScript side needs.
-- Each way of running the models gets its own worker (ONNX Runtime fixes its thread count once it starts). Camera frames get to the workers through Chrome's `MediaStreamTrackProcessor`, and like the Pi, a frame is never scanned twice.
-
 ## The camera in the app (study room step 4, part 2, moved into the site)
 
-A member's laptop camera feeds their own desk the same way the Pi's cameras feed yours. Their state, today's totals, the timeline, the to-do time, the calendar and the day pages all work exactly like yours, because the Pi runs their numbers through the same tracker. It used to be its own page, `/track`, that had to stay open in a tab; now it runs inside the site itself, and `/track` just goes to the Room. (`/track/test` is still the camera test.)
+A member's laptop camera feeds their own desk the same way the Pi's cameras feed yours. Their state, today's totals, the timeline, the to-do time, the calendar and the day pages all work exactly like yours, because the Pi runs their numbers through the same tracker. It used to be its own page, `/track`, that had to stay open in a tab; now it runs inside the site itself, and `/track` just goes to the Room.
 
 **Only numbers leave the laptop**, plus the seat's picture while Video is on. The video stays in the browser. Each check sends the Pi what the tracker reads from it: how sure it is there's a person, the best phone near a hand, the hand sign it saw (or none) and how long the check took. That's `POST /api/track/reading`, about once a second, for the sender's own desk only.
 
@@ -625,7 +560,7 @@ While your desk is on this browser's camera, the Room's caption ends with a quie
 
 ### It keeps going, and comes back by itself
 
-- **From page to page.** It lives in the frame every signed-in page shares, so it keeps running while you go between the Room, the Desk, Settings and someone's desk, and while the tab is behind other tabs or windows (the checks run on the worker's own timer, which part 1 showed holds one a second in a hidden tab).
+- **From page to page.** It lives in the frame every signed-in page shares, so it keeps running while you go between the Room, the Desk, Settings and someone's desk, and while the tab is behind other tabs or windows (the checks run on the worker's own timer, which holds one a second in a hidden tab).
 - **Only closing every dayanpi tab stops it.** That's a browser rule: a page can't keep the camera once its last tab is gone. The laptop sleeping or Chrome quitting stops it too, and 30 s later the desk says "unknown".
 - **Back on next time.** The browser remembers the camera was on (`localStorage`, `dayanpi.camera`). When the site opens again and Chrome still has the camera allowed for it, the camera starts without a click. If the permission's gone, Turn on camera shows again. Turn off forgets it.
 - **One tab at a time.** With two dayanpi tabs open, only one runs the camera (Web Locks). The other's seat says **Camera on in another tab**. When that tab closes, the next one takes over, if the camera's still remembered.
@@ -685,9 +620,14 @@ Measured on a Mac (M2 Pro) in headless Chrome against the real app (on fake Pi s
 | memory | 50 MB at the start, 52 MB at minute 19 (stopped there), between 48 and 55 MB the whole time: no climb. The old `/track` alone: 52 MB at the start, 45 MB after 30 minutes |
 | pictures | 640×360, 21 KB served, 28 KB as base64 in a reading; the biggest reading 28.5 KB, well under the 64 KB cap |
 
-Headless Chrome counts every tab as in front, so this proves nothing about a hidden tab; part 1's real Chrome run (the worker's timer held 1.00 s hidden, minimized and popped out) is the evidence for that.
+Headless Chrome counts every tab as in front, so this proves nothing about a hidden tab; the evidence for that is a real Chrome run from the camera test this started with (since removed), where the worker's timer held 1.00 s hidden, minimized and popped out.
 
 ### How it works (for changing it)
 
 - Browser: `web/src/components/track/cameraTracker.ts` (`CameraTracker`: the click, the lock, the remembered pick, the permission check, the worker and its battery and memory) and `web/src/hooks/useCamera.ts`, which `components/frame/Frame.tsx` calls once, so every page gets the same camera through `useFrame()`. `findCameraMode` there turns the stream's `camera_source` and `picture_source` into what the camera does: track, picture only, or nothing; a new mode stops the camera and brings it back in the new one if it was on. `CameraControl.tsx` is the one control the seat, the Desk and Settings show. The worker is `tracker.worker.ts`, sharing the frame reader and the model sessions with the camera test's worker through `workerKit.ts`. The pace rules are `web/src/lib/trackPace.ts`, the messages and the load line `web/src/lib/track.ts`.
 - Pi: `dayanpi/focus/browser_camera.py` (the rate limit, the pause, the desk's own sign hold, and the ticks), `dayanpi/focus/camera_source.py` (the saved picks), `dayanpi/focus/pictures.py` (the picture's size and checks), and the routes in `app.py`: `POST /api/track/reading`, `POST /api/track/pause` and `POST /api/track/source`, all in `MEMBER_WRITES`, plus the owner's `POST /api/track/picture`. `find_camera_source` and `find_picture_source` say where a desk's checks and picture come from.
+- `GET /api/models/<name>` serves the three ONNX files in `models/` (signed in, read-only, cached for a year). Nothing else in that folder is reachable. A changed model needs a new file name, because browsers keep the old one.
+- Every page gets `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` (since the camera moved into the app, it runs from any page), which is what gives WASM its threads. Files under `/assets/` get them too, because a worker inside an isolated page only starts when its own script says so. An isolated page refuses anything from another site, which is fine: everything it loads comes off the Pi, so the Pi page's feeds, the voice clips and the seat pictures all still load.
+- The browser runs the same pipeline as the Pi, ported to TypeScript in `web/src/lib/vision/`: `detector.ts`, `hands.ts`, `gestures.ts`, and `worker.ts` (the per-frame part of `focus/worker.py`), with `image.ts` standing in for the few OpenCV calls. Same constants, same steps. ONNX Runtime Web runs the models, from npm (pinned to one exact version, so the 29.5 MB WASM file in `dayanpi/static/assets/` only changes when we upgrade on purpose), and only the worker loads it, never a page.
+- **The port is checked against the Pi's code.** `.venv/bin/python -m dayanpi.vision.export_fixture` runs made-up model outputs, boxes and hands through the Python and saves what comes out to `web/src/lib/vision/python-fixture.json`; the TypeScript tests (`npm test`) run the same inputs and have to match. Change anything in `dayanpi/vision/` and `tests/test_vision_fixture.py` fails until you re-run the export, and then `npm test` tells you what the TypeScript side needs.
+- Camera frames get to the worker through Chrome's `MediaStreamTrackProcessor` (so it needs Chrome), and like the Pi, a frame is never scanned twice.

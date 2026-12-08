@@ -1,9 +1,11 @@
+import io
 import json
 import logging
 import subprocess
 import sys
 import threading
 import time
+import wave
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -11,18 +13,19 @@ from pathlib import Path
 import pytest
 
 from dayanpi.hardware import voice
-from dayanpi.hardware.voice import SpeechError, SpeechJob, VoiceAnnouncer, VoiceSettings
+from dayanpi.hardware.voice import SpeechError, VoiceAnnouncer, VoiceSettings
 
 DEVICE = "plughw:CARD=Device,DEV=0"
-FAKE_MODEL = Path("/home/dayoon/piper-voices/en_US-lessac-medium.onnx")
 WAIT_S = 5.0
 VOICE_CONFIG = json.dumps({"audio": {"sample_rate": 16000, "quality": "medium"}, "espeak": {"voice": "en-us"}})
 TEST_VOICE = object()  # make_voice's default: a working fake voice, since None means no voice is set
 
 
-def decode_phrase(job: SpeechJob) -> str:
-    phrase = job.text_input.decode("utf-8").strip()
-    return phrase
+def read_clip(wav: bytes) -> dict:
+    """A clip made from FakePrograms' Piper: the phrase it says and its sample rate."""
+    with wave.open(io.BytesIO(wav)) as clip:
+        read = {"phrase": clip.readframes(clip.getnframes()).decode("utf-16-le"), "rate": clip.getframerate()}
+    return read
 
 
 def collect_errors(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -30,40 +33,62 @@ def collect_errors(caplog: pytest.LogCaptureFixture) -> list[str]:
     return errors
 
 
-class FakeRunner:
-    """Stands in for run_speech_job: records each job, can hold it until released, can fail it."""
+@dataclass
+class RunCall:
+    command: list[str]
+    options: dict
+
+
+class FakePrograms:
+    """Stands in for subprocess.run under an announcer: records each call, can hold it until released, and can fail a
+    phrase when aplay plays it. Its Piper's audio is the phrase itself as 16-bit text, so aplay's input and a clip
+    both say which phrase they are."""
 
     def __init__(self, hold: bool = False, failures: dict[str, Exception] | None = None) -> None:
-        self.jobs: list[SpeechJob] = []
+        self.calls: list[RunCall] = []
         self.failures = failures or {}
         self.release = threading.Event()
         if not hold:
             self.release.set()
         self._changed = threading.Condition()
 
-    def __call__(self, job: SpeechJob) -> None:
+    def __call__(self, command: list[str], **options) -> subprocess.CompletedProcess:
         with self._changed:
-            self.jobs.append(job)
+            self.calls.append(RunCall(command=command, options=options))
             self._changed.notify_all()
         self.release.wait(timeout=WAIT_S)
-        failure = self.failures.get(decode_phrase(job))
+        playing = command[0] == "aplay"
+        failure = self.failures.get(options["input"].decode("utf-16-le")) if playing else None
         if failure is not None:
             raise failure
+        audio = b"" if playing else options["input"].decode("utf-8").strip().encode("utf-16-le")
+        return subprocess.CompletedProcess(command, 0, stdout=audio, stderr=b"")
 
-    def wait_for_jobs(self, count: int) -> bool:
+    def wait_for_calls(self, count: int) -> bool:
         with self._changed:
-            reached = self._changed.wait_for(lambda: len(self.jobs) >= count, timeout=WAIT_S)
+            reached = self._changed.wait_for(lambda: len(self.calls) >= count, timeout=WAIT_S)
+        return reached
+
+    def wait_for_played(self, count: int) -> bool:
+        with self._changed:
+            reached = self._changed.wait_for(lambda: len(self.list_played()) >= count, timeout=WAIT_S)
         return reached
 
     def list_phrases(self) -> list[str]:
-        phrases = [decode_phrase(job) for job in self.jobs]
+        """The phrases that reached Piper, in order."""
+        phrases = [call.options["input"].decode("utf-8").strip() for call in self.calls if call.command[0] != "aplay"]
         return phrases
+
+    def list_played(self) -> list[str]:
+        """The phrases that reached aplay, in order."""
+        played = [call.options["input"].decode("utf-16-le") for call in self.calls if call.command[0] == "aplay"]
+        return played
 
 
 @dataclass
 class VoiceRig:
     announcer: VoiceAnnouncer
-    runner: FakeRunner
+    programs: FakePrograms
 
 
 def make_finder(*missing: str) -> Callable[[str], str | None]:
@@ -87,33 +112,33 @@ def write_voice(folder: Path, config_text: str | None) -> Path:
 
 @pytest.fixture
 def make_voice(tmp_path):
-    """Builds announcers with a fake runner, a fake voice and fake program lookups, and stops them all afterwards."""
+    """Builds announcers with fake programs, a fake voice and fake program lookups, and stops them all afterwards."""
     rigs: list[VoiceRig] = []
 
     def build(
         backend: str = voice.PIPER,
-        runner: FakeRunner | None = None,
+        programs: FakePrograms | None = None,
         model: Path | None | object = TEST_VOICE,
         device: str | None = DEVICE,
         missing_programs: tuple[str, ...] = (),
         piper_installed: bool = True,
     ) -> VoiceRig:
-        rig_runner = runner or FakeRunner()
+        rig_programs = programs or FakePrograms()
         rig_model = write_voice(tmp_path, VOICE_CONFIG) if model is TEST_VOICE else model
         announcer = VoiceAnnouncer(
             VoiceSettings(backend=backend, piper_model=rig_model, audio_device=device),
-            runner=rig_runner,
             find_program=make_finder(*missing_programs),
             piper_installed=lambda: piper_installed,
+            run=rig_programs,
         )
-        rig = VoiceRig(announcer=announcer, runner=rig_runner)
+        rig = VoiceRig(announcer=announcer, programs=rig_programs)
         rigs.append(rig)
         return rig
 
     yield build
     for rig in rigs:
         rig.announcer.stop()
-        rig.runner.release.set()
+        rig.programs.release.set()
 
 
 def test_settings_default_to_off():
@@ -146,16 +171,17 @@ def test_off_only_logs_and_runs_nothing(make_voice, caplog):
     assert rig.announcer.problem is None
     assert "voice off, would say something (11 characters)" in caplog.text
     assert "Phone down" not in caplog.text, "never the words"
-    assert rig.runner.jobs == []
+    assert rig.programs.calls == []
 
 
 @pytest.mark.parametrize(("device", "device_args"), [(None, []), (DEVICE, ["-D", DEVICE])])
 def test_piper_job_pipes_raw_audio_into_aplay(device, device_args):
     model = Path("/home/dayoon/piper-voices/en_US-lessac-medium.onnx")
-    job = voice.build_piper_job("Break's over.", model, 22050, device)
-    assert job.synth_command == [sys.executable, "-m", "piper", "--model", str(model), "--output-raw"]
-    assert job.player_command == ["aplay", "-q", *device_args, "-r", "22050", "-f", "S16_LE", "-t", "raw", "-"]
-    assert job.text_input == "Break's over.\n".encode("utf-8")
+    run = FakeRun([make_result(stdout=b"raw audio")])
+    assert voice.synthesize("Break's over.", model, run) == b"raw audio"
+    assert [call.command for call in run.calls] == [[sys.executable, "-m", "piper", "--model", str(model), "--output-raw"]]
+    assert voice.build_player_command(device, 22050) == ["aplay", "-q", *device_args, "-r", "22050", "-f", "S16_LE", "-t", "raw", "-"]
+    assert run.calls[0].options["input"] == "Break's over.\n".encode("utf-8")
 
 
 def test_sample_rate_comes_from_the_voice_config(tmp_path):
@@ -175,33 +201,33 @@ def test_piper_plays_at_the_voice_rate(make_voice, tmp_path):
     assert rig.announcer.enabled is True
     assert rig.announcer.backend == "piper"
     assert rig.announcer.say("Break's over.") is True
-    assert rig.runner.wait_for_jobs(1)
+    assert rig.programs.wait_for_played(1)
 
-    job = rig.runner.jobs[0]
-    assert str(model) in job.synth_command
-    assert job.player_command == ["aplay", "-q", "-D", DEVICE, "-r", "16000", "-f", "S16_LE", "-t", "raw", "-"]
+    piper, aplay = rig.programs.calls
+    assert str(model) in piper.command
+    assert aplay.command == ["aplay", "-q", "-D", DEVICE, "-r", "16000", "-f", "S16_LE", "-t", "raw", "-"]
 
 
 def test_say_drops_phrases_once_the_queue_is_full(make_voice):
-    rig = make_voice(runner=FakeRunner(hold=True))
+    rig = make_voice(programs=FakePrograms(hold=True))
     rig.announcer.start()
 
     assert rig.announcer.say("one") is True
-    assert rig.runner.wait_for_jobs(1)
+    assert rig.programs.wait_for_calls(1)
     assert [rig.announcer.say(phrase) for phrase in ("two", "three", "four")] == [True, True, True]
     assert rig.announcer.say("five") is False
 
 
 def test_is_saying_lasts_from_say_until_the_phrase_is_played_or_fails(make_voice):
-    runner = FakeRunner(hold=True, failures={"two": SpeechError("aplay failed")})
-    rig = make_voice(runner=runner)
+    programs = FakePrograms(hold=True, failures={"two": SpeechError("aplay failed")})
+    rig = make_voice(programs=programs)
     rig.announcer.start()
     assert not rig.announcer.is_saying("one")
     rig.announcer.say("one")
     rig.announcer.say("two\n")
-    assert rig.runner.wait_for_jobs(1)
+    assert rig.programs.wait_for_calls(1)
     assert rig.announcer.is_saying("one") and rig.announcer.is_saying("two"), "two waits behind one"
-    runner.release.set()
+    programs.release.set()
     deadline = time.monotonic() + WAIT_S
     while (rig.announcer.is_saying("one") or rig.announcer.is_saying("two")) and time.monotonic() < deadline:
         time.sleep(0.01)
@@ -213,15 +239,15 @@ def test_say_drops_blank_text(make_voice):
     rig = make_voice()
     rig.announcer.start()
     assert rig.announcer.say(" \n\t ") is False
-    assert rig.runner.jobs == []
+    assert rig.programs.calls == []
 
 
 def test_stop_returns_quickly_and_skips_queued_phrases(make_voice, monkeypatch):
     monkeypatch.setattr(voice, "STOP_JOIN_TIMEOUT_S", 0.2)
-    rig = make_voice(runner=FakeRunner(hold=True))
+    rig = make_voice(programs=FakePrograms(hold=True))
     rig.announcer.start()
     rig.announcer.say("one")
-    assert rig.runner.wait_for_jobs(1)
+    assert rig.programs.wait_for_calls(1)
     rig.announcer.say("two")
     rig.announcer.say("three")
     worker = rig.announcer._thread
@@ -230,28 +256,28 @@ def test_stop_returns_quickly_and_skips_queued_phrases(make_voice, monkeypatch):
     rig.announcer.stop()
     assert time.monotonic() - started < 1.0
 
-    rig.runner.release.set()
+    rig.programs.release.set()
     worker.join(timeout=WAIT_S)
     assert not worker.is_alive()
-    assert rig.runner.list_phrases() == ["one"]
+    assert rig.programs.list_phrases() == ["one"]
     assert rig.announcer.say("four") is False
 
 
 def test_failures_are_logged_and_the_worker_keeps_going(make_voice, caplog):
     caplog.set_level(logging.INFO, logger="dayanpi.hardware.voice")
-    runner = FakeRunner(
+    programs = FakePrograms(
         failures={
             "busy": SpeechError("aplay failed (exit code 1): aplay: main:850: audio open error: Device or resource busy"),
             "stuck": SpeechError("aplay took longer than 20 s and was killed"),
             "surprise": RuntimeError("something nobody expected"),
         }
     )
-    rig = make_voice(runner=runner)
+    rig = make_voice(programs=programs)
     rig.announcer.start()
 
     for count, phrase in enumerate(("busy", "stuck", "surprise", "fine"), start=1):
         assert rig.announcer.say(phrase) is True
-        assert rig.runner.wait_for_jobs(count)
+        assert rig.programs.wait_for_played(count)
 
     errors = collect_errors(caplog)
     assert len(errors) == 3
@@ -259,7 +285,7 @@ def test_failures_are_logged_and_the_worker_keeps_going(make_voice, caplog):
     assert "was killed" in errors[1]
     assert errors[2] == "voice broke while saying a phrase, carrying on"
     assert "'surprise'" not in caplog.text, "never the words"
-    assert rig.runner.list_phrases() == ["busy", "stuck", "surprise", "fine"]
+    assert rig.programs.list_phrases() == ["busy", "stuck", "surprise", "fine"]
 
 
 def test_missing_piper_voice_falls_back_to_off_with_one_error(make_voice, caplog, tmp_path):
@@ -278,7 +304,7 @@ def test_missing_piper_voice_falls_back_to_off_with_one_error(make_voice, caplog
     assert rig.announcer.backend == "off"
     assert "voice off, would say something (11 characters)" in caplog.text
     assert "Phone down" not in caplog.text, "never the words"
-    assert rig.runner.jobs == []
+    assert rig.programs.calls == []
 
 
 def test_piper_voice_without_its_config_stays_off(make_voice, tmp_path):
@@ -312,18 +338,12 @@ def test_weird_text_reaches_the_synth_as_plain_stdin(make_voice):
     weird = "He said \"hi\"; rm -rf ~ && echo $(whoami) `id` | tee x\nnext line\t\x00\x1b[31m — ünïcödé 🙂 'quoted'"
 
     assert rig.announcer.say(weird) is True
-    assert rig.runner.wait_for_jobs(1)
+    assert rig.programs.wait_for_played(1)
 
-    job = rig.runner.jobs[0]
+    piper, aplay = rig.programs.calls
     expected = "He said \"hi\"; rm -rf ~ && echo $(whoami) `id` | tee x next line [31m — ünïcödé 🙂 'quoted'"
-    assert job.text_input == (expected + "\n").encode("utf-8")
-    assert not any("whoami" in part for part in job.synth_command + job.player_command)
-
-
-@dataclass
-class RunCall:
-    command: list[str]
-    options: dict
+    assert piper.options["input"] == (expected + "\n").encode("utf-8")
+    assert not any("whoami" in part for part in piper.command + aplay.command)
 
 
 class FakeRun:
@@ -346,14 +366,28 @@ def make_result(returncode: int = 0, stdout: bytes = b"", stderr: bytes = b"") -
     return result
 
 
-def test_runner_feeds_stdin_through_and_never_uses_a_shell():
+def make_speaker(folder: Path, run: Callable[..., subprocess.CompletedProcess]) -> VoiceAnnouncer:
+    """An announcer over the given subprocess.run, for calling its _speak and _render right here, off its thread."""
+    speaker = VoiceAnnouncer(
+        VoiceSettings(backend=voice.PIPER, piper_model=write_voice(folder, VOICE_CONFIG), audio_device=DEVICE),
+        find_program=make_finder(),
+        piper_installed=lambda: True,
+        run=run,
+    )
+    return speaker
+
+
+def test_runner_feeds_stdin_through_and_never_uses_a_shell(tmp_path):
     run = FakeRun([make_result(stdout=b"fake raw audio"), make_result()])
-    job = voice.build_piper_job("a \"quoted\"; $(thing)", FAKE_MODEL, 22050, DEVICE)
+    speaker = make_speaker(tmp_path, run)
 
-    voice.run_speech_job(job, run=run)
+    speaker._speak("a \"quoted\"; $(thing)")
 
-    assert [call.command for call in run.calls] == [job.synth_command, job.player_command]
-    assert run.calls[0].options["input"] == job.text_input
+    assert [call.command for call in run.calls] == [
+        [sys.executable, "-m", "piper", "--model", str(tmp_path / "en_US-test-medium.onnx"), "--output-raw"],
+        ["aplay", "-q", "-D", DEVICE, "-r", "16000", "-f", "S16_LE", "-t", "raw", "-"],
+    ]
+    assert run.calls[0].options["input"] == "a \"quoted\"; $(thing)\n".encode("utf-8")
     assert run.calls[1].options["input"] == b"fake raw audio"
     for call in run.calls:
         assert "shell" not in call.options
@@ -395,18 +429,14 @@ def test_runner_feeds_stdin_through_and_never_uses_a_shell():
         ([make_result(returncode=-9)], "piper failed (exit code -9): no error output", 1),
     ],
 )
-def test_runner_turns_failures_into_speech_errors(outcomes, expected, call_count):
+def test_runner_turns_failures_into_speech_errors(outcomes, expected, call_count, tmp_path, caplog):
     run = FakeRun(outcomes)
-    with pytest.raises(SpeechError) as caught:
-        voice.run_speech_job(voice.build_piper_job("Phone down.", FAKE_MODEL, 22050, None), run=run)
-    assert str(caught.value) == expected
+    make_speaker(tmp_path, run)._speak("Phone down.")
+    assert collect_errors(caplog) == [f"voice couldn't say a phrase: {expected}"], "the SpeechError's own line, word for word"
     assert len(run.calls) == call_count
 
 
-def test_a_clip_is_pipers_audio_as_a_wav_in_memory_with_no_file_anywhere(tmp_path, monkeypatch):
-    import io
-    import wave
-
+def test_a_clip_is_pipers_audio_as_a_wav_in_memory_with_no_file_anywhere(tmp_path, tmp_path_factory, monkeypatch):
     monkeypatch.chdir(tmp_path)
     calls = []
 
@@ -414,12 +444,13 @@ def test_a_clip_is_pipers_audio_as_a_wav_in_memory_with_no_file_anywhere(tmp_pat
         calls.append(command)
         return subprocess.CompletedProcess(command, 0, stdout=b"\x01\x00" * 800, stderr=b"")
 
-    job = voice.build_piper_job("Phone down.", FAKE_MODEL, 16000, None)
-    wav = voice.synthesize_clip(job, 16000, run=fake_run)
-    with wave.open(io.BytesIO(wav)) as clip:
+    model = tmp_path_factory.mktemp("voice") / "en_US-test-medium.onnx"  # outside tmp_path, which has to stay empty
+    clips = []
+    make_speaker(model.parent, fake_run)._render("Phone down.", clips.append)
+    with wave.open(io.BytesIO(clips[0])) as clip:
         shape = (clip.getnchannels(), clip.getsampwidth(), clip.getframerate(), clip.getnframes())
     assert shape == (1, 2, 16000, 800)
-    assert calls == [job.synth_command] and "--output-raw" in calls[0], "Piper only, never aplay or an output file"
+    assert calls == [[sys.executable, "-m", "piper", "--model", str(model), "--output-raw"]], "Piper only, never aplay or an output file"
     assert list(tmp_path.iterdir()) == []
 
 
@@ -427,13 +458,12 @@ def test_render_makes_the_clip_on_the_voice_thread_behind_what_the_speaker_says(
     rig = make_voice()
     made = []
     rendered = threading.Event()
-    rig.announcer._synthesizer = lambda job, rate: made.append((decode_phrase(job), rate)) or b"RIFFclip"
     rig.announcer.start()
     rig.announcer.say("Phone down.")
-    assert rig.announcer.render("It's 9 p.m.", lambda wav: rendered.set() if wav == b"RIFFclip" else None, "sam")
+    assert rig.announcer.render("It's 9 p.m.", lambda wav: made.append(wav) or rendered.set(), "sam")
     assert rendered.wait(WAIT_S)
-    assert rig.runner.list_phrases() == ["Phone down."], "only the speaker's phrase went to aplay"
-    assert made == [("It's 9 p.m.", 16000)]
+    assert rig.programs.list_played() == ["Phone down."], "only the speaker's phrase went to aplay"
+    assert [read_clip(wav) for wav in made] == [{"phrase": "It's 9 p.m.", "rate": 16000}]
     assert not rig.announcer.is_saying("It's 9 p.m."), "a clip isn't the speaker's to say"
 
 
@@ -441,30 +471,19 @@ def test_each_person_has_one_clip_at_a_time_and_the_speaker_keeps_its_places(mak
     from dayanpi.auth.accounts import MAX_ACCOUNTS
 
     assert voice.CLIP_SLOTS == MAX_ACCOUNTS, "a place in the queue for every account's clip"
-    rig = make_voice(runner=FakeRunner(hold=True))
-    making = threading.Event()
-    release = threading.Event()
+    rig = make_voice(programs=FakePrograms(hold=True))
     made = []
-
-    def make_slowly(job, rate):
-        making.set()
-        release.wait(WAIT_S)
-        made.append(decode_phrase(job))
-        return b"RIFFclip"
-
-    rig.announcer._synthesizer = make_slowly
     rig.announcer.start()
-    keep = lambda wav: None
+    keep = lambda wav: made.append(read_clip(wav)["phrase"])
     assert rig.announcer.render("sam's first", keep, "sam")
-    assert making.wait(WAIT_S)
+    assert rig.programs.wait_for_calls(1), "Piper is making it, and held there"
     assert rig.announcer.render("sam's second", keep, "sam") is False, "one being made is still sam's one"
     assert [rig.announcer.render(f"{name}'s", keep, name) for name in ("dayoon", "bo", "cy")] == [True] * 3
     assert rig.announcer.render("bo's second", keep, "bo") is False, "one waiting too"
     assert [rig.announcer.say(line) for line in ("one", "two", "three")] == [True] * 3, "everyone's clips leave the speaker its places"
     assert rig.announcer.say("four") is False
-    release.set()
-    rig.runner.release.set()
-    assert rig.runner.wait_for_jobs(3)
+    rig.programs.release.set()
+    assert rig.programs.wait_for_played(3)
     deadline = time.monotonic() + WAIT_S
     while len(made) < 4 and time.monotonic() < deadline:
         time.sleep(0.01)

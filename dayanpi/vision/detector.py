@@ -1,12 +1,9 @@
-"""Finds people, phones and faces in one camera frame.
+"""Finds people and phones in one camera frame.
 
-Two small ONNX models run through plain OpenCV, so the Pi needs nothing new:
+One small ONNX model runs through plain OpenCV, so the Pi needs nothing new:
 - models/yolo26n_480x640.onnx: YOLO26 nano trained on COCO, exported at the
   webcam's 640x480. Other sizes, like the Pi camera's 16:9 768x432, get shrunk
   and padded to fit (fit_to_input). COCO already has "person" and "cell phone".
-- models/face_detection_yunet_2023mar.onnx: OpenCV's YuNet face detector. It
-  gives 5 face points (eyes, nose tip, mouth corners), which is enough for a
-  rough "facing the screen vs. looking down or away".
 
 Phones are found in a second, zoomed-in pass: crop around the person, run YOLO
 again on the crop. At desk distance the phone is too small for the full-frame
@@ -18,7 +15,6 @@ A hand on a mouse can still look like a phone, so both passes find mice too, and
 that a mouse box outscores in the same place doesn't count (drop_mouse_phones).
 """
 
-import math
 import time
 from dataclasses import dataclass, field
 
@@ -28,7 +24,6 @@ import numpy as np
 from dayanpi.paths import MODELS_DIR
 
 OBJECT_MODEL_PATH = MODELS_DIR / "yolo26n_480x640.onnx"
-FACE_MODEL_PATH = MODELS_DIR / "face_detection_yunet_2023mar.onnx"
 
 INPUT_WIDTH = 640
 INPUT_HEIGHT = 480
@@ -42,7 +37,6 @@ BOX_VALUES = 4
 
 MIN_CONFIDENCE = 0.15
 NMS_IOU = 0.5
-FACE_MIN_CONFIDENCE = 0.6
 # A phone isn't a phone when a mouse box that scored at least as high overlaps it this much (IoU), or holds its center.
 MOUSE_VETO_IOU = 0.3
 
@@ -50,12 +44,6 @@ ZOOM_PERSON_MIN = 0.5
 ZOOM_MARGIN_SIDES = 0.15
 ZOOM_MARGIN_TOP = 0.05
 ZOOM_MARGIN_BOTTOM = 0.10
-
-
-@dataclass
-class Point:
-    x: float
-    y: float
 
 
 @dataclass
@@ -74,23 +62,9 @@ class Detection:
 
 
 @dataclass
-class FaceReading:
-    """turn: nose offset from the eye midpoint, in eye-widths (about 0 = facing the camera).
-    tilt: nose height between the eye line (0) and the mouth line (1).
-    """
-
-    confidence: float
-    box: Box
-    landmarks: list[Point]
-    turn: float
-    tilt: float
-
-
-@dataclass
 class FrameReading:
     people: list[Detection]
     phones: list[Detection]
-    faces: list[FaceReading]
     elapsed_ms: float
     hands: list = field(default_factory=list)  # hands.Hand, when the hand models run
     mice: list[Detection] = field(default_factory=list)  # from both passes, for drop_mouse_phones
@@ -263,39 +237,6 @@ def shift_box(box: Box, offset_x: float, offset_y: float) -> Box:
     return shifted
 
 
-def midpoint(first: Point, second: Point) -> Point:
-    middle = Point(x=(first.x + second.x) / 2, y=(first.y + second.y) / 2)
-    return middle
-
-
-def read_face(row: np.ndarray) -> FaceReading:
-    """row is one YuNet result: x, y, w, h, then 5 (x, y) points, then the score.
-
-    The points are right eye, left eye, nose tip, right mouth corner, left mouth
-    corner, where right/left are the person's own sides.
-    """
-    x, y, width, height = (float(value) for value in row[:4])
-    landmarks = [Point(x=float(row[4 + 2 * i]), y=float(row[5 + 2 * i])) for i in range(5)]
-    right_eye, left_eye, nose, right_mouth, left_mouth = landmarks
-
-    eye_middle = midpoint(right_eye, left_eye)
-    mouth_middle = midpoint(right_mouth, left_mouth)
-    eye_distance = math.hypot(left_eye.x - right_eye.x, left_eye.y - right_eye.y)
-    eye_to_mouth = mouth_middle.y - eye_middle.y
-
-    turn = (nose.x - eye_middle.x) / eye_distance if eye_distance > 0 else 0.0
-    tilt = (nose.y - eye_middle.y) / eye_to_mouth if eye_to_mouth > 0 else 0.0
-
-    face = FaceReading(
-        confidence=float(row[14]),
-        box=Box(x1=x, y1=y, x2=x + width, y2=y + height),
-        landmarks=landmarks,
-        turn=turn,
-        tilt=tilt,
-    )
-    return face
-
-
 class ObjectDetector:
     def __init__(self) -> None:
         self._net = cv2.dnn.readNetFromONNX(str(OBJECT_MODEL_PATH))
@@ -307,37 +248,15 @@ class ObjectDetector:
         return detections
 
 
-class FaceDetector:
-    def __init__(self) -> None:
-        self._detector = cv2.FaceDetectorYN.create(
-            str(FACE_MODEL_PATH),
-            "",
-            (INPUT_WIDTH, INPUT_HEIGHT),
-            FACE_MIN_CONFIDENCE,
-        )
-
-    def detect(self, image: np.ndarray) -> list[FaceReading]:
-        height, width = image.shape[:2]
-        self._detector.setInputSize((width, height))
-        raw_faces = self._detector.detect(image)[1]
-        faces = [] if raw_faces is None else [read_face(row) for row in raw_faces]
-        return faces
-
-
 class DeskScanner:
-    """Full-frame pass for people, zoomed pass for phones, plus faces, and mice from both passes.
+    """Full-frame pass for people, zoomed pass for phones, and mice from both passes.
 
     Phones only come from the zoomed pass, so no person means no zoomed pass. The phones are the
     model's, before drop_mouse_phones: the worker drops the mouse ones, and dayanpi.focus.check shows both.
     """
 
-    def __init__(
-        self,
-        object_detector: ObjectDetector | None = None,
-        face_detector: FaceDetector | None = None,
-    ) -> None:
+    def __init__(self, object_detector: ObjectDetector | None = None) -> None:
         self._objects = object_detector or ObjectDetector()
-        self._faces = face_detector or FaceDetector()
 
     def zoom_in(self, image: np.ndarray, people: list[Detection]) -> list[Detection]:
         """Everything the zoomed pass around the main person finds, moved back onto the frame; nothing without a clear person."""
@@ -361,7 +280,6 @@ class DeskScanner:
         reading = FrameReading(
             people=people,
             phones=[detection for detection in zoomed if detection.label == "phone"],
-            faces=self._faces.detect(image),
             elapsed_ms=(time.perf_counter() - started) * 1000,
             mice=[detection for detection in found + zoomed if detection.label == "mouse"],
         )

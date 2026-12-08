@@ -4,53 +4,40 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { CalendarCard } from "@/components/calendar/CalendarCard";
 
 const NOW = new Date(2026, 10, 15, 12, 0).getTime() / 1000; // Sunday, Nov 15 2026, noon
-const PAGE = [
-  "---",
-  "focus_minutes: 140",
-  "---",
-  "",
-  "# Saturday, November 14, 2026",
-  "",
-  "## Totals",
-  "- Focus: 2h20",
-  "- Phone: 12m",
-  "- Away: 1h05",
-  "- Pickups: 1",
-  "",
-  "## To-dos done",
-  "- Read: chapter 7 (1h40)",
-  "- Email the TA (10m)",
-  "",
-  "## Apps",
-  "Mac tracking was paused for 20m, so that time isn't counted.",
-  "- Code: 2h05",
-  "- Google Chrome: 1h10",
-  "",
-].join("\n");
-// A newer page: a goal partway, ten apps with a browser's YouTube part, and one under a minute.
-const BUSY_PAGE = [
-  "---",
-  "focus_minutes: 163",
-  "goal_minutes: 240",
-  "---",
-  "",
-  "## Totals",
-  "- Focus: 2h43",
-  "- Goal: 4h",
-  "",
-  "## Apps",
-  "- Google Chrome: 1h41 (YouTube 22m)",
-  "- Claude: 53m",
-  "- Cursor: 51m",
-  "- Docker: 8m",
-  "- Finder: 4m",
-  "- Postman: 3m",
-  "- Messages: 2m",
-  "- Calendar: 1m",
-  "- Clock: 40s",
-  "",
-].join("\n");
-const TODAY_PAGE = "---\n---\n\n# Sunday, November 15, 2026\n\n## Totals\n- Focus: 1h05\n\n## To-dos done\n- None\n\n## Apps\n- None\n";
+const DAY = { logged: true, focus_seconds: 0, phone_seconds: 0, away_seconds: 0, goal_minutes: null, paused_seconds: 0, todos: [], apps: [] };
+const PAGE = {
+  ...DAY,
+  focus_seconds: 8400,
+  phone_seconds: 720,
+  away_seconds: 3900,
+  paused_seconds: 1200,
+  todos: [
+    { text: "Read: chapter 7", seconds: 6000 },
+    { text: "Email the TA", seconds: 600 },
+  ],
+  apps: [
+    { app: "Code", seconds: 7500, youtube_seconds: 0 },
+    { app: "Google Chrome", seconds: 4200, youtube_seconds: 0 },
+  ],
+};
+// A day with a goal partway, nine apps with a browser's YouTube part, and one under a minute.
+const BUSY_PAGE = {
+  ...DAY,
+  focus_seconds: 163 * 60,
+  goal_minutes: 240,
+  apps: [
+    { app: "Google Chrome", seconds: 6060, youtube_seconds: 1320 },
+    { app: "Claude", seconds: 3180, youtube_seconds: 0 },
+    { app: "Cursor", seconds: 3060, youtube_seconds: 0 },
+    { app: "Docker", seconds: 480, youtube_seconds: 0 },
+    { app: "Finder", seconds: 240, youtube_seconds: 0 },
+    { app: "Postman", seconds: 180, youtube_seconds: 0 },
+    { app: "Messages", seconds: 120, youtube_seconds: 0 },
+    { app: "Calendar", seconds: 60, youtube_seconds: 0 },
+    { app: "Clock", seconds: 40, youtube_seconds: 0 },
+  ],
+};
+const TODAY_PAGE = { ...DAY, focus_seconds: 3900 };
 
 let requests: string[] = [];
 
@@ -63,17 +50,17 @@ beforeEach(() => {
       const replies: Record<string, object> = {
         "/api/days?month=2026-11": { month: "2026-11", today: "2026-11-15", days: { "2026-11-14": { focus_minutes: 140 }, "2026-11-15": { focus_minutes: 50 } } },
         "/api/days?month=2026-10": { month: "2026-10", today: "2026-11-15", days: { "2026-10-30": { focus_minutes: 30 } } },
-        "/api/days/2026-11-14": { day: "2026-11-14", today: false, markdown: PAGE },
+        "/api/days/2026-11-14": { day: "2026-11-14", today: false, ...PAGE },
         "/api/days/2026-11-13": {
           day: "2026-11-13",
           today: false,
-          markdown: BUSY_PAGE,
+          ...BUSY_PAGE,
           studied_with: [
             { username: "sam", name: "Sam", lamp: "pink", minutes: 130 },
             { username: "alex", name: "Alex", lamp: "teal", minutes: 45 },
           ],
         },
-        "/api/days/2026-11-15": { day: "2026-11-15", today: true, markdown: TODAY_PAGE },
+        "/api/days/2026-11-15": { day: "2026-11-15", today: true, ...TODAY_PAGE },
       };
       const reply = replies[path];
       return { ok: reply != null, json: async () => reply };
@@ -127,7 +114,7 @@ it("opens a day's page in a dialog and closes it with Esc, back on the day", asy
     ["Read: chapter 7", "1h 40m"],
     ["Email the TA", "10m"],
   ]);
-  // A page from before the goal and the YouTube part still reads: rows, no goal box, nobody studied with.
+  // A day with no goal and no YouTube: rows, no goal box, nobody studied with.
   expect(readAppRows(dialog)).toEqual([
     ["Code", "2h 05m"],
     ["Google Chrome", "1h 10m"],
@@ -219,7 +206,7 @@ it("lays out a day's goal, who you studied with, and the top five apps with thei
 
 it("says a goal was reached", async () => {
   const user = userEvent.setup();
-  vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => ({ day: "2026-11-13", today: false, markdown: BUSY_PAGE.replace("focus_minutes: 163", "focus_minutes: 250") }) }) as Response);
+  vi.mocked(fetch).mockImplementation(async () => ({ ok: true, json: async () => ({ day: "2026-11-13", today: false, ...BUSY_PAGE, focus_seconds: 250 * 60 }) }) as Response);
   render(<CalendarCard todayFocusSeconds={0} now={NOW} />);
   await user.click(screen.getByRole("button", { name: "November 13" }));
   const dialog = await screen.findByRole("dialog", { name: "Friday, November 13" });

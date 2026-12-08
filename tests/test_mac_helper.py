@@ -531,24 +531,6 @@ def test_url_without_a_scheme_stops_with_a_clear_message(monkeypatch, caplog):
 
 
 
-def test_once_prints_the_app_without_login_or_network(monkeypatch, capsys):
-    monkeypatch.delenv("DAYANPI_USER")
-    mac = FakeMac(front_apps=["Google Chrome"])
-    pi = FakePi()
-    assert helper.main(["--once"], make_tools(mac, pi, FakeClock())) == 0
-    assert capsys.readouterr().out == "Google Chrome\n"
-    assert pi.requests == []
-    assert mac.count_runs("security") == 0
-
-
-def test_once_explains_when_it_cannot_tell(capsys):
-    exit_code = helper.main(["--once"], make_tools(FakeMac(front_apps=[None]), FakePi(), FakeClock()))
-    captured = capsys.readouterr()
-    assert exit_code == helper.NO_APP_EXIT
-    assert captured.out == ""
-    assert "Not authorized to send Apple events" in captured.err
-
-
 def test_dry_run_prints_what_it_would_send_and_sends_nothing(monkeypatch, caplog):
     monkeypatch.delenv("DAYANPI_USER")
     caplog.set_level(logging.INFO)
@@ -622,9 +604,9 @@ def test_launch_agent_template_runs_this_script():
 
 
 def test_the_token_never_follows_a_redirect():
-    client = helper.PiClient(APP_URL, USER, FakeMac().run, FakePi().send)
-    client.load_token()
-    request = client.build_request("Code")
+    pi = FakePi()
+    helper.PiClient(APP_URL, USER, FakeMac().run, pi.send).send_app("Code")
+    request = pi.requests[0]
     redirected = urllib.request.HTTPRedirectHandler().redirect_request(request, None, 302, "Found", {}, "http://elsewhere.example/")
     assert_sends_token(request, TOKEN)
     assert redirected.get_header("Authorization") is None

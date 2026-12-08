@@ -41,7 +41,7 @@ class BrowserUpdate:
 def build_reading(check: BrowserCheck) -> FrameReading:
     people = [Detection("person", check.person, NO_BOX)] if check.person > 0 else []
     phones = [Detection("phone", check.phone, NO_BOX)] if check.phone > 0 else []
-    reading = FrameReading(people=people, phones=phones, faces=[], elapsed_ms=check.elapsed_ms)
+    reading = FrameReading(people=people, phones=phones, elapsed_ms=check.elapsed_ms)
     return reading
 
 

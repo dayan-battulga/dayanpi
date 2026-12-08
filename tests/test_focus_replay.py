@@ -21,7 +21,7 @@ def phase_frames(phase: str) -> list[Path]:
 
 
 @pytest.mark.skipif(
-    not (FRAMES_DIR.exists() and detector.OBJECT_MODEL_PATH.exists() and detector.FACE_MODEL_PATH.exists()),
+    not (FRAMES_DIR.exists() and detector.OBJECT_MODEL_PATH.exists()),
     reason="needs focus_check/frames/ and the models",
 )
 def test_real_frames_walk_through_the_states_and_a_hand_on_the_mouse_stays_working():

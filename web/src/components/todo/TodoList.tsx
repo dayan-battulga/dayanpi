@@ -1,11 +1,12 @@
 import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { AnimatePresence, m } from "motion/react";
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { riseDelay } from "@/components/shared/rise";
 import { AllDone } from "@/components/todo/AllDone";
+import { TodoAdd } from "@/components/todo/TodoAdd";
 import { TodoRow } from "@/components/todo/TodoRow";
 import { useTodos } from "@/hooks/useTodos";
-import { NEW_TODO_ID, TODO_TEXT_MAX, orderByPriority } from "@/lib/todos";
+import { NEW_TODO_ID, orderByPriority } from "@/lib/todos";
 import type { FocusState, TodoItem, Todos } from "@/lib/types";
 
 interface TodoListProps {
@@ -19,7 +20,6 @@ interface TodoListProps {
 // Checked rows slide between the two lists and the rest close up behind them (Motion layout, the "layout" spring).
 export function TodoList({ todos: streamed, state, now }: TodoListProps) {
   const { todos, addTodo, changeTodo, deleteTodo } = useTodos(streamed, now);
-  const [newText, setNewText] = useState("");
   // Rows on screen before this render; any other row is one you just added, so it rises in.
   const seen = useRef<Set<string> | null>(null);
   const ids = [...todos.open, ...todos.done].map((item) => item.id);
@@ -41,17 +41,6 @@ export function TodoList({ todos: streamed, state, now }: TodoListProps) {
     setLastOpen(openIds);
   }
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const text = newText.trim();
-    if (text !== "") {
-      setNewText("");
-      const added = await addTodo(text);
-      if (!added) {
-        setNewText((typed) => typed || text); // back in the box, unless you've started on another
-      }
-    }
-  };
   const showRow = (item: TodoItem, done: boolean) => (
     <TodoRow
       key={item.id}
@@ -107,20 +96,7 @@ export function TodoList({ todos: streamed, state, now }: TodoListProps) {
           {todos.done.map((item) => showRow(item, true))}
         </AnimatePresence>
       </ul>
-      <m.form layout="position" className="todo-add" onSubmit={submit}>
-        <label htmlFor={NEW_TODO_ID} className="sr-only">
-          New to-do
-        </label>
-        <input
-          id={NEW_TODO_ID}
-          className="todo-add-input"
-          value={newText}
-          onChange={(event) => setNewText(event.target.value)}
-          maxLength={TODO_TEXT_MAX}
-          placeholder="Add a to-do"
-          autoComplete="off"
-        />
-      </m.form>
+      <TodoAdd id={NEW_TODO_ID} className="todo-add" layout="position" onAdd={addTodo} />
     </section>
   );
 }

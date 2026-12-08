@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { riseDelay } from "@/components/shared/rise";
+import { useFetched } from "@/hooks/useFetched";
 import { formatDuration } from "@/lib/format";
-import { fetchJson } from "@/lib/http";
 import { readStored, writeStored } from "@/lib/storage";
 import type { AppsRange, AppsReply, AppUsage } from "@/lib/types";
 
@@ -54,26 +54,14 @@ function AppRows({ apps }: { apps: AppUsage[] }) {
 
 export function AppsCard({ now }: { now: number }) {
   const [range, setRange] = useState<AppsRange>(readSavedRange);
-  const [loaded, setLoaded] = useState<{ range: AppsRange; apps: AppUsage[] } | null>(null);
-  const refresh = Math.floor(now / REFRESH_S);
-
-  useEffect(() => {
-    let current = true;
-    fetchJson<AppsReply>(`/api/apps?range=${range}`).then((reply) => {
-      if (current) {
-        setLoaded({ range, apps: reply?.apps ?? [] });
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [range, refresh]);
+  const loaded = useFetched<AppsReply>(range, `/api/apps?range=${range}`, Math.floor(now / REFRESH_S));
+  const apps = loaded?.body?.apps ?? []; // none when the fetch failed, too
 
   const pickRange = (next: AppsRange) => {
     setRange(next);
     writeStored(STORAGE_KEY, next);
   };
-  const empty = RANGES.find((entry) => entry.range === loaded?.range)?.empty;
+  const empty = RANGES.find((entry) => entry.range === loaded?.key)?.empty;
 
   // The old range stays up until the new one comes in, then its rows mount fresh and their bars grow in.
   return (
@@ -90,8 +78,8 @@ export function AppsCard({ now }: { now: number }) {
           ))}
         </div>
       </div>
-      {loaded != null && loaded.apps.length > 0 && <AppRows key={loaded.range} apps={loaded.apps} />}
-      {loaded != null && loaded.apps.length === 0 && <p className="apps-empty">{empty}</p>}
+      {loaded != null && apps.length > 0 && <AppRows key={loaded.key} apps={apps} />}
+      {loaded != null && apps.length === 0 && <p className="apps-empty">{empty}</p>}
     </section>
   );
 }

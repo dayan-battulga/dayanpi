@@ -2,20 +2,36 @@ import { useEffect, useSyncExternalStore } from "react";
 import { readStored, writeStored } from "@/lib/storage";
 
 type Theme = "light" | "dark";
+export type ThemePick = "system" | Theme;
 
 const THEME_FADE_MS = 700;
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+// The button's round: follow the device, always light, always dark, and back.
+export const NEXT_PICK: Record<ThemePick, ThemePick> = { system: "light", light: "dark", dark: "system" };
 
 export interface ThemeControl {
-  theme: Theme;
-  toggleTheme: () => void;
+  theme: Theme; // what's showing
+  pick: ThemePick; // what you chose; "system" (until you choose) follows the device
+  cycleTheme: () => void;
 }
 
-// data-theme on <html> is the only copy, so the top bar's button and ⌘K's command never disagree.
+// data-theme on <html> is the only copy of what's showing, so the top bar's button and ⌘K's command never disagree.
 const themeListeners = new Set<() => void>();
 let fadeTimer: number | undefined;
 
 function readTheme(): Theme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+}
+
+// Your pick: this visit's (kept on <html>, so the button still goes round when the browser won't store anything), else
+// the stored one. Anything else, like nothing stored yet, is "system".
+function readPick(): ThemePick {
+  const pick = document.documentElement.dataset.themePick ?? readStored("theme", null);
+  return pick === "light" || pick === "dark" ? pick : "system";
+}
+
+function readDeviceTheme(): Theme {
+  return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
 }
 
 function watchTheme(onChange: () => void): () => void {
@@ -33,14 +49,16 @@ function applyTheme(next: Theme): void {
   themeListeners.forEach((listener) => listener());
 }
 
-// index.html sets data-theme before the first paint; this keeps it, and follows the device until you pick one.
+// index.html sets data-theme before the first paint: your pick if you made one, else the device's. This keeps it, and
+// follows the device live while the pick is "system".
 export function useTheme(): ThemeControl {
   const theme = useSyncExternalStore(watchTheme, readTheme);
+  const pick = useSyncExternalStore(watchTheme, readPick);
 
   useEffect(() => {
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const media = window.matchMedia(DARK_QUERY);
     const followDevice = (event: MediaQueryListEvent) => {
-      if (readStored("theme", null) === null) {
+      if (readPick() === "system") {
         applyTheme(event.matches ? "dark" : "light");
       }
     };
@@ -48,10 +66,11 @@ export function useTheme(): ThemeControl {
     return () => media.removeEventListener("change", followDevice);
   }, []);
 
-  const toggleTheme = () => {
-    const next = readTheme() === "dark" ? "light" : "dark";
+  const cycleTheme = () => {
+    const next = NEXT_PICK[readPick()];
+    document.documentElement.dataset.themePick = next;
     writeStored("theme", next);
-    applyTheme(next);
+    applyTheme(next === "system" ? readDeviceTheme() : next);
   };
-  return { theme, toggleTheme };
+  return { theme, pick, cycleTheme };
 }

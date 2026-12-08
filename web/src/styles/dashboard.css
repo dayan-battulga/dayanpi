@@ -162,7 +162,7 @@
 
   ::placeholder {
     opacity: 1;
-    color: color-mix(in oklab, currentcolor 50%, transparent);
+    color: var(--muted);
   }
 
   textarea {
@@ -189,7 +189,6 @@
 }
 
 body {
-  margin: 0;
   min-height: 100vh;
   background: var(--bg);
   color: var(--ink);
@@ -202,16 +201,6 @@ body {
 a {
   color: inherit;
   text-decoration: none;
-}
-
-h1,
-h2,
-h3,
-p,
-dl,
-dd,
-ol {
-  margin: 0;
 }
 
 :focus-visible {
@@ -244,7 +233,6 @@ ol {
   padding: 0 20px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: transparent;
   color: var(--ink);
   font: 600 14px var(--font-ui);
   text-decoration: none;
@@ -351,10 +339,6 @@ ol {
   transition:
     border-color 0.2s var(--ease),
     box-shadow 0.2s var(--ease);
-}
-
-.field-input::placeholder {
-  color: var(--muted);
 }
 
 .field-input:focus-visible {
@@ -533,7 +517,6 @@ select.field-input {
   border-radius: 18px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
-  list-style: none;
 }
 
 .auth-steps li {
@@ -797,67 +780,6 @@ select.field-input {
   }
 }
 
-/* ---------- the camera test (components/track/TrackTestPage.tsx): a tool with no mockup, in the sign-in frame ---------- */
-
-.auth-card.track-card {
-  max-width: 720px;
-}
-
-.track-card .button-block {
-  margin-top: 28px;
-}
-
-.track-section {
-  margin-top: 36px;
-}
-
-.track-heading {
-  font-size: 18px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-}
-
-.track-live {
-  font-variant-numeric: tabular-nums;
-}
-
-.track-rows,
-.track-steps {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-  font-size: 14px;
-}
-
-.track-rows strong {
-  font-weight: 600;
-}
-
-.track-steps {
-  padding-left: 20px;
-  color: var(--muted);
-  list-style: decimal;
-}
-
-.track-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 16px;
-}
-
-.track-results {
-  margin-top: 12px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: var(--sunken);
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 /* ---------- the frame: top bar, tabs, dock ---------- */
 
 .topbar {
@@ -1017,7 +939,6 @@ select.field-input {
 
 .icon-button {
   border: 1px solid var(--line);
-  background: transparent;
   color: var(--ink);
 }
 
@@ -1029,7 +950,6 @@ select.field-input {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: transparent;
   color: var(--muted);
   font: 500 12px var(--font-mono);
   cursor: pointer;
@@ -1047,16 +967,17 @@ select.field-input {
     opacity 0.4s var(--ease);
 }
 
-/* Show the icon for the theme you'd switch to; the other one turns a quarter away. */
-:root[data-theme="light"] .icon-sun,
-:root[data-theme="dark"] .icon-moon {
+/* The theme button shows your pick: the monitor follows your device, the sun is light, the moon dark. The other two
+   turn a quarter away. */
+.icon-button[data-pick="system"] :is(.icon-sun, .icon-moon),
+.icon-button[data-pick="light"] :is(.icon-system, .icon-moon),
+.icon-button[data-pick="dark"] :is(.icon-system, .icon-sun) {
   opacity: 0;
   transform: rotate(-90deg);
 }
 
 .account-button,
 .dock-add {
-  border: 0;
   background: var(--ink);
   color: var(--bg);
   font: 600 15px var(--font-ui);
@@ -1088,22 +1009,31 @@ select.field-input {
   line-height: 16px;
 }
 
-.account-menu-item {
+/* A row of any dropdown menu (the account's, the room switcher's, the priority and time menus): each one below keeps
+   only its own size, gap and font. Checked comes before highlighted, so the row under the pointer shows it. */
+:is(.account-menu-item, .room-menu-item, .room-menu-link, .priority-item) {
   display: flex;
   align-items: center;
+  outline-style: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+:is(.room-menu-item, .priority-item)[data-state="checked"] {
+  background: var(--sunken);
+}
+
+:is(.account-menu-item, .room-menu-item, .room-menu-link, .priority-item)[data-highlighted] {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+.account-menu-item {
   gap: 10px;
   min-height: 40px;
   padding: 0 12px;
   border-radius: 12px;
   font-size: 14px;
   line-height: 20px;
-  outline-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.account-menu-item[data-highlighted] {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .dock {
@@ -1182,14 +1112,8 @@ select.field-input {
   flex: 1;
   min-width: 0;
   height: 60px; /* the mockup's 58 px plus the 1 px padding a content-box input gets */
-  border: 0;
-  background: transparent;
   color: var(--ink);
   font: 400 16px var(--font-ui);
-}
-
-.palette-input::placeholder {
-  color: var(--muted);
 }
 
 /* The caret and the highlight already show where you are. */
@@ -1282,30 +1206,6 @@ select.field-input {
 
 /* ---------- the top of the Desk ---------- */
 
-.focus,
-.todos,
-.cameras {
-  --state: var(--muted);
-}
-
-.focus[data-state="working"],
-.todos[data-state="working"],
-.cameras[data-state="working"] {
-  --state: var(--work);
-}
-
-.focus[data-state="phone"],
-.todos[data-state="phone"],
-.cameras[data-state="phone"] {
-  --state: var(--phone);
-}
-
-.focus[data-state="away"],
-.todos[data-state="away"],
-.cameras[data-state="away"] {
-  --state: var(--away);
-}
-
 /* The top of the Desk (components/focus/FocusNow.tsx): on the page, no card, with Desk.dc.html's exact values. */
 .focus {
   margin-top: 56px;
@@ -1338,7 +1238,7 @@ number-flow-react {
 }
 
 .focus-timer {
-  color: var(--state);
+  color: var(--lamp);
   font-family: var(--font-mono);
   font-size: clamp(44px, 6vw, 80px);
   font-weight: 500;
@@ -1387,7 +1287,7 @@ number-flow-react {
 .segment.is-live {
   overflow: hidden;
   border-radius: 0 999px 999px 0;
-  background: var(--state);
+  background: var(--lamp);
   transition: background-color 0.7s var(--ease);
 }
 
@@ -1474,8 +1374,6 @@ number-flow-react {
   min-height: 44px;
   margin-left: 4px;
   padding: 0 4px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 500 13px var(--font-ui);
   text-decoration: underline;
@@ -1527,7 +1425,6 @@ number-flow-react {
   padding: 0 18px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
-  background: transparent;
   color: var(--ink);
   font: 500 14px var(--font-ui);
   cursor: pointer;
@@ -1576,7 +1473,6 @@ number-flow-react {
 }
 
 .cam-picture img {
-  display: block;
   width: 100%;
   height: 100%;
   opacity: 0;
@@ -1614,7 +1510,7 @@ number-flow-react {
 }
 
 .box.is-person {
-  --box: var(--state);
+  --box: var(--lamp);
 }
 
 .box.is-phone {
@@ -1794,8 +1690,6 @@ number-flow-react {
   width: 100%;
   min-height: 44px;
   padding: 0 14px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 500 14px var(--font-ui);
   text-align: left;
@@ -1854,17 +1748,21 @@ number-flow-react {
   font-size: 14px;
 }
 
-.profile-avatar {
+/* A round initial: someone's face wherever it's drawn. Each one below keeps only its size, fill and ring. */
+:is(.profile-avatar, .person-avatar, .day-mate-face, .picker-face, .seat-initial, .share-initial, .here-face, .peek-face, .their-face, .rail-face, .bar-face) {
   display: grid;
   place-items: center;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.profile-avatar {
   width: 60px;
   height: 60px;
-  border-radius: 999px;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--line);
   color: var(--ink);
   font-size: 24px;
-  font-weight: 600;
 }
 
 .settings-fields {
@@ -1896,12 +1794,9 @@ number-flow-react {
 /* Settings → Camera and Voice and bedtime: a legend over radio rows. */
 .setting-choices {
   margin-top: 24px;
-  padding: 0;
-  border: 0;
 }
 
 .setting-legend {
-  padding: 0;
   color: var(--muted);
   font-size: 13px;
 }
@@ -1960,7 +1855,6 @@ number-flow-react {
 .setting-choice input {
   width: 18px;
   height: 18px;
-  margin: 0;
   accent-color: var(--work);
 }
 
@@ -2014,18 +1908,13 @@ number-flow-react {
   align-items: center;
   gap: 8px 14px;
   min-height: 60px;
-  border-bottom: 1px solid var(--line);
 }
 
 .person-avatar {
-  display: grid;
-  place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 999px;
   background: var(--sunken);
   font-size: 13px;
-  font-weight: 600;
 }
 
 .person-name {
@@ -2044,10 +1933,6 @@ number-flow-react {
 
 .person-item {
   border-bottom: 1px solid var(--line);
-}
-
-.person-item .person-row {
-  border-bottom: 0;
 }
 
 .person-item .invite-card {
@@ -2170,9 +2055,6 @@ number-flow-react {
 .copy-value {
   flex: 1 1 240px;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--ink);
   font: 13px var(--font-mono);
   text-overflow: ellipsis;
@@ -2194,9 +2076,6 @@ number-flow-react {
   place-items: center;
   width: 56px;
   height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
   cursor: pointer;
 }
 
@@ -2296,7 +2175,7 @@ number-flow-react {
 }
 
 .todo-row[data-current] {
-  background: color-mix(in srgb, var(--state) 9%, transparent);
+  background: color-mix(in srgb, var(--lamp) 9%, transparent);
 }
 
 .todo-row[data-done] {
@@ -2309,7 +2188,6 @@ number-flow-react {
   flex: none;
   width: 18px;
   height: 18px;
-  margin: 0;
   accent-color: var(--work);
   color-scheme: light;
   cursor: pointer;
@@ -2318,11 +2196,6 @@ number-flow-react {
 .todo-text {
   flex: 1;
   min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
   font-size: 15px;
   text-align: left;
   overflow-wrap: anywhere;
@@ -2345,10 +2218,7 @@ button.todo-text {
   flex: 1;
   min-width: 0;
   height: 36px;
-  padding: 0;
-  border: 0;
   border-bottom: 1px solid var(--line-strong);
-  background: transparent;
   color: var(--ink);
   font: 400 15px var(--font-ui);
 }
@@ -2361,7 +2231,7 @@ button.todo-text {
 }
 
 .todo-row[data-current] .todo-time {
-  color: var(--state);
+  color: var(--lamp);
 }
 
 .todo-pill,
@@ -2388,7 +2258,6 @@ button.todo-pill:active,
 }
 
 .todo-pill {
-  border: 0;
   background: color-mix(in srgb, var(--ink) 10%, transparent);
   color: var(--ink);
 }
@@ -2412,7 +2281,6 @@ button.todo-pill:active,
 
 .todo-start {
   border: 1px solid var(--line-strong);
-  background: transparent;
   color: var(--ink);
   font-weight: 500;
 }
@@ -2427,10 +2295,7 @@ button.todo-pill:active,
   width: 32px;
   height: 44px;
   margin-top: -22px;
-  padding: 0;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
   color: var(--muted);
   opacity: 0;
   cursor: pointer;
@@ -2467,17 +2332,10 @@ button.todo-pill:active,
 .todo-add-input {
   width: 100%;
   height: 46px;
-  padding: 0;
-  border: 0;
   border-bottom: 1px solid var(--line);
-  background: transparent;
   color: var(--ink);
   font: 400 15px var(--font-ui);
   transition: border-color 0.3s var(--ease);
-}
-
-.todo-add-input::placeholder {
-  color: var(--muted);
 }
 
 /* The underline darkens instead of a ring, like the mockup's bare field. */
@@ -2582,7 +2440,6 @@ button.todo-pill:active,
   place-items: center;
   width: 28px;
   height: 28px;
-  border: 0;
   border-radius: 999px;
   background: var(--ink);
   color: var(--bg);
@@ -2614,8 +2471,6 @@ button.todo-pill:active,
 .apps-range button {
   min-height: 44px;
   padding: 0 8px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 400 13px var(--font-ui);
   cursor: pointer;
@@ -2639,7 +2494,8 @@ button.todo-pill:active,
   margin-top: 14px;
 }
 
-.app-line {
+.app-line,
+.their-app-head {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -2653,7 +2509,9 @@ button.todo-pill:active,
   white-space: nowrap;
 }
 
-.app-time {
+.app-time,
+.their-todo-time,
+.their-app-time {
   flex: none;
   color: var(--muted);
   font-family: var(--font-mono);
@@ -2727,9 +2585,7 @@ button.todo-pill:active,
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
   color: var(--ink);
   cursor: pointer;
 }
@@ -2760,7 +2616,6 @@ button.todo-pill:active,
   min-width: 0;
   height: 62px;
   padding: 9px 10px;
-  border: 0;
   border-radius: 12px;
   background: color-mix(in srgb, var(--ink) 4%, transparent);
   color: var(--ink);
@@ -2775,23 +2630,23 @@ button.todo-pill:active,
 }
 
 /* More green for more focus: any, 1 h, 2 h, 4 h and up (lib/calendar's SHADE_STARTS). */
-.day[data-shade="1"] {
+:is(.day, .their-day)[data-shade="1"] {
   background: color-mix(in srgb, var(--work) 12%, transparent);
 }
 
-.day[data-shade="2"] {
+:is(.day, .their-day)[data-shade="2"] {
   background: color-mix(in srgb, var(--work) 25%, transparent);
 }
 
-.day[data-shade="3"] {
+:is(.day, .their-day)[data-shade="3"] {
   background: color-mix(in srgb, var(--work) 40%, transparent);
 }
 
-.day[data-shade="4"] {
+:is(.day, .their-day)[data-shade="4"] {
   background: color-mix(in srgb, var(--work) 60%, transparent);
 }
 
-.day[data-today] {
+:is(.day, .their-day)[data-today] {
   box-shadow: inset 0 0 0 1.5px var(--ink);
   font-weight: 600;
 }
@@ -2812,7 +2667,8 @@ button.todo-pill:active,
   cursor: default;
 }
 
-.day-minutes {
+.day-minutes,
+.their-day-minutes {
   color: var(--ink-2);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -2858,9 +2714,7 @@ button.todo-pill:active,
   width: 44px;
   height: 44px;
   margin: -10px -10px 0 0;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
@@ -2949,15 +2803,11 @@ button.todo-pill:active,
 }
 
 .day-mate-face {
-  display: grid;
-  place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 999px;
   background: var(--surface);
   box-shadow: 0 0 0 1.5px var(--focus-lamp, var(--work));
   font-size: 12px;
-  font-weight: 600;
 }
 
 /* The Apps card's rows and bars, a size down. popLayout takes a leaving row out of the flow, against this box. */
@@ -2981,9 +2831,6 @@ button.todo-pill:active,
 .day-more {
   min-height: 44px;
   margin-top: 6px;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 500 14px var(--font-ui);
   cursor: pointer;
@@ -3013,7 +2860,7 @@ button.todo-pill:active,
 /* ---------- the room (components/room): Room.dc.html's layout with SeatsInfo.dc.html's seats ---------- */
 
 /* A state's color, for everything that shows one: seats, the faces up top and Settings' preview. */
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face) {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .focus, .todos, .cameras) {
   --lamp: var(--muted);
 }
 
@@ -3043,15 +2890,15 @@ button.todo-pill:active,
   --focus-lamp: var(--lamp-white);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="working"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .focus, .todos, .cameras)[data-state="working"] {
   --lamp: var(--focus-lamp, var(--work));
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="phone"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .focus, .todos, .cameras)[data-state="phone"] {
   --lamp: var(--phone);
 }
 
-:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face)[data-state="away"] {
+:is(.seat, .here-face, .share-tile, .peek-inner, .rail-person, .rail-face, .bar-person, .their-desk, .sign, .sign-room li, .picker-face, .focus, .todos, .cameras)[data-state="away"] {
   --lamp: var(--away);
 }
 
@@ -3117,7 +2964,6 @@ button.todo-pill:active,
   border-radius: 999px;
   background: var(--sunken);
   color: var(--ink);
-  font: inherit;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -3169,24 +3015,11 @@ button.todo-pill:active,
 }
 
 .room-menu-item {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   gap: 12px;
   min-height: 52px;
   padding: 6px 12px;
   border-radius: 12px;
-  outline-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.room-menu-item[data-state="checked"] {
-  background: var(--sunken);
-}
-
-.room-menu-item[data-highlighted] {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .room-menu-item[data-disabled] {
@@ -3242,21 +3075,12 @@ button.todo-pill:active,
 }
 
 .room-menu-link {
-  display: flex;
-  align-items: center;
   min-height: 44px;
   padding: 0 12px;
   border-radius: 12px;
   color: var(--ink);
   font-size: 14px;
   text-decoration: none;
-  outline-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.room-menu-link[data-highlighted] {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .room-menu-link.is-quiet {
@@ -3304,11 +3128,7 @@ button.todo-pill:active,
   column-gap: 28px;
   row-gap: 8px;
   max-width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--ink);
-  font: inherit;
   text-align: left;
   animation: rise 0.8s var(--ease) backwards;
   animation-delay: 60ms;
@@ -3384,17 +3204,13 @@ button.picker-room:active .picker-name {
 
 /* A face in its state's color, overlapping the next; away is only a hairline. */
 .picker-face {
-  display: grid;
-  place-items: center;
   width: 22px;
   height: 22px;
   margin-left: -6px;
   border: 1.5px solid var(--lamp);
-  border-radius: 999px;
   background: color-mix(in srgb, var(--lamp) 18%, var(--bg));
   color: var(--ink);
   font-size: 10px;
-  font-weight: 600;
   box-shadow: 0 0 0 2px var(--bg);
 }
 
@@ -3693,16 +3509,12 @@ button.picker-room:hover .picker-go svg {
 .seat-initial {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   width: 84px;
   height: 84px;
   margin: auto;
-  border-radius: 999px;
   background: var(--sunken);
   color: var(--muted);
   font-size: 32px;
-  font-weight: 600;
 }
 
 .seat:is([data-state="working"], [data-state="phone"]) .seat-initial {
@@ -3820,15 +3632,11 @@ button.picker-room:hover .picker-go svg {
 }
 
 .here-face {
-  display: grid;
-  place-items: center;
   width: 26px;
   height: 26px;
   margin-left: -1px;
-  border-radius: 999px;
   background: var(--surface);
   font-size: 11px;
-  font-weight: 600;
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 3.5px var(--lamp);
@@ -3919,15 +3727,11 @@ button.picker-room:hover .picker-go svg {
 .share-initial {
   position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
   width: 64px;
   height: 64px;
   margin: auto;
-  border-radius: 999px;
   background: var(--sunken);
   font-size: 26px;
-  font-weight: 600;
 }
 
 .share-tile-foot {
@@ -3955,7 +3759,8 @@ button.picker-room:hover .picker-go svg {
   font-variant-numeric: tabular-nums;
 }
 
-.share-timer::before {
+.share-timer::before,
+.bar-timer::before {
   content: "";
   width: 7px;
   height: 7px;
@@ -4092,10 +3897,7 @@ button.picker-room:hover .picker-go svg {
   position: absolute;
   inset: 0;
   z-index: 1;
-  padding: 0;
-  border: 0;
   border-radius: inherit;
-  background: transparent;
   cursor: pointer;
 }
 
@@ -4106,15 +3908,10 @@ button.picker-room:hover .picker-go svg {
 
 /* Room's nudge: a round bell on the seat, in the phone color while the 10 minutes since the last one run down. */
 .nudge-bell {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 2;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 0;
   border-radius: 999px;
   background: var(--sunken);
   color: var(--muted);
@@ -4143,7 +3940,6 @@ button.picker-room:hover .picker-go svg {
   min-height: 44px;
   margin-top: 22px;
   padding: 0 18px;
-  border: 0;
   border-radius: 999px;
   background: var(--phone);
   color: var(--bg);
@@ -4219,7 +4015,8 @@ button.picker-room:hover .picker-go svg {
   background: radial-gradient(460px 170px at 50% -60px, color-mix(in srgb, var(--lamp) 14%, transparent), transparent 75%);
 }
 
-.peek-head {
+.peek-head,
+.their-who {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -4227,14 +4024,10 @@ button.picker-room:hover .picker-go svg {
 
 .peek-face,
 .their-face {
-  display: grid;
   flex: none;
-  place-items: center;
   width: 52px;
   height: 52px;
-  border-radius: 999px;
   font-size: 20px;
-  font-weight: 600;
 }
 
 .peek-face {
@@ -4249,7 +4042,8 @@ button.picker-room:hover .picker-go svg {
   min-width: 0;
 }
 
-.peek-name {
+.peek-name,
+.their-name {
   font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
@@ -4438,15 +4232,6 @@ button.picker-room:hover .picker-go svg {
   text-decoration: line-through;
 }
 
-.their-todo-time,
-.their-app-time {
-  flex: none;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Their apps: each bar its share of the longest, a browser's YouTube part first in --hot. */
 .their-app {
   margin-top: 14px;
@@ -4454,13 +4239,6 @@ button.picker-room:hover .picker-go svg {
 
 .their-apps .their-app {
   margin-top: 18px;
-}
-
-.their-app-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
 }
 
 .their-app-track {
@@ -4530,23 +4308,11 @@ button.picker-room:hover .picker-go svg {
   min-width: 0;
 }
 
-.their-who {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
 .their-face {
   background: var(--surface);
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 4px var(--lamp);
-}
-
-.their-name {
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
 }
 
 .their-since {
@@ -4719,27 +4485,6 @@ button.picker-room:hover .picker-go svg {
   font-size: 12px;
 }
 
-.their-day[data-shade="1"] {
-  background: color-mix(in srgb, var(--work) 12%, transparent);
-}
-
-.their-day[data-shade="2"] {
-  background: color-mix(in srgb, var(--work) 25%, transparent);
-}
-
-.their-day[data-shade="3"] {
-  background: color-mix(in srgb, var(--work) 40%, transparent);
-}
-
-.their-day[data-shade="4"] {
-  background: color-mix(in srgb, var(--work) 60%, transparent);
-}
-
-.their-day[data-today] {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-  font-weight: 600;
-}
-
 .their-day[data-quiet] {
   background: transparent;
   color: var(--muted);
@@ -4749,12 +4494,6 @@ button.picker-room:hover .picker-go svg {
 .their-day[data-out] {
   background: transparent;
   opacity: 0.3;
-}
-
-.their-day-minutes {
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: 11px;
 }
 
 .their-nothing {
@@ -4856,9 +4595,7 @@ button.picker-room:hover .picker-go svg {
   place-items: center;
   width: 44px;
   height: 44px;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
@@ -4994,18 +4731,14 @@ button.picker-room:hover .picker-go svg {
 }
 
 .rail-face {
-  display: grid;
-  place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 999px;
   background: var(--surface);
   box-shadow:
     0 0 0 2px var(--bg),
     0 0 0 3.5px var(--lamp);
   color: var(--ink);
   font-size: 13px;
-  font-weight: 600;
 }
 
 /* ---------- to-do priorities and the Room's notepad (RoomV2.dc.html, RoomNotepad.dc.html) ---------- */
@@ -5044,7 +4777,6 @@ button.picker-room:hover .picker-go svg {
   gap: 6px;
   min-height: 30px;
   padding: 0 8px 0 9px;
-  border: 0;
   border-radius: 999px;
   background: var(--sunken);
   color: var(--ink);
@@ -5105,24 +4837,11 @@ button.picker-room:hover .picker-go svg {
 }
 
 .priority-item {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
   min-height: 38px;
   padding: 0 10px;
   border-radius: 10px;
   font-size: 14px;
-  outline-style: none;
-  cursor: pointer;
-  user-select: none;
-}
-
-.priority-item[data-state="checked"] {
-  background: var(--sunken);
-}
-
-.priority-item[data-highlighted] {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .priority-item[data-priority="none"] {
@@ -5140,41 +4859,8 @@ button.picker-room:hover .picker-go svg {
   font-size: 12px;
 }
 
-/* Settings → To-dos: a switch per priority, each with its dot (none's outlined). */
-.todo-levels {
-  max-width: 620px;
-}
-
-.todo-levels-label {
-  margin: 22px 0 6px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.todo-level {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.todo-level[data-priority="none"] .priority-dot {
-  box-shadow: inset 0 0 0 1.5px var(--line-strong);
-}
-
-.todo-levels-note,
-.todo-levels-more {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-.todo-levels-more {
-  margin-top: 28px;
-}
-
 /* The notepad: the room sidebar's panel (.rail), a little narrower. */
 .rail-notepad:not(.rail-collapsed) {
-  width: 340px;
   padding: 22px 24px 40px;
 }
 
@@ -5182,12 +4868,6 @@ button.picker-room:hover .picker-go svg {
   margin-top: 2px;
   color: var(--muted);
   font-size: 12px;
-}
-
-.notepad-change {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .notepad-current {
@@ -5277,7 +4957,6 @@ button.picker-room:hover .picker-go svg {
   bottom: 0;
   left: -1px;
   width: 2px;
-  background: transparent;
   transition: background 0.2s var(--ease);
 }
 
@@ -5304,15 +4983,9 @@ button.picker-room:hover .picker-go svg {
   flex: 1;
   min-width: 0;
   height: 46px;
-  border: 0;
-  background: transparent;
   color: var(--ink);
   font: 14px var(--font-ui);
   outline: none;
-}
-
-.notepad-add-input::placeholder {
-  color: var(--muted);
 }
 
 .notepad-add:focus-within {
@@ -5339,8 +5012,6 @@ button.picker-room:hover .picker-go svg {
   place-items: center;
   width: 22px;
   height: 40px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   cursor: grab;
   opacity: 0.55;
@@ -5412,9 +5083,7 @@ body:has([data-lifted]) {
   gap: 6px;
   width: 68px;
   padding: 8px 0;
-  border: 0;
   border-radius: 18px;
-  background: transparent;
   color: var(--ink);
   cursor: pointer;
 }
@@ -5549,6 +5218,57 @@ body:has([data-lifted]) {
 
 .queue-sub-count[data-ready] {
   color: var(--work);
+}
+
+/* The queue's tasks as pips, top right, on the sub line where the count used to be written: one per task in the
+   queue's order, filled once it's done. Not on FocusQ.dc.html: added on top of the Dial board. The sub line's top
+   margin collapses through .queue, so the line starts at its very top. */
+.queue-pips {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+}
+
+.queue-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+}
+
+.queue-pip[data-done] {
+  background: var(--work);
+  box-shadow: none;
+}
+
+/* A finished task's check on its way from the dial to its pip (FocusQueue.tsx's QueueFlight moves and shrinks it):
+   placed by its middle, on the dial's. */
+.queue-flight {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border-radius: 999px;
+  background: var(--work);
+  color: var(--bg);
+  pointer-events: none;
+}
+
+.queue-flight svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* Mount-only rises, staggered by an inline animation-delay. Backwards fill, so nothing holds a transform afterwards. */
@@ -5719,9 +5439,7 @@ body:has([data-lifted]) {
   gap: 5px;
   min-height: 26px;
   padding: 0 8px;
-  border: 0;
   border-radius: 999px;
-  background: transparent;
   color: var(--muted);
   font: 500 11px var(--font-mono);
   cursor: pointer;
@@ -5817,7 +5535,6 @@ body:has([data-lifted]) {
   min-width: 64px;
   border: 1px dashed var(--line-strong);
   border-radius: 999px;
-  background: transparent;
 }
 
 .time-field[data-set] {
@@ -5835,15 +5552,9 @@ body:has([data-lifted]) {
   width: 50px;
   height: 32px;
   padding: 0 0 0 12px;
-  border: 0;
-  background: transparent;
   color: var(--ink);
   font: 500 13px var(--font-mono);
   outline: none;
-}
-
-.time-field-input::placeholder {
-  color: var(--muted);
 }
 
 .time-field-menu {
@@ -5851,9 +5562,7 @@ body:has([data-lifted]) {
   place-items: center;
   width: 28px;
   height: 32px;
-  border: 0;
   border-radius: 0 999px 999px 0;
-  background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
@@ -5959,8 +5668,6 @@ body:has([data-lifted]) {
   width: 100%;
   min-height: 44px;
   margin-top: 4px;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 13px var(--font-ui);
   cursor: pointer;
@@ -6271,9 +5978,6 @@ body:has([data-lifted]) {
   gap: 8px;
   min-width: 56px;
   margin-top: 8px;
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 500 12px var(--font-ui);
   cursor: pointer;
@@ -6409,8 +6113,6 @@ body:has([data-lifted]) {
 /* "then 4 more" opens the rest of the queue, to drag any of it up; "Show fewer" folds it again. */
 button.up-next-more {
   display: block;
-  border: 0;
-  background: transparent;
   font-family: var(--font-ui);
   text-align: left;
   cursor: pointer;
@@ -6641,6 +6343,17 @@ button.up-next-more:hover {
   }
 }
 
+/* With pips, the dial's check goes as its copy takes off for one (FocusQueue.tsx: DONE_MS less FLIGHT_S, 1 s in). */
+.queue[data-pips] .dial-done .dial-check {
+  animation: dial-check-leave 0.12s linear 1s forwards;
+}
+
+@keyframes dial-check-leave {
+  to {
+    opacity: 0;
+  }
+}
+
 .dial-done-note {
   margin-top: 16px;
   color: var(--muted);
@@ -6868,7 +6581,6 @@ button.up-next-more:hover {
   gap: 10px;
   min-height: 50px;
   padding: 0 22px 0 20px;
-  border: 0;
   border-radius: 999px;
   background: var(--sunken);
   color: var(--ink);
@@ -6945,15 +6657,6 @@ button.up-next-more:hover {
     gap: 6px;
   }
 
-  .head-button-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .talk-hint {
     display: none;
   }
@@ -6966,7 +6669,6 @@ button.up-next-more:hover {
   gap: 8px;
   min-height: 44px;
   padding: 0 16px 0 14px;
-  border: 0;
   border-radius: 999px;
   background: var(--work);
   color: var(--bg);
@@ -6982,15 +6684,6 @@ button.up-next-more:hover {
 @media (max-width: 639px) {
   .mic-pill {
     padding: 0 14px;
-  }
-
-  .mic-pill-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 }
 
@@ -7060,19 +6753,12 @@ button.up-next-more:hover {
   .talk-chip {
     padding: 0 9px;
   }
-
-  .talk-chip-text {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
-/* Someone else's seat's top right corner: their talk chip, the mic to talk to just them, and the nudge bell. */
-.seat-corner {
+/* A seat's top right corner. Someone else's: their talk chip, the mic to talk to just them, and the nudge bell. Your
+   own (.seat-tools): the camera's control; showing your video is Settings → Sharing's switch. */
+.seat-corner,
+.seat-tools {
   position: absolute;
   top: 14px;
   right: 14px;
@@ -7080,10 +6766,6 @@ button.up-next-more:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.seat-corner .nudge-bell {
-  position: static;
 }
 
 /* Shows when you point at the seat or Tab into it (teal while it's on). Drawn 32 px tall, hit area 44. */
@@ -7094,7 +6776,6 @@ button.up-next-more:hover {
   gap: 7px;
   min-height: 32px;
   padding: 0 12px;
-  border: 0;
   border-radius: 999px;
   background: var(--sunken);
   color: var(--ink);
@@ -7150,17 +6831,12 @@ button.up-next-more:hover {
   gap: 10px;
 }
 
-.peek-actions .nudge-button {
-  margin-top: 0;
-}
-
 .peek-talk {
   display: inline-flex;
   align-items: center;
   gap: 9px;
   min-height: 46px;
   padding: 0 20px;
-  border: 0;
   border-radius: 999px;
   background: var(--ink);
   color: var(--bg);
@@ -7210,18 +6886,14 @@ button.up-next-more:hover {
 }
 
 .bar-face {
-  display: grid;
   flex: none;
-  place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 999px;
   background: var(--sunken);
   box-shadow:
     0 0 0 2px var(--surface),
     0 0 0 3.5px var(--lamp);
   font-size: 13px;
-  font-weight: 600;
 }
 
 .bar-name {
@@ -7238,14 +6910,6 @@ button.up-next-more:hover {
   font-family: var(--font-mono);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-}
-
-.bar-timer::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--lamp);
 }
 
 .bar-rule {
@@ -7280,13 +6944,6 @@ button.up-next-more:hover {
   height: 44px;
   border-radius: 999px;
   color: var(--ink);
-}
-
-@media (max-width: 639px) {
-  .nudge-bell {
-    top: 8px;
-    right: 8px;
-  }
 }
 
 /* ---------- the seats' small pictures (study room step 7): SeatsInfo's video seats ---------- */
@@ -7325,7 +6982,8 @@ button.up-next-more:hover {
   background: linear-gradient(to top, rgb(0 0 0 / 62%), transparent);
 }
 
-.seat:has(.seat-picture-frame) .seat-chip {
+.seat:has(.seat-picture-frame) .seat-chip,
+.seat:has(.seat-picture-frame) .nudge-bell:not([data-waiting]) {
   background: rgb(0 0 0 / 35%);
   color: #ffffff;
   backdrop-filter: blur(8px);
@@ -7348,24 +7006,6 @@ button.up-next-more:hover {
   background: rgb(255 255 255 / 14%);
 }
 
-.seat:has(.seat-picture-frame) .nudge-bell:not([data-waiting]) {
-  background: rgb(0 0 0 / 35%);
-  color: #ffffff;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Your own seat's tools, top right: the camera's control. Showing your video is Settings → Sharing's switch. */
-.seat-tools {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* The camera's control (components/track/CameraControl.tsx). On the seat it's a 44 px pill, sunken, frosted dark on a
    picture or your live camera. Its quiet word (Starting…, Camera on, a problem) has no fill. */
 .camera-control {
@@ -7381,7 +7021,6 @@ button.up-next-more:hover {
   gap: 8px;
   height: 44px;
   padding: 0 16px;
-  border: 0;
   border-radius: 999px;
   background: var(--sunken);
   color: var(--ink);
@@ -7449,6 +7088,9 @@ button.up-next-more:hover {
     background: rgb(0 0 0 / 32%);
   }
 
+  .head-button-text,
+  .mic-pill-text,
+  .talk-chip-text,
   .camera-control[data-place="seat"] .camera-label,
   .camera-control[data-place="seat"]:has(.camera-button) .camera-status {
     position: absolute;
@@ -7477,11 +7119,7 @@ button.up-next-more:hover {
 }
 
 .camera-control[data-place="line"] .camera-button {
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--ink);
-  font: inherit;
   text-decoration: underline;
   text-decoration-color: var(--line-strong);
   text-underline-offset: 3px;
@@ -7533,9 +7171,6 @@ button.up-next-more:hover {
 }
 
 .setting-link {
-  padding: 0;
-  border: 0;
-  background: transparent;
   color: var(--muted);
   font: 400 13px var(--font-ui);
   text-decoration: underline;
@@ -7681,9 +7316,7 @@ button.up-next-more:hover {
   flex-wrap: wrap;
   justify-content: center;
   gap: 44px;
-  margin: 0;
   padding: 0 0 44px;
-  list-style: none;
 }
 
 .sign-room li {

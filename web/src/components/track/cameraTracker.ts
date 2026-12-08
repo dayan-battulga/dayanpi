@@ -23,11 +23,6 @@ export interface CameraStart {
   problem: CameraProblem | null;
 }
 
-export interface CameraSize {
-  width: number;
-  height: number;
-}
-
 export interface CameraLoad {
   ms: number | null;
   memory: number | null;
@@ -43,11 +38,9 @@ export interface CameraView {
   spoken: Spoken | null; // from the Pi's answers to the readings, so a hidden tab, whose stream is closed, still plays a clip
 }
 
-// The camera test times the Pi's own 640x480 (a laptop that can't do it sends what it has, and the pipeline letterboxes
-// it). This camera asks for 1280x720, for the seat's picture; the checks still look at 640x480 at most (workerKit's
-// grab).
-export const TEST_CAMERA: CameraSize = { width: 640, height: 480 };
-export const TRACKER_CAMERA: CameraSize = { width: 1280, height: 720 };
+// Asked for as ideal, for the seat's picture (a laptop that can't do it sends what it has); the checks still look at
+// 640x480 at most (workerKit's grab).
+const TRACKER_CAMERA = { width: 1280, height: 720 };
 const CHECK_FRAME_RATE = 5;
 const LOCK_NAME = "dayanpi-camera";
 const REMEMBERED = "camera"; // "on" while this browser should bring the camera back
@@ -67,12 +60,12 @@ function readCameraProblem(error: unknown): CameraProblem {
   return problem;
 }
 
-export async function openCamera(size: CameraSize = TEST_CAMERA): Promise<CameraStart> {
+async function openCamera(): Promise<CameraStart> {
   let start: CameraStart = { stream: null, problem: "chrome" };
   // The worker gets frames through this, and only Chrome has it.
   if (typeof MediaStreamTrackProcessor !== "undefined") {
     try {
-      const constraints = { video: { width: { ideal: size.width }, height: { ideal: size.height } }, audio: false };
+      const constraints = { video: { width: { ideal: TRACKER_CAMERA.width }, height: { ideal: TRACKER_CAMERA.height } }, audio: false };
       start = { stream: await navigator.mediaDevices.getUserMedia(constraints), problem: null };
     } catch (error) {
       // No navigator.mediaDevices at all lands here too, as a missing camera.
@@ -83,7 +76,7 @@ export async function openCamera(size: CameraSize = TEST_CAMERA): Promise<Camera
 }
 
 // The page, the workers and their wasm, not the GPU. Chrome answers at its next garbage collection, within ~20 s.
-export async function measureMemory(): Promise<number | null> {
+async function measureMemory(): Promise<number | null> {
   let bytes: number | null = null;
   try {
     bytes = (await performance.measureUserAgentSpecificMemory?.())?.bytes ?? null;
@@ -264,7 +257,7 @@ export class CameraTracker {
   private async startCamera(generation: number): Promise<boolean> {
     this.update({ ...OFF, step: "starting" });
     const battery = (await navigator.getBattery?.().catch(() => null)) ?? null;
-    const opened = await openCamera(TRACKER_CAMERA);
+    const opened = await openCamera();
     const current = generation === this.generation && this.mode != null;
     if (!current || opened.stream === null) {
       opened.stream?.getTracks().forEach((track) => track.stop());

@@ -26,7 +26,6 @@ from dayanpi.focus.tracker import format_spoken_duration
 from dayanpi.hardware.llm import OllamaClient
 from dayanpi.utils.threads import LoopThread
 
-DEFAULT_BEDTIME = 0  # minutes after midnight: 00:00
 NIGHT_END_MINUTES = 5 * 60  # past bedtime lasts until 5 a.m.
 DAY_MINUTES = 24 * 60
 SPOKEN_MAX = 5  # to-dos read out of each list, then "and N more"

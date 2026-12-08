@@ -55,16 +55,10 @@ With `-w` last and nothing after it, `security` asks for the token instead of ta
 
 ## 3. Try it by hand
 
+Start with the dry run. It keeps watching but only prints what it *would* send, so it needs no network and no token:
+
 ```bash
 cd ~/dayanpi-mac-helper
-/usr/bin/python3 dayanpi_mac_helper.py --once
-```
-
-It prints the app in front (probably `Terminal`, since you just typed in it) and quits. No network, no token needed.
-
-Then the dry run. It keeps watching but only prints what it *would* send:
-
-```bash
 /usr/bin/python3 dayanpi_mac_helper.py --dry-run
 ```
 
@@ -193,7 +187,7 @@ The last line deletes the saved token too; skip it if you want to keep it. Revok
 | `the Pi said 403` | That's a member's token. Only the owner's helper can report for now |
 | `can't reach the Pi` | Is Tailscale connected? Does https://dayoon.tail279594.ts.net/ open in the browser? Is the `dayanpi` service running? |
 | `the Pi answered HTTP 404` | The Pi's code doesn't have `/api/mac/app` yet. Pull and restart the service there |
-| `can't tell which app is in front` | Run `--once` in Terminal to see why. Usually it's the System Events permission above |
+| `can't tell which app is in front` | Run `--dry-run` in Terminal to see why. Usually it's the System Events permission above |
 | `no site from Google Chrome: osascript: ... Not authorized to send Apple events` | You said no to the browser pop-up. System Settings → Privacy & Security → Automation, then switch the browser on under Terminal or `python3` |
 | `no site from Safari` / `no site from Firefox` | Expected. Safari can't tell which windows are private and Firefox can't be asked, so they never send a site |
 | `Bootstrap failed: 5: Input/output error` | Usually means it's already loaded. Boot it out, then bootstrap again |

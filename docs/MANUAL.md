@@ -34,7 +34,6 @@ Always use the **`main`** branch on both machines.
 | `/reset/<code>` | Pick a new password from a reset link |
 | `/settings` | Profile (your name and password), Sharing (what the room sees of you), Camera (where your desk's checks come from), Voice and bedtime (your bedtime, where your peace sign speaks), Mac helper (the tracking switch and its tokens), and Rooms and people for the owner (invites, reset links, room names) |
 | `/track` | Goes to the Room: the camera that used to live here is in the site now (see [A friend's camera](#a-friends-camera)) |
-| `/track/test` | The camera test: is this laptop fast enough for the tracker (nothing goes to the Pi) |
 | `/api/login`, `/api/logout`, `/api/join`, `/api/join/check` | Sign in, sign out, join with an invite, see who an invite is for (JSON only) |
 | `/api/reset`, `/api/reset/check` | Use a reset link, see whose it is (JSON only) |
 | `/api/me`, `/api/me/password`, `/api/tokens` | Your account, your password, your Mac helper tokens (at most 10 each; the 11th is a 409) |
@@ -59,9 +58,8 @@ Always use the **`main`** branch on both machines.
 | `/api/mac/tracking` | The dashboard's Mac tracking switch: GET `{"enabled": ...}`, or POST `{"enabled": true}` / `false` to flip it |
 | `/api/todos` | The to-do list (GET), or add one (POST `{"text": ...}`; at most 100, open and done together, 409 past that) |
 | `/api/todos/<id>` | Edit, check, uncheck, make current or change its priority (PATCH with any of `text`, `done`, `current`, `priority`: `"high"`, `"medium"`, `"low"` or `"none"`), or delete (DELETE) |
-| `/api/notepad` | Settings → To-dos: which priorities the Room's notepad shows. POST any of `{"high", "medium", "low", "none"}` as true/false; answers with all four |
 | `/api/days?month=YYYY-MM` | Each day's numbers for the calendar, one month at a time (today's live) |
-| `/api/days/YYYY-MM-DD` | One day's page from your desk's `days/` as markdown (today's built live; 404 when there's no page), plus `studied_with`: everyone you were focused at the same time as for 5+ minutes that day, if they share focus time and history (`{"username", "name", "lamp", "minutes"}`, most minutes first) |
+| `/api/days/YYYY-MM-DD` | One day's numbers for the popup, from that day's log: focus, phone and away seconds, the goal, the to-dos done and the apps (today's live; 404 when the day has no page), plus `studied_with`: everyone you were focused at the same time as for 5+ minutes that day, if they share focus time and history (`{"username", "name", "lamp", "minutes"}`, most minutes first) |
 | `/api/track/reading` | The browser camera's numbers for one check (POST `{"person", "phone", "sign", "elapsed_ms"}`, plus `"picture"` (a 640×360 base64 JPEG) when the last answer said `send_picture`; about one a second, 429 faster; 409 when your desk is on the Pi's cameras) |
 | `/api/track/pause` | The camera's Turn off (POST `{}`): your desk says paused until the next reading |
 | `/api/track/source` | Settings → Camera: POST `{"source": "pi"}` (owner only) or `{"source": "browser"}`, and/or `{"picture": "pi"}` / `{"picture": "browser"}` for where your room picture comes from, and `{"pi_camera": "front"}` / `{"pi_camera": "side"}` for which Pi camera (both owner only). Answers `{"source", "picture", "pi_camera"}` |
@@ -305,7 +303,7 @@ A link works once, for 7 days. Once it's used it stays in the list as **Used by 
 
 ### A friend's camera
 
-A member's desk counts time from their own laptop's camera, right inside the site: no page to keep open on its own anymore. Their video never leaves the laptop: Chrome runs the Pi's models right there and sends the Pi only numbers, about once a second, plus their seat's picture while they've turned Video on. Before the first time, it's worth having them run [the camera test](focus-tracker.md#the-camera-test-study-room-step-4-part-1) once.
+A member's desk counts time from their own laptop's camera, right inside the site: no page to keep open on its own anymore. Their video never leaves the laptop: Chrome runs the Pi's models right there and sends the Pi only numbers, about once a second, plus their seat's picture while they've turned Video on.
 
 What to send them:
 
@@ -407,9 +405,7 @@ With both set, the Pi asks Cloudflare for relay credentials that last 4 hours an
 
 Every to-do has a priority now: High, Medium, Low or none. New ones start with none (and so does everything from before). Click the small chip on a to-do, on the Desk or the notepad, to pick one from its menu.
 
-The Room has your to-dos as a **notepad** that only you see. On a big screen (1280 px and up) it sits on the right edge and folds to a thin strip with a count; it remembers which. On a laptop or phone, the **Notepad** button by the room's total opens it as a sheet. What you're working on is always first, then the rest from High to none. Check things off there, change priorities, or add one with Enter.
-
-Settings → **To-dos** has a switch per priority for what the notepad shows (all on to start, kept in `data/users/<name>/notepad.json`). What you're working on always shows, something you just added on the notepad stays there until you give it a priority, and the Desk always shows everything. More in [focus-tracker.md](focus-tracker.md#the-rooms-notepad).
+The Room has your to-dos as a **notepad** that only you see. On a big screen (1280 px and up) it sits on the right edge and folds to a thin strip with a count; it remembers which. On a laptop or phone, the **Notepad** button by the room's total opens it as a sheet. What you're working on is always first, then the rest from High to none. Check things off there, change priorities, or add one with Enter. More in [focus-tracker.md](focus-tracker.md#the-rooms-notepad).
 
 ### A daily focus goal
 
@@ -697,7 +693,7 @@ sudo grep -i password /etc/systemd/system/dayanpi.service
 
 The site is a few pages now: the **Room** at `/`, your **Desk** at `/me`, someone's desk at `/people/<username>`, **Pi** at `/pi` (just you), and **Settings**. The tabs, the dock on a phone and the Reconnecting chip are in [The pages](focus-tracker.md#the-pages).
 
-- **Top bar:** the dayanpi wordmark (click it for all four rooms), the Room / Desk / Pi tabs, the theme button, and your initial at the top right, with a menu for Settings and Sign out.
+- **Top bar:** the dayanpi wordmark (click it for all four rooms), the Room / Desk / Pi tabs, the theme button (System follows your device's light or dark; click for Light, Dark, and back to System), and your initial at the top right, with a menu for Settings and Sign out.
 - **Members** get the Desk and Settings but no Pi tab, and `/pi` sends them back to the Desk (see [Inviting someone](#inviting-someone)).
 - **Desk:** at the top, with no card around it, your state in big letters, a live timer, today's timeline from 6 am to midnight, and one line of totals (focus, phone, pickups) with the Mac line at its right: what's in front on the Mac (the site for a browser, the app otherwise), plus a small Pause/Resume for you (see [Steps 2 to 4](focus-tracker.md#steps-2-to-4-the-tracker-runs-inside-the-site)). Then the apps, the to-do list next to the apps (see [To-do list](focus-tracker.md#to-do-list)), and the calendar (see [Calendar](focus-tracker.md#calendar)).
 - **Pi:** **Cameras** first, then **The Pi**: temperature, CPU, memory and how long it's been up, each with its number rolling to the new one every second (the temperature's bar turns amber past 70° and red past 80°), and an amber **Undervoltage** warning while the power supply sags.

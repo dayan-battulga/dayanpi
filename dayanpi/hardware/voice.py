@@ -84,15 +84,6 @@ class Clip:
     made_at: float
 
 
-@dataclass
-class SpeechJob:
-    """One phrase: Piper turns text_input into audio, then aplay plays it."""
-
-    synth_command: list[str]
-    player_command: list[str]
-    text_input: bytes
-
-
 def read_settings(environ: Mapping[str, str] = os.environ) -> VoiceSettings:
     model_text = environ.get(PIPER_MODEL_ENV, "").strip()
     settings = VoiceSettings(
@@ -134,18 +125,6 @@ def build_player_command(device: str | None, sample_rate: int) -> list[str]:
         command += ["-D", device]
     command += ["-r", str(sample_rate), "-f", PIPER_SAMPLE_FORMAT, "-t", "raw", "-"]
     return command
-
-
-def build_piper_job(text: str, model: Path, sample_rate: int, device: str | None) -> SpeechJob:
-    job = SpeechJob(
-        # The venv's own Python, not a `piper` on PATH: the service's PATH doesn't include .venv/bin,
-        # and Debian's apt package called "piper" is an unrelated gaming-mouse app.
-        synth_command=[sys.executable, "-m", "piper", "--model", str(model), "--output-raw"],
-        player_command=build_player_command(device, sample_rate),
-        # Piper reads the phrase from stdin, so it never ends up on a command line.
-        text_input=(text + "\n").encode("utf-8"),
-    )
-    return job
 
 
 def is_piper_installed() -> bool:
@@ -193,18 +172,12 @@ def summarize_error_output(stderr: bytes) -> str:
     return summary
 
 
-def run_step(
-    name: str,
-    command: list[str],
-    input_bytes: bytes,
-    timeout_s: float,
-    run: Callable[..., subprocess.CompletedProcess],
-) -> bytes:
-    """Runs one program to the end and returns its stdout. subprocess.run kills it if it passes timeout_s."""
+def run_step(name: str, command: list[str], input_bytes: bytes, run: Callable[..., subprocess.CompletedProcess]) -> bytes:
+    """Runs one program to the end and returns its stdout. subprocess.run kills it if it passes STEP_TIMEOUT_S."""
     try:
-        result = run(command, input=input_bytes, capture_output=True, timeout=timeout_s, check=False)
+        result = run(command, input=input_bytes, capture_output=True, timeout=STEP_TIMEOUT_S, check=False)
     except subprocess.TimeoutExpired as error:
-        raise SpeechError(f"{name} took longer than {timeout_s:g} s and was killed") from error
+        raise SpeechError(f"{name} took longer than {STEP_TIMEOUT_S:g} s and was killed") from error
     except OSError as error:
         raise SpeechError(f"couldn't start {name}: {error}") from error
     if result.returncode != 0:
@@ -213,15 +186,14 @@ def run_step(
     return output
 
 
-def run_speech_job(job: SpeechJob, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> None:
-    """Makes the whole clip, then plays it.
-
-    Only one program runs at a time, so a stuck synth or a stuck aplay is the only
-    process to kill, and the timeout kills it. A phrase is a second or two of audio,
-    so waiting for the whole clip costs next to nothing.
-    """
-    audio = run_step(PIPER, job.synth_command, job.text_input, STEP_TIMEOUT_S, run)
-    run_step(PLAYER_PROGRAM, job.player_command, audio, STEP_TIMEOUT_S, run)
+def synthesize(phrase: str, model: Path, run: Callable[..., subprocess.CompletedProcess]) -> bytes:
+    """Piper's raw audio for one phrase, for the speaker or a clip: nothing is written to disk."""
+    # The venv's own Python, not a `piper` on PATH: the service's PATH doesn't include .venv/bin,
+    # and Debian's apt package called "piper" is an unrelated gaming-mouse app.
+    command = [sys.executable, "-m", "piper", "--model", str(model), "--output-raw"]
+    # Piper reads the phrase from stdin, so it never ends up on a command line.
+    audio = run_step(PIPER, command, (phrase + "\n").encode("utf-8"), run)
+    return audio
 
 
 def wrap_wav(pcm: bytes, sample_rate: int) -> bytes:
@@ -233,13 +205,6 @@ def wrap_wav(pcm: bytes, sample_rate: int) -> bytes:
         clip.setframerate(sample_rate)
         clip.writeframes(pcm)
     wav = buffer.getvalue()
-    return wav
-
-
-def synthesize_clip(job: SpeechJob, sample_rate: int, run: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> bytes:
-    """The same Piper step as run_speech_job, wrapped into a WAV instead of played: nothing is written to disk."""
-    audio = run_step(PIPER, job.synth_command, job.text_input, STEP_TIMEOUT_S, run)
-    wav = wrap_wav(audio, sample_rate)
     return wav
 
 
@@ -290,14 +255,12 @@ class VoiceAnnouncer:
     def __init__(
         self,
         settings: VoiceSettings | None = None,
-        runner: Callable[[SpeechJob], None] = run_speech_job,
         find_program: Callable[[str], str | None] = shutil.which,
         piper_installed: Callable[[], bool] = is_piper_installed,
-        synthesizer: Callable[[SpeechJob, int], bytes] = synthesize_clip,
+        run: Callable[..., subprocess.CompletedProcess] = subprocess.run,
     ) -> None:
         self._settings = read_settings() if settings is None else settings
-        self._runner = runner
-        self._synthesizer = synthesizer
+        self._run = run
         self.problem = find_problem(self._settings, find_program, piper_installed)
         if self.problem is not None:
             logger.error("voice %r can't run, so it stays off: %s", self._settings.backend, self.problem)
@@ -431,15 +394,22 @@ class VoiceAnnouncer:
 
     def _render(self, phrase: str, sink: ClipSink) -> None:
         try:
-            sink(self._synthesizer(build_piper_job(phrase, self._settings.piper_model, self._sample_rate, None), self._sample_rate))
+            sink(wrap_wav(synthesize(phrase, self._settings.piper_model, self._run), self._sample_rate))
         except SpeechError as error:
             logger.error("voice couldn't make a clip: %s", error)
         except Exception:
             logger.exception("voice broke while making a clip, carrying on")
 
     def _speak(self, phrase: str) -> None:
+        """Makes the whole clip, then plays it.
+
+        Only one program runs at a time, so a stuck Piper or a stuck aplay is the only
+        process to kill, and the timeout kills it. A phrase is a second or two of audio,
+        so waiting for the whole clip costs next to nothing.
+        """
         try:
-            self._runner(build_piper_job(phrase, self._settings.piper_model, self._sample_rate, self._settings.audio_device))
+            audio = synthesize(phrase, self._settings.piper_model, self._run)
+            run_step(PLAYER_PROGRAM, build_player_command(self._settings.audio_device, self._sample_rate), audio, self._run)
         except SpeechError as error:
             logger.error("voice couldn't say a phrase: %s", error)
         except Exception:

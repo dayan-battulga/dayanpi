@@ -81,13 +81,6 @@ MOUSE_VETO_CASES = [
 ]
 HAND_CONFIDENCES = [0.93, 0.8, 0.79]
 NEAR_PHONES = [(150, 100, 170, 120), (161, 100, 180, 120), (160, 100, 180, 120), (60, 200, 79, 230), (400, 400, 420, 440), (285, 35, 300, 60)]
-SIGN_STEPS_RANDOM = 40
-SIGN_SEQUENCES = [
-    [("peace", 0.0), ("peace", 0.5), ("peace", 1.0), ("peace", 2.0)],
-    [("peace", 0.0), (None, 0.6), ("peace", 1.1)],
-    [("peace", 0.0), (None, 0.5), (None, 1.0), ("peace", 1.5), ("peace", 2.4), ("peace", 2.5)],
-    [("peace", 0.0), ("peace", 1.0), (None, 2.0), ("peace", 3.0), ("peace", 4.5), (None, 5.0), (None, 6.0), ("peace", 7.0), ("peace", 8.0)],
-]
 
 
 def write_float32(values) -> list[float]:
@@ -296,20 +289,6 @@ def describe_shapes(rng: np.random.Generator) -> dict:
     return section
 
 
-def describe_holds(rng: np.random.Generator) -> list[dict]:
-    sequences = list(SIGN_SEQUENCES)
-    for _ in range(5):
-        times = np.cumsum(rng.uniform(0.3, 1.4, SIGN_STEPS_RANDOM))
-        picks = rng.random(SIGN_STEPS_RANDOM) < 0.6
-        sequences.append([("peace" if pick else None, round(float(now), 3)) for pick, now in zip(picks, times)])
-    cases = []
-    for steps in sequences:
-        tracker = gestures.GestureTracker()
-        fired = [tracker.hold(gesture, now) for gesture, now in steps]
-        cases.append({"steps": [{"gesture": gesture, "now": now} for gesture, now in steps], "fired": fired})
-    return cases
-
-
 def build_fixture() -> dict:
     """Plain JSON values only, so a fresh build compares equal to the saved file."""
     rng = np.random.default_rng(SEED)
@@ -325,7 +304,6 @@ def build_fixture() -> dict:
         "phones_in_hand": describe_phones_in_hand(),
         "mouse_veto": describe_mouse_veto(),
         "shapes": describe_shapes(rng),
-        "holds": describe_holds(rng),
     }
     plain = json.loads(json.dumps(fixture))
     return plain

@@ -1,13 +1,15 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { DayPage } from "@/components/calendar/DayPage";
 import { riseDelay } from "@/components/shared/rise";
 import { PopDialog } from "@/components/ui/dialog";
+import { useFetched } from "@/hooks/useFetched";
 import { WEEKDAYS, buildMonthWeeks, formatCompactMinutes, formatDayKey, formatDayLabel, formatMonthLabel, readShade, shiftMonth } from "@/lib/calendar";
-import { fetchJson } from "@/lib/http";
+import type { Reply } from "@/lib/http";
 import type { MonthDays } from "@/lib/types";
 
 const MONTH_REFRESH_S = 300; // also how soon yesterday's page shows up after midnight
+const hasDays = (answer: Reply<MonthDays>) => answer.body?.days != null; // a failed refresh keeps the month that's showing
 
 interface CalendarCardProps {
   todayFocusSeconds: number | undefined;
@@ -18,22 +20,9 @@ export function CalendarCard({ todayFocusSeconds, now }: CalendarCardProps) {
   const today = formatDayKey(new Date(now * 1000));
   const thisMonth = today.slice(0, 7);
   const [month, setMonth] = useState(thisMonth);
-  const [monthDays, setMonthDays] = useState<MonthDays | null>(null);
+  const monthDays = useFetched<MonthDays>(month, `/api/days?month=${month}`, Math.floor(now / MONTH_REFRESH_S), hasDays)?.body;
   const [picked, setPicked] = useState<string | null>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const monthRefresh = Math.floor(now / MONTH_REFRESH_S);
-
-  useEffect(() => {
-    let current = true;
-    fetchJson<MonthDays>(`/api/days?month=${month}`).then((reply) => {
-      if (current && reply?.days != null) {
-        setMonthDays(reply);
-      }
-    });
-    return () => {
-      current = false;
-    };
-  }, [month, monthRefresh]);
 
   const shownDays = monthDays?.month === month ? monthDays.days : {};
   // Today's number comes from the live stream; the rest from the pages.

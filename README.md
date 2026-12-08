@@ -31,7 +31,7 @@ It's a personal project: it's built for me, plus up to three friends with their 
              ├─ app.py      → the sign-in check, the camera lock, routes, startup and shutdown
              ├─ auth/       → accounts, sign-ins, invites and Mac tokens (SQLite), the account routes
              ├─ hardware/   → collector (stats), camera (one thread owns the webcam), voice
-             ├─ vision/     → detector (people, phones, faces), hands, hand signs
+             ├─ vision/     → detector (people, phones), hands, hand signs
              ├─ focus/      → the focus state machine, its worker thread, the log tools
              └─ static/     → the dashboard, built from web/ (React); never edited by hand
 ```
@@ -91,12 +91,12 @@ The Python code is one package, `dayanpi/`, split by what it talks to. Everythin
 | `dayanpi/auth/` | `accounts.py` (the SQLite store for accounts, sign-ins, invites and Mac tokens, password hashing, the wrong-password wait) and `routes.py` (sign in and out, join, Settings, tokens, invites, accounts) |
 | `dayanpi/paths.py` | Where `static/`, `models/`, `data/` and `focus_check/` live, so no module counts parent folders |
 | `dayanpi/hardware/` | Things attached to the Pi: `collector.py` (stats), `camera.py` (one thread owns the webcam, many viewers), `voice.py` (the USB speaker), `llm.py` (a small model in Ollama on the Pi, only ever at 127.0.0.1) |
-| `dayanpi/vision/` | The models: `detector.py` (people, phones and faces), `hands.py` (hand joints), `gestures.py` (hand signs, like the peace sign that reads your to-dos) |
+| `dayanpi/vision/` | The models: `detector.py` (people and phones), `hands.py` (hand joints), `gestures.py` (hand signs, like the peace sign that reads your to-dos) |
 | `dayanpi/focus/` | `tracker.py` (readings → focused / phone / away, today's totals, the log), `worker.py` (the thread that scans a frame about once a second), `stats.py` (the day report), `check.py` (the guided detector check), `todos.py` (the to-do list and its time), `days.py` (one markdown page per finished day, for the calendar), `coach.py` (what the peace sign says) |
 | `dayanpi/utils/` | `threads.py`: the start/tick/stop base the worker and the peace sign's coach share |
 | `dayanpi/static/` | The built dashboard (`npm run build` in `web/` writes it); committed so the Pi needs no Node |
 | `web/` | The dashboard's source: React + TypeScript + Vite and one plain stylesheet, one folder per card in `src/components/`. See "Working on the dashboard" in the manual |
-| `models/` | The ONNX models: YOLO26 nano (objects), YuNet (faces), and MediaPipe palm and hand pose (hand signs) |
+| `models/` | The ONNX models: YOLO26 nano (objects), and MediaPipe palm and hand pose (hand signs) |
 | `mac_helper/` | The Mac-side helper that reports the front app to the Pi (see its README) |
 | `tests/` | Mac tests (pytest) |
 | `deploy/` | `dayanpi.service` (the systemd unit) and `dayanpi.env.example` (template for the env file: the first owner login, the camera lock) |

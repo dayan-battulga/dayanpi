@@ -11,7 +11,6 @@ The dashboard has a switch for it. The helper asks the Pi every 10 seconds (and 
 answer off every report too); while it's off, it doesn't look at the front app or any
 browser at all, and when it comes back on it sends the app in front right away.
 
-    python3 dayanpi_mac_helper.py --once      # print the app in front and quit
     python3 dayanpi_mac_helper.py --dry-run   # keep watching, only print what it would send
     python3 dayanpi_mac_helper.py             # the real thing (DAYANPI_USER + a Mac helper token in the Keychain)
 
@@ -94,7 +93,6 @@ MAX_SITE_LENGTH = 253
 SITE_PATTERN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$")
 USER_AGENT = "dayanpi-mac-helper"
 
-NO_APP_EXIT = 1
 SETUP_FAILED_EXIT = 2
 LOG_FORMAT = "%(asctime)s %(levelname)s %(message)s"
 LOG_DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -360,47 +358,33 @@ class PiClient:
     def load_token(self) -> None:
         self.token = read_keychain_token(self.run, self.user)
 
-    def build_request(self, app_name: str, site: str | None = None) -> urllib.request.Request:
-        request = urllib.request.Request(
-            self.app_url,
-            data=encode_app(app_name, site),
-            method="POST",
-            headers={"Content-Type": "application/json", "User-Agent": USER_AGENT},
-        )
-        self.add_token(request)
-        return request
-
-    def add_token(self, request: urllib.request.Request) -> None:
+    def ask(self, url: str, body: bytes | None = None) -> Reply:
+        """One request with the token: a POST of body, or a GET without one. After a 401 the Keychain is read again on
+        the next try, so fixing it there is enough."""
+        if self.token is None:
+            self.load_token()
+        headers = {"User-Agent": USER_AGENT} | ({} if body is None else {"Content-Type": "application/json"})
+        request = urllib.request.Request(url, data=body, headers=headers)
         # urllib copies ordinary headers onto a redirect, even to another host; this one stays behind.
         request.add_unredirected_header("Authorization", f"Bearer {self.token}")
+        reply = self.send(request, HTTP_TIMEOUT_S)
+        if reply.status == HTTPStatus.UNAUTHORIZED:
+            self.token = None
+        return reply
 
     def read_tracking(self) -> bool | None:
         """GET the dashboard's switch: True or False, or None when the Pi can't say (out of reach, bad token)."""
-        status = 0
-        enabled = None
         try:
-            if self.token is None:
-                self.load_token()
-            request = urllib.request.Request(self.tracking_url, method="GET", headers={"User-Agent": USER_AGENT})
-            self.add_token(request)
-            reply = self.send(request, HTTP_TIMEOUT_S)
-            status = reply.status
-            enabled = read_enabled(reply.body) if 200 <= status < 300 else None
+            reply = self.ask(self.tracking_url)
+            enabled = read_enabled(reply.body) if 200 <= reply.status < 300 else None
         except (SetupError, OSError, http.client.HTTPException):
             enabled = None
-        if status == HTTPStatus.UNAUTHORIZED:
-            self.token = None
         return enabled
 
     def send_app(self, app_name: str, site: str | None = None) -> SendResult:
-        """One POST. After a 401 the Keychain is read again on the next try, so fixing it there is enough."""
-        status = 0
         try:
-            if self.token is None:
-                self.load_token()
-            reply = self.send(self.build_request(app_name, site), HTTP_TIMEOUT_S)
-            status = reply.status
-            result = describe_status(status, self.user)
+            reply = self.ask(self.app_url, encode_app(app_name, site))
+            result = describe_status(reply.status, self.user)
             result.enabled = read_enabled(reply.body) if result.delivered else None
         except SetupError as error:
             result = SendResult(delivered=False, problem=str(error))
@@ -409,8 +393,6 @@ class PiClient:
                 delivered=False,
                 problem=f"can't reach the Pi ({error}). Is Tailscale connected and the dayanpi service running?",
             )
-        if status == HTTPStatus.UNAUTHORIZED:
-            self.token = None
         return result
 
 
@@ -529,18 +511,6 @@ def watch_front_app(tools: HelperTools, reporter: AppReporter, switch: TrackingS
         tools.sleep(max(0.0, interval - (tools.clock() - started)))
 
 
-def show_front_app(run: CommandRunner) -> int:
-    """--once: print the app in front right now. No network, no login."""
-    detection = detect_front_app(run)
-    exit_code = 0
-    if detection.app_name is None:
-        print(f"Couldn't tell which app is in front. {detection.problem}", file=sys.stderr)
-        exit_code = NO_APP_EXIT
-    else:
-        print(detection.app_name)
-    return exit_code
-
-
 def run_dry_run(tools: HelperTools) -> None:
     app_url = read_app_url()
     logger.info("dry run: nothing gets sent. Switch apps to see what would go to the Pi (Ctrl+C stops).")
@@ -572,9 +542,7 @@ def run_for_real(tools: HelperTools) -> None:
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Tell the dayanpi dashboard which Mac app is in front.")
-    mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--once", action="store_true", help="print the app in front and quit (no network, no login)")
-    mode.add_argument("--dry-run", action="store_true", help="keep watching, but only print what it would send")
+    parser.add_argument("--dry-run", action="store_true", help="keep watching, but only print what it would send")
     args = parser.parse_args(argv)
     return args
 
@@ -585,9 +553,7 @@ def main(argv: list[str] | None = None, tools: HelperTools | None = None) -> int
     logging.basicConfig(level=logging.INFO, format=LOG_FORMAT, datefmt=LOG_DATE_FORMAT)
     exit_code = 0
     try:
-        if args.once:
-            exit_code = show_front_app(helper_tools.run)
-        elif args.dry_run:
+        if args.dry_run:
             run_dry_run(helper_tools)
         else:
             run_for_real(helper_tools)

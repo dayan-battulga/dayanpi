@@ -10,9 +10,6 @@ export interface Reply<T> {
   retryAfterS: number | null; // a 429's Retry-After: how long the sign-in's wait has left
 }
 
-// These two answer 401 for a wrong password or a bad invite, not for a missing session.
-const SIGN_IN_PATHS = new Set(["/api/login", "/api/join"]);
-
 // "next" can only send you somewhere on this site. Checking the raw string isn't enough: the URL parser drops
 // tabs and newlines and reads \ as /, so "/\t/evil.example" becomes //evil.example. Resolve it the way the
 // browser will and keep it only when it stays on this origin. The path it hands back is checked too: "/.//evil.example"
@@ -65,7 +62,8 @@ export async function request<T>(method: Method, path: string, body?: object): P
       detail: response.ok ? null : readDetail(parsed),
       retryAfterS: Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : null,
     };
-    if (response.status === 401 && !SIGN_IN_PATHS.has(path)) {
+    // The sign-in's 401 is a wrong password, not a missing session.
+    if (response.status === 401 && path !== "/api/login") {
       sendToLogin();
     }
   } catch {

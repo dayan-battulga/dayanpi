@@ -6,9 +6,11 @@ from dayanpi.focus.days import (
     GoalSetting,
     count_app_seconds,
     count_overlap_seconds,
+    build_day_numbers,
     build_day_page,
     find_finished_todos,
     find_seconds_until_midnight,
+    list_counted_samples,
     read_month,
     read_page_totals,
     write_missing_pages,
@@ -76,6 +78,22 @@ youtube_minutes: 0
 
 def test_a_sample_day_page():
     assert build_day_page(SAMPLE_DAY, DAY) == SAMPLE_PAGE
+
+
+def test_the_day_dialog_gets_the_same_day_as_numbers():
+    browsing = [line(9, 0, "state", state="working"), line(9, 0, "sample", state="working", app="Chrome", site="youtube.com"), line(9, 1, "sample", state="working", app="Code", site=None)]
+    assert build_day_numbers(SAMPLE_DAY, DAY, goal_minutes=240) == {
+        "logged": True,
+        "focus_seconds": 8400,
+        "phone_seconds": 600,
+        "away_seconds": 1800,
+        "goal_minutes": 240,
+        "paused_seconds": 0,
+        "todos": [{"text": "finish the report", "seconds": 4320}, {"text": "reply to emails", "seconds": 600}],
+        "apps": [],
+    }
+    assert build_day_numbers(browsing, DAY)["apps"] == [{"app": "Chrome", "seconds": 30, "youtube_seconds": 30}, {"app": "Code", "seconds": 30, "youtube_seconds": 0}]
+    assert (build_day_numbers([], DAY)["logged"], build_day_numbers([], DAY)["goal_minutes"]) == (False, None)
 
 
 def test_a_day_with_no_todos_says_none():
@@ -231,7 +249,7 @@ def test_an_old_log_without_tracking_lines_counts_as_on():
 
 
 def count(lines: list[dict]) -> dict[str, tuple[float, float, bool]]:
-    counted = count_app_seconds(lines, DAY)
+    counted = count_app_seconds(list_counted_samples(lines, DAY))
     return {app: (seconds.total, seconds.youtube, seconds.has_site) for app, seconds in counted.items()}
 
 
