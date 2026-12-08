@@ -107,7 +107,6 @@
           }
         ]
       },
-      "gesture": null,
       "spoken": null,
       "sharing": {
         "focus": true,
@@ -290,8 +289,7 @@
           "name": "Late night",
           "talking": false
         }
-      ],
-      "seats_per_room": 6
+      ]
     }
   },
   "routes": {

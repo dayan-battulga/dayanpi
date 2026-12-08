@@ -121,7 +121,6 @@ class FocusWorker(LoopThread):
         self.hand_failures = 0
         self.checks = 0
         self.last_update: FocusUpdate | None = None
-        self.last_gesture: dict | None = None  # {"name", "at"} of the last hand sign that fired
         self.last_overlay: dict | None = None
         self.last_side_overlay: dict | None = None
 
@@ -210,7 +209,6 @@ class FocusWorker(LoopThread):
         sign = None if reading is None else read_sign(reading.hands)
         gesture = self.signs.hold(sign, now)
         if gesture is not None:
-            self.last_gesture = {"name": gesture, "at": round(now, 3)}
             logger.info("gesture: %s", gesture)
             if self._on_gesture is not None:
                 try:

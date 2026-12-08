@@ -12,7 +12,6 @@ import { findCameraMode } from "@/components/track/cameraTracker";
 import { Toaster } from "@/components/ui/toaster";
 import { type Camera, useCamera } from "@/hooks/useCamera";
 import { useCommands, useShortcuts } from "@/hooks/useCommands";
-import { useGestureToast } from "@/hooks/useGestureToast";
 import { usePeaceVoice } from "@/hooks/usePeaceVoice";
 import { type MacTracking, useMacTracking } from "@/hooks/useMacTracking";
 import { useMe } from "@/hooks/useMe";
@@ -86,7 +85,6 @@ export function Frame() {
   const setPaletteOpen = useCallback((open: boolean) => setPalette({ open, used: true }), []);
   const togglePalette = useCallback(() => setPalette((current) => ({ open: !current.open, used: true })), []);
   useShortcuts(commands, togglePalette);
-  useGestureToast(snapshot?.focus?.gesture);
   useNudgeToast(snapshot?.focus?.spoken);
   const lampColor = snapshot?.focus?.sharing?.lamp ?? "teal";
   const lampState = useTabIcon(snapshot?.focus?.state, lampColor);

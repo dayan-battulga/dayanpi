@@ -111,7 +111,7 @@ These come straight from the mockups. The CSS ones go in dashboard.css once and 
 | --- | --- | --- | --- | --- |
 | rise | page and card entrances | from opacity 0, `translateY(10px)`, `blur(4px)`; 0.5–0.7 s ease, staggered | one CSS keyframe with `--rise-y` and `--rise-blur`: 12 px over 0.8 s on Login and Join, 8 px / 3 px over 0.45 s on Settings and Pi | Desk, Room |
 | lamp | the glow around seats and big avatars, in the person's state color (`--lamp`) | a breathing glow; 6 s focused, 2.4 s on the phone, none when away or offline (built as a resting box-shadow plus a ::before glow that fades in and out, so nothing repaints) | CSS | Room (seats), RoomPhone (the smaller one) |
-| breathe | live status dots | a ring growing to 6–8 px and fading, 2.4 s | CSS | Room, Login, Track, Sign |
+| breathe | live status dots | a ring growing to 6–8 px and fading, 2.4 s | CSS | Room, Login, Sign |
 | shine | the live end of the timeline | `translateX(-100%)` to `100%`, 2.6 s ease, looping | CSS (already in dashboard.css) | Desk |
 | blink | the dot in "Working" | opacity 0.35 at the middle, 1.6 s | CSS | Desk |
 | bar | sound bars in the peace-sign pill | `scaleY` 0.3 ↔ 1, 0.9 s, delays 0, -0.15, -0.3, -0.6 s | CSS | Desk, Room |
@@ -180,7 +180,6 @@ The small moments (lamps, ripple, confetti, sound bars) are copied from the mock
 | Pi | `/pi` | the owner, from Tailscale | R7 |
 | Login, Join | `/login`, `/join/:code` | anyone | R8 (the pages come from study room step 2) |
 | Settings | `/settings` | everyone | R8, plus more sections in study room steps 4–7 |
-| Track | `/track` | friends | study room step 4 |
 | Room, RoomPhone | `/` | everyone | study room step 6. Until then `/` goes to `/me` |
 | SeatsInfo | the seats in the Room | everyone | study room step 6. For the seats, SeatsInfo wins over Room |
 | SideRail, BottomBar | on Desk, Pi and Settings | everyone | study room step 6 |

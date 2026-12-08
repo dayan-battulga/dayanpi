@@ -289,10 +289,7 @@ def test_callouts_reach_the_voice(monkeypatch):
     desk = use_owner_desk(monkeypatch)
     said = []
     monkeypatch.setattr(app.voice, "say", lambda text: said.append(text) or True)
-    update = focus.FocusUpdate(
-        state="phone",
-        callouts=[focus.Callout("instant_pickup", "Already?"), focus.Callout("quiet", "Only for the log.", speak=False)],
-    )
+    update = focus.FocusUpdate(state="phone", callouts=[focus.Callout("instant_pickup", "Already?")])
     app.handle_focus_update(desk, update, time.time())
     assert said == ["Already?"]
 
@@ -390,20 +387,6 @@ def test_the_coach_only_writes_ahead_with_a_model_set():
     with TestClient(app.app):
         assert app.llm is None, "DAYANPI_LLM_MODEL isn't set in the tests"
         assert app.coach_writer is None
-
-
-def test_focus_status_carries_the_last_gesture_and_its_age(monkeypatch):
-    class FakeScanner:
-        def scan(self, image):
-            raise AssertionError("no frames here")
-
-    monkeypatch.setattr(focus_worker, "build_scanner", lambda: FakeScanner())
-    with open_client() as client:
-        assert client.get("/api/focus").json()["gesture"] is None
-        app.worker.last_gesture = {"name": "peace", "at": time.time() - 2.0}
-        gesture = client.get("/api/focus").json()["gesture"]
-    assert gesture["name"] == "peace"
-    assert 1.5 <= gesture["age_s"] <= 3.0
 
 
 def test_todo_routes_add_edit_check_current_and_delete():
@@ -1870,26 +1853,6 @@ def test_the_access_log_leaves_out_what_comes_every_second():
 # Everyone's own desk (study room step 3).
 
 
-def test_the_first_start_moves_my_data_into_my_folder_and_the_desk_reads_it(caplog):
-    from dayanpi.focus.todos import TodoList
-    from dayanpi.focus.tracker import FocusLog
-
-    data = app.desks.data_dir
-    TodoList(data / "todos.json", FocusLog(data / "focus_log")).add("from before the move", time.time())
-    before = {path.relative_to(data).as_posix(): path.read_bytes() for path in data.rglob("*") if path.is_file() and path.name != "accounts.db"}
-    with caplog.at_level(logging.INFO, logger="dayanpi"):
-        with open_client() as client:
-            listed = client.get("/api/todos").json()
-    folder = data / "users" / find_owner().username
-    after = {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
-    assert after == before, "the same files, byte for byte"
-    assert not (data / "todos.json").exists() and not (data / "focus_log").exists()
-    assert [item["text"] for item in listed["open"]] == ["from before the move"]
-    assert [record.getMessage() for record in caplog.records if record.getMessage().startswith("moved ")] == [
-        f"moved focus_log, todos.json from {data} into {folder}"
-    ]
-
-
 def test_every_desk_route_answers_with_your_own_desk_and_never_mine():
     from dayanpi.focus.tracker import format_day
 
@@ -1968,7 +1931,7 @@ def test_a_members_desk_waits_for_a_browsers_camera_and_gets_none_of_mine():
     with open_client("member") as member:
         app.owner_desk.last_spoken = {"text": "my peace sign", "at": time.time()}
         status = member.get("/api/focus").json()
-    camera_parts = {key: status[key] for key in ("enabled", "side_camera", "side_camera_running", "overlay", "side_overlay", "gesture", "spoken", "voice", "camera_access")}
+    camera_parts = {key: status[key] for key in ("enabled", "side_camera", "side_camera_running", "overlay", "side_overlay", "spoken", "voice", "camera_access")}
     voice = {"enabled": app.voice.enabled, "backend": app.voice.backend, "problem": None}
     assert camera_parts == {**app.NO_CAMERA, "enabled": True, "spoken": None, "voice": voice, "camera_access": "owner_only"}
     assert (status["camera_source"], status["camera_paused"]) == ("browser", False)
@@ -2102,9 +2065,8 @@ def test_a_peace_sign_from_the_browser_is_on_their_desk_and_their_pill_only(monk
     gestures = [line for line in theirs.log.read_day(format_day(time.time())) if line["event"] == "gesture"]
     mine_logged = [line for line in app.owner_desk.log.read_day(format_day(time.time())) if line["event"] == "gesture"]
     assert [line["name"] for line in gestures] == ["peace"] and mine_logged == []
-    assert status["gesture"]["name"] == "peace"
     assert "read chapter 3" in status["spoken"]["text"] and status["spoken"]["speaking"] is False
-    assert (mine["gesture"], mine["spoken"], said) == (None, None, [])
+    assert (mine["spoken"], said) == (None, [])
 
 
 def make_clip_voice(tmp_path):
@@ -2460,7 +2422,7 @@ def test_sitting_down_takes_one_of_six_seats_and_leaving_frees_it(monkeypatch, c
     room = make_room(monkeypatch, time.time())
     assert {seat["username"]: seat["room"] for seat in room["seats"]} == {owner.username: None, "sam": 3}, "a POST from the page is here"
     assert [(entry["id"], entry["name"]) for entry in room["rooms"]] == [(1, "Library"), (2, "Café"), (3, "Studio"), (4, "Late night")]
-    assert room["seats_per_room"] == 6 and not any(entry["talking"] for entry in room["rooms"])
+    assert not any(entry["talking"] for entry in room["rooms"])
 
     for index in range(app.ROOM_SEATS - 1):
         neighbor = app.desks.open(f"n{index}", time.time())
@@ -2586,7 +2548,7 @@ def test_a_browser_sends_a_picture_only_while_sharing_video_and_at_the_desk(tmp_
     assert read_with_picture(client, picture)["send_picture"] is False, "video starts off"
     assert desk.picture is None, "the Pi drops a picture nobody asked for"
     client.post("/api/sharing", json={"video": True})
-    desk.browser._tokens = 2  # the reading bucket allows two at once; the test sends more than one second's worth
+    desk.browser._allowance._tokens = 2  # the reading bucket allows two at once; the test sends more than one second's worth
     reply = read_with_picture(client, picture)
     assert (reply["state"], reply["send_picture"]) == ("working", True)
     assert desk.picture is not None and desk.picture["jpeg"] == make_jpeg()
@@ -2613,7 +2575,7 @@ def test_hiding_video_drops_the_picture_at_once_and_refuses_the_next(monkeypatch
     client.post("/api/sharing", json={"video": False})
     assert desk.picture is None, "hidden means gone, not in 3 seconds"
     assert owner.get("/api/people/sam/picture").status_code == 404
-    desk.browser._tokens = 2
+    desk.browser._allowance._tokens = 2
     assert read_with_picture(client, as_base64(make_jpeg()))["send_picture"] is False
     assert desk.picture is None, "one that still arrives is dropped"
 
@@ -2653,11 +2615,11 @@ def test_a_640_by_360_picture_is_kept_and_a_bigger_one_is_dropped():
     desk.sharing.update({"video": True})
     client = let_in(stranger(), sam)
     read_with_picture(client, as_base64(make_jpeg()))
-    desk.browser._tokens = 2
+    desk.browser._allowance._tokens = 2
     assert read_with_picture(client, as_base64(make_jpeg()))["state"] == "working", "a picture is only kept at the desk"
     kept = []
     for size in [(640, 360), (641, 360), (640, 361), (320, 180)]:
-        desk.browser._tokens = 2
+        desk.browser._allowance._tokens = 2
         reply = read_with_picture(client, as_base64(make_jpeg(*size)))
         kept.append(desk.picture is not None and desk.picture["jpeg"] == make_jpeg(*size))
         assert reply["seconds_in_state"] is not None, "the reading counts either way"
@@ -2680,7 +2642,7 @@ def test_anything_but_a_small_jpeg_is_dropped_and_the_reading_still_counts(sent)
     desk = desk_of(sam)
     desk.sharing.update({"video": True})
     client = let_in(stranger(), sam)
-    desk.browser._tokens = 2
+    desk.browser._allowance._tokens = 2
     reply = read_with_picture(client, sent)
     assert reply["seconds_in_state"] is not None
     assert desk.picture is None
@@ -2733,7 +2695,7 @@ def test_pictures_never_touch_the_disk(tmp_path, monkeypatch):
     read_with_picture(client, as_base64(make_jpeg()), person=0.9)
     read_with_picture(client, as_base64(make_jpeg()), person=0.9)  # working now, so the log has its state line
     before = list_files(tmp_path)
-    desk.browser._tokens = 2
+    desk.browser._allowance._tokens = 2
     picture = make_jpeg(320, 180)
     read_with_picture(client, as_base64(picture))
     put_on_the_phone(monkeypatch, desk)
@@ -2758,7 +2720,7 @@ def test_my_tile_is_off_until_i_turn_video_on(monkeypatch):
 
     shrunk = cv2.imdecode(np.frombuffer(mine.picture["jpeg"], dtype=np.uint8), cv2.IMREAD_COLOR)
     assert shrunk.shape[:2] == (360, 640), "the seat's size, cut to 16:9 on the Pi"
-    mine.camera_source.set("browser")
+    mine.camera_source.update({"source": "browser"})
     mine.picture = None
     app.take_owner_picture(time.time())
     assert mine.picture is None, "on the browser's camera, the browser sends it instead"

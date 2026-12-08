@@ -1,6 +1,5 @@
 import { useEffect, useState, type SyntheticEvent } from "react";
-import { useOverlayBoxes } from "@/hooks/useOverlayBoxes";
-import { isOverlayFresh } from "@/lib/boxes";
+import { isOverlayFresh, placeBox, rankBoxes } from "@/lib/boxes";
 import type { Overlay } from "@/lib/types";
 
 type FeedState = "off" | "connecting" | "live" | "retrying";
@@ -25,8 +24,8 @@ interface FeedProps {
 export function Feed({ name, src, alt, overlay, cameraOk, wanted, hidden, onRatio }: FeedProps) {
   const [state, setState] = useState<FeedState>("off");
   const [stamp, setStamp] = useState(0);
-  const boxes = useOverlayBoxes(overlay, cameraOk);
   const fresh = isOverlayFresh(overlay, cameraOk);
+  const boxes = fresh && overlay != null ? rankBoxes(overlay.boxes) : [];
   const frameWidth = overlay?.frame_width;
   const frameHeight = overlay?.frame_height;
 
@@ -65,15 +64,14 @@ export function Feed({ name, src, alt, overlay, cameraOk, wanted, hidden, onRati
     <div className={state === "live" ? "cam-picture is-live" : "cam-picture"} hidden={hidden}>
       <img alt={alt} width="640" height="480" src={wanted ? `${src}?t=${stamp}` : BLANK_IMAGE} onLoad={handleLoad} onError={handleError} />
       <div className="overlay" aria-hidden="true">
-        {boxes.map((box) => (
-          <div
-            key={box.renderKey}
-            className={["box", `is-${box.kind}`, box.placed.labelInside && "label-inside", box.leaving && "is-leaving"].filter(Boolean).join(" ")}
-            style={{ left: box.placed.left, top: box.placed.top, width: box.placed.width, height: box.placed.height }}
-          >
-            <span className="box-label">{box.placed.text}</span>
-          </div>
-        ))}
+        {boxes.map(({ key, box }) => {
+          const placed = placeBox(box);
+          return (
+            <div key={key} className={["box", `is-${box.kind}`, placed.labelInside && "label-inside"].filter(Boolean).join(" ")} style={{ left: placed.left, top: placed.top, width: placed.width, height: placed.height }}>
+              <span className="box-label">{placed.text}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

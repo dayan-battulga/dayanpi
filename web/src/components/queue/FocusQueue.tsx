@@ -23,8 +23,6 @@ import {
 } from "@/lib/focusQueue";
 import type { FocusQueue, QueueFinished, TodoItem } from "@/lib/types";
 
-export { QueueIcon };
-
 const SETUP_C = 2 * Math.PI * 24;
 const DONE_MS = 1450; // how long Done's closing dial stays before the break or the summary
 const RISE_S = 0.5; // .queue-rise
@@ -120,13 +118,12 @@ interface QueueSetupProps {
   control: QueueControl;
   now: number;
   onCancel: () => void;
-  onStarted: () => void;
 }
 
 // Step one: a time for every to-do, typed or picked, with a break pill between each two, and a little ring of the
 // evening that rebalances as times go in. Start unlocks, with one glow, once they all have one. Each task's dots drag it
 // anywhere in the queue, whatever its priority: the queue keeps that order as its own (the notepad keeps its own).
-function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProps) {
+function QueueSetup({ order, control, now, onCancel }: QueueSetupProps) {
   const { draft, planOf } = useTimeDrafts();
   const byId = new Map(order.map((item) => [item.id, item]));
   const drag = useDragOrder(order.map((item) => item.id), (ids) => void control.act({ action: "order", order: ids }));
@@ -136,11 +133,7 @@ function QueueSetup({ order, control, now, onCancel, onStarted }: QueueSetupProp
   const missing = plans.filter((minutes) => minutes === 0).length;
   const ready = tasks.length > 0 && missing === 0;
   const minutes = tasks.reduce((sum, item, index) => sum + plans[index] + (index > 0 ? readBreak(item) : 0), 0);
-  const start = async () => {
-    if (await control.act({ action: "start", id: tasks[0].id })) {
-      onStarted();
-    }
-  };
+  const start = () => void control.act({ action: "start", id: tasks[0].id });
   return (
     <>
       <QueueSub left="Setting up" right={`${tasks.length - missing} of ${tasks.length} set`} ready={ready} />
@@ -594,7 +587,7 @@ export function QueueContents({ control, order, now, setup, motion = null }: Que
   } else if (queue.phase === "done") {
     view = <QueueSummary queue={queue} onNew={() => void close().then(() => setSettingUp(true))} onClose={() => void close()} />;
   } else if (settingUp) {
-    view = <QueueSetup order={order} control={control} now={now} onCancel={() => setSettingUp(false)} onStarted={() => setSettingUp(false)} />;
+    view = <QueueSetup order={order} control={control} now={now} onCancel={() => setSettingUp(false)} />;
   }
   return (
     <div className="queue" data-phase={queue.phase} data-leaving={motion === "leave" || undefined}>

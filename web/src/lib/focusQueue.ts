@@ -63,7 +63,6 @@ export interface QueuePlan {
   running: TodoItem | null; // the task on the stopwatch (null on a break, in setup and after)
   rest: TodoItem[]; // everything after it: during a break, the first is next
   endsAt: number | null; // "All done around", in epoch seconds; null when there's nothing left to time
-  untimed: number; // how many of what's left have no time yet, so they're not in endsAt
   slipMinutes: number; // how long the queue's tasks ran over their times so far
 }
 
@@ -83,7 +82,6 @@ export function planQueue(queue: FocusQueue, order: TodoItem[], elapsed: number,
     running,
     rest,
     endsAt: left.length > 0 ? now + (runningLeft + breakLeft + after) * 60 : null,
-    untimed: left.filter((item) => readPlan(item) === 0).length,
     slipMinutes: Math.round((overNow + overBefore) / 60),
   };
   return plan;

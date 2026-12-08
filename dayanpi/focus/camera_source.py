@@ -34,7 +34,3 @@ class CameraSourceSetting(JsonSetting):
     @property
     def pi_camera(self) -> str:
         return self.read()["pi_camera"]
-
-    def set(self, source: str) -> bool:
-        """Returns whether it changed."""
-        return self.update({"source": source})

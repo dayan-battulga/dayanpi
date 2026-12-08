@@ -98,7 +98,6 @@
           }
         ]
       },
-      "gesture": null,
       "spoken": null,
       "sharing": {
         "focus": true,
@@ -232,8 +231,7 @@
           "name": "Late night",
           "talking": false
         }
-      ],
-      "seats_per_room": 6
+      ]
     }
   },
   "routes": {
@@ -322,7 +320,6 @@
           }
         ]
       },
-      "gesture": null,
       "segments": [
         {
           "state": "working",
@@ -627,7 +624,6 @@
         "video",
         "history"
       ],
-      "hidden": false,
       "lamp": "teal",
       "focus_seconds": 6480,
       "todos": {
@@ -767,7 +763,6 @@
         "todos",
         "history"
       ],
-      "hidden": false,
       "lamp": "teal",
       "todos": {
         "current": "Flashcards, unit 4",

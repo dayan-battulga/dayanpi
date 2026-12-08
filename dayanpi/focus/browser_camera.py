@@ -10,6 +10,7 @@ import threading
 from dataclasses import dataclass
 
 from dayanpi.focus.tracker import FocusTracker, FocusUpdate
+from dayanpi.utils.limits import TokenBucket
 from dayanpi.vision.detector import Box, Detection, FrameReading
 from dayanpi.vision.gestures import GestureTracker
 
@@ -50,25 +51,20 @@ class BrowserCamera:
     def __init__(self, tracker: FocusTracker) -> None:
         self._tracker = tracker
         self._lock = threading.Lock()
-        self._tokens = READING_BURST
-        self._tokens_at: float | None = None
+        self._allowance = TokenBucket(READINGS_PER_S, READING_BURST)
         self.signs = GestureTracker()
         self.last_reading_at: float | None = None
         self.paused = False
-        self.last_gesture: dict | None = None  # {"name", "at"} of the last hand sign that fired
 
     def take(self, check: BrowserCheck, now: float) -> BrowserUpdate | None:
         """None when it came too soon after the ones before, which the route refuses. A reading ends a pause."""
         with self._lock:
             taken = None
-            if self._spend_token(now):
+            if self._allowance.take(now) == 0:
                 self.paused = False
                 self.last_reading_at = now
                 update = self._tracker.update(build_reading(check), now)
-                gesture = self.signs.hold(check.sign, now)
-                if gesture is not None:
-                    self.last_gesture = {"name": gesture, "at": round(now, 3)}
-                taken = BrowserUpdate(update, gesture)
+                taken = BrowserUpdate(update, self.signs.hold(check.sign, now))
         return taken
 
     def tick(self, now: float) -> FocusUpdate | None:
@@ -86,12 +82,3 @@ class BrowserCamera:
             self.paused = True
             update = self._tracker.stop_seeing(now)
         return update
-
-    def _spend_token(self, now: float) -> bool:
-        waited = 0.0 if self._tokens_at is None else max(0.0, now - self._tokens_at)
-        self._tokens = min(READING_BURST, self._tokens + waited * READINGS_PER_S)
-        self._tokens_at = now
-        allowed = self._tokens >= 1.0
-        if allowed:
-            self._tokens -= 1.0
-        return allowed

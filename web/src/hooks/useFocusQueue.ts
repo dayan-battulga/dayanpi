@@ -22,7 +22,7 @@ export interface QueueControl {
   queue: FocusQueue;
   todos: Todos;
   elapsed: number; // the stopwatch now, in seconds
-  act: (action: QueueAction) => Promise<boolean>; // false when the Pi didn't take it
+  act: (action: QueueAction) => Promise<void>;
   setTimes: (id: string, change: Pick<TodoChange, "plan_minutes" | "break_minutes">) => void;
 }
 
@@ -47,8 +47,7 @@ export function useFocusQueue(focus: FocusStatus | undefined, now: number, recei
       const body = (await request<QueueView>("POST", "/api/queue", action)).body;
       return body == null ? null : { queue: { ...OFF_QUEUE, ...body.queue }, queueAt: Date.now() / 1000, todos: body.todos };
     };
-    const replied = await send(guess, ask, "Couldn't do that. Try again in a moment.");
-    return replied != null;
+    await send(guess, ask, "Couldn't do that. Try again in a moment.");
   };
   const setTimes = (id: string, change: Pick<TodoChange, "plan_minutes" | "break_minutes">) => {
     const ask = async () => {

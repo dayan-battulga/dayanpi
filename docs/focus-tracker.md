@@ -282,7 +282,7 @@ There are four rooms, **Library**, **Café**, **Studio** and **Late night**, wit
 - **Renaming them (owner).** Settings → **Rooms and people** → **Rooms**: type a new name in a room's box and click away (or press Enter). Up to 32 characters. Everyone sees it within a second.
 - **What stays in your room.** The seats, the faces up top, the sidebar and bottom bar, talking, smooth video, nudges and your desk sign are all just your room. Their desk pages still work for anyone (`/people/<name>`), with only what they share, as before.
 
-For changing it: `dayanpi/focus/rooms.py` has the four rooms and their names (`data/rooms.json`, renamed through owner-only `PATCH /api/rooms/<id> {"name"}`), `desks.seat_desks` decides who holds a seat every second, and `POST /api/room/sit {"room": 1-4}` / `POST /api/room/leave {}` move you (sitting down in a full room is a 409). Every seat in the stream says its `room` (null when they hold no seat), and the stream's `room` has `rooms` (each with `id`, `name`, `talking`) and `seats_per_room`.
+For changing it: `dayanpi/focus/rooms.py` has the four rooms and their names (`data/rooms.json`, renamed through owner-only `PATCH /api/rooms/<id> {"name"}`), `desks.seat_desks` decides who holds a seat every second, and `POST /api/room/sit {"room": 1-4}` / `POST /api/room/leave {}` move you (sitting down in a full room is a 409). Every seat in the stream says its `room` (null when they hold no seat), and the stream's `room` has `rooms` (each with `id`, `name`, `talking`).
 
 ### What each person shares
 
@@ -534,7 +534,7 @@ grep '"gesture"' data/users/$ME/focus_log/$(date +%F).jsonl
 
 ### Adding a sign
 
-Three lines. A finger rule in `HAND_SIGNS` in `dayanpi/vision/gestures.py` (which fingers have to be open or folded; leave a finger out to ignore it), a hold time in `HOLD_SECONDS` in the same file, and what it does in `SIGN_ACTIONS` in `dayanpi/app.py`. The page shows a new sign in a toast with its name (`web/src/hooks/useGestureToast.ts`); peace is the one that gets the pill instead.
+Three lines. A finger rule in `HAND_SIGNS` in `dayanpi/vision/gestures.py` (which fingers have to be open or folded; leave a finger out to ignore it), a hold time in `HOLD_SECONDS` in the same file, and what it does in `SIGN_ACTIONS` in `dayanpi/app.py`. Peace shows what it says in the pill under the top bar. A new sign that should show on the page needs its own toast or pill there.
 
 ### Tuning
 

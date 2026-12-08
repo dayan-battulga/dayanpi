@@ -94,7 +94,6 @@
           }
         ]
       },
-      "gesture": null,
       "spoken": null,
       "sharing": {
         "focus": true,
@@ -173,8 +172,7 @@
           "name": "Late night",
           "talking": false
         }
-      ],
-      "seats_per_room": 6
+      ]
     }
   },
   "routes": {
@@ -280,7 +278,6 @@
           "apps",
           "history"
         ],
-        "hidden": false,
         "lamp": "teal",
         "focus_seconds": 11538,
         "todos": {

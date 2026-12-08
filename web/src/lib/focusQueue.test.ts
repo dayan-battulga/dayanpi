@@ -35,7 +35,6 @@ describe("planQueue", () => {
   it("in setup, adds every time and every break but the first", () => {
     const plan = planQueue(OFF_QUEUE, [task("a", 30), task("b", 45, 10), task("c", 15)], 0, NOW);
     expect(plan.endsAt).toBe(NOW + (30 + 10 + 45 + 5 + 15) * 60);
-    expect(plan.untimed).toBe(0);
   });
 
   it("while a task runs: what's left of it, then each task after with its break, and running over pushes the end later", () => {
@@ -49,7 +48,7 @@ describe("planQueue", () => {
     expect(over.rest.map((item) => item.id)).toEqual(["b"]);
   });
 
-  it("counts what earlier tasks ran over, and leaves untimed ones out of the end with a count", () => {
+  it("counts what earlier tasks ran over, and leaves untimed ones out of the end", () => {
     const queue: FocusQueue = {
       ...OFF_QUEUE,
       phase: "task",
@@ -58,7 +57,6 @@ describe("planQueue", () => {
     };
     const plan = planQueue(queue, [task("b", 45), task("new", 0, 5)], 60, NOW);
     expect(plan.slipMinutes).toBe(11);
-    expect(plan.untimed).toBe(1);
     expect(plan.endsAt).toBe(NOW + (44 + 5) * 60);
   });
 

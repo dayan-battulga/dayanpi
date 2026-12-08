@@ -13,7 +13,7 @@ export function Toaster() {
       offset={{ top: 32, right: "calc(32px + var(--rail-width, 0px))", bottom: 32, left: 32 }}
       visibleToasts={1}
       duration={TOAST_S * 1000}
-      toastOptions={{ unstyled: true, className: "toast", classNames: { actionButton: "toast-action" } }}
+      toastOptions={{ unstyled: true, className: "toast" }}
     />
   );
 }

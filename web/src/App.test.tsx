@@ -229,31 +229,13 @@ function readToasts() {
   return toasts;
 }
 
-it("puts each hand sign in a toast once, though every snapshot repeats it", async () => {
-  renderApp();
-  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ gesture: { name: "wave", age_s: 0.6 } })));
-  expect(await screen.findByText("wave")).toBeInTheDocument();
-
-  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ gesture: { name: "wave", age_s: 1.6 } })));
-  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ gesture: { name: "wave", age_s: 0.3 } }))); // made again
-
-  await waitFor(() => expect(readToasts()).toHaveLength(2));
-});
-
-it("has no toast for a hand sign that's already old when the page opens", async () => {
-  renderApp();
-  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ gesture: { name: "wave", age_s: 30 } })));
-  await screen.findByRole("button", { name: "Account: Dayan" });
-  expect(readToasts()).toEqual([]);
-});
-
 const SAYING = "3 things left, almost 5 hours before bed. You've got this.";
 const VOICE_ON = { enabled: true, backend: "piper", problem: null };
 
-// A peace sign that fired age_s ago, with what it's saying; the toast never shows for it.
+// What the peace sign said age_s ago, and whether the Pi's speaker is still saying it.
 function sendPeace(age_s: number, speaking: boolean, voice = VOICE_ON) {
   const at = 1_794_877_938; // the same message in every snapshot
-  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ voice, gesture: { name: "peace", age_s }, spoken: { text: SAYING, at, age_s, speaking } })));
+  FakeEventSource.latest?.send(makeSnapshot(makeFocus({ voice, spoken: { text: SAYING, at, age_s, speaking } })));
 }
 
 it("shows what the peace sign says in the pill while the voice says it, then lets it go", async () => {
@@ -409,12 +391,12 @@ it("shows one toast at a time, the newest", async () => {
 it("drops the boxes once the overlay is more than 3 s old", async () => {
   await openPi();
   FakeEventSource.latest?.send(makeSnapshot());
-  expect(document.querySelectorAll(".box:not(.is-leaving)")).toHaveLength(1);
+  expect(document.querySelectorAll(".box")).toHaveLength(1);
 
   const stale = makeFocus();
   FakeEventSource.latest?.send(makeSnapshot({ ...stale, overlay: stale.overlay && { ...stale.overlay, age_s: 3.5 } }));
 
-  expect(document.querySelectorAll(".box:not(.is-leaving)")).toHaveLength(0);
+  expect(document.querySelectorAll(".box")).toHaveLength(0);
 });
 
 it("shows one camera at a time; the switch flips it, remembered, and only the shown one streams", async () => {

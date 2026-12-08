@@ -2,7 +2,6 @@ import type { Overlay, OverlayBox } from "@/lib/types";
 
 export const OVERLAY_STALE_S = 3; // older boxes would trail behind the live video
 export const LABEL_INSIDE_BELOW = 0.08; // a box this close to the top keeps its label inside
-export const BOX_FADE_MS = 400;
 
 export interface RankedBox {
   key: string;

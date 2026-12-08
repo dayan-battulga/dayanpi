@@ -13,25 +13,19 @@ const PIECES: CSSProperties[] = Array.from({ length: 16 }, (_, index) => ({
   animationDelay: `${(index % 6) * 0.12}s`,
 }));
 
-// One burst of confetti over whatever it's in (none with reduced motion): the Desk's all done and the focus queue's.
-export function Confetti({ className = "" }: { className?: string }) {
+// The list's last open to-do just got checked: one burst of confetti over the list (none with reduced motion) and a
+// quiet line.
+export function AllDone() {
   const reduced = useReducedMotionConfig();
   return (
-    !reduced && (
-      <div className={`confetti ${className}`} aria-hidden="true">
-        {PIECES.map((style, index) => (
-          <span key={index} style={style} />
-        ))}
-      </div>
-    )
-  );
-}
-
-// The list's last open to-do just got checked: the confetti and a quiet line.
-export function AllDone() {
-  return (
     <>
-      <Confetti />
+      {!reduced && (
+        <div className="confetti" aria-hidden="true">
+          {PIECES.map((style, index) => (
+            <span key={index} style={style} />
+          ))}
+        </div>
+      )}
       <p className="all-done">All done. Nice.</p>
     </>
   );

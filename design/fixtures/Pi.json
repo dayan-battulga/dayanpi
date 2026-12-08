@@ -122,7 +122,6 @@
           }
         ]
       },
-      "gesture": null,
       "spoken": null,
       "camera_access": "open",
       "camera_source": "pi",
@@ -208,8 +207,7 @@
           "name": "Late night",
           "talking": false
         }
-      ],
-      "seats_per_room": 6
+      ]
     }
   },
   "routes": {

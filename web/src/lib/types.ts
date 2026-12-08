@@ -114,7 +114,6 @@ export interface FocusStatus {
   side_overlay: Overlay | null;
   voice: { enabled: boolean; backend: string; problem: string | null } | null;
   todos?: Todos;
-  gesture?: { name: string; age_s: number } | null; // the last hand sign that fired
   // What the peace sign said last; speaking: the Pi's speaker is still saying it; clip: a clip waits for this page to play.
   spoken?: Spoken | null;
   bedtime?: string; // "HH:MM", the desk's own (Settings → Voice and bedtime)
@@ -191,7 +190,6 @@ export interface RoomInfo {
 export interface Room {
   seats: Seat[]; // every account's, oldest first, each with the room it sits in
   rooms: RoomInfo[];
-  seats_per_room: number; // lib/account's ROOM_SIZE
 }
 
 export interface PiStats {

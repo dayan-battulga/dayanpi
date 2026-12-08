@@ -1,77 +1,12 @@
-import logging
 from datetime import datetime
 
 import pytest
 
 from dayanpi.auth.accounts import check_username
-from dayanpi.focus.desks import Desks, find_seated_room, move_owner_data, seat_desks
+from dayanpi.focus.desks import Desks, find_seated_room, seat_desks
 from dayanpi.focus.rooms import ROOM_SEATS
 
 NOW = datetime(2026, 11, 16, 19, 12).timestamp()
-
-
-def write_old_data(data_dir):
-    """The owner's data the way it sat right in data/ before everyone had a desk."""
-    (data_dir / "focus_log").mkdir(parents=True)
-    (data_dir / "focus_log" / "2026-11-15.jsonl").write_bytes(b'{"event":"state","state":"working"}\n')
-    (data_dir / "focus_log" / "2026-11-16.jsonl").write_bytes(b'{"event":"sample"}\n')
-    (data_dir / "days").mkdir()
-    (data_dir / "days" / "2026-11-15.md").write_bytes(b"---\nfocus_minutes: 95\n---\n")
-    (data_dir / "todos.json").write_bytes(b'{"current": null, "items": []}')
-    (data_dir / "mac_tracking.json").write_bytes(b'{"enabled": false}')
-
-
-def read_tree(folder) -> dict[str, bytes]:
-    """Every file under folder by its path inside it, with its bytes."""
-    files = {path.relative_to(folder).as_posix(): path.read_bytes() for path in sorted(folder.rglob("*")) if path.is_file()}
-    return files
-
-
-def test_my_data_moves_into_my_folder_once_byte_for_byte(tmp_path, caplog):
-    write_old_data(tmp_path)
-    before = read_tree(tmp_path)
-    folder = tmp_path / "users" / "dayan"
-    with caplog.at_level(logging.INFO, logger="dayanpi"):
-        moved = move_owner_data(tmp_path, folder)
-    assert moved == ["focus_log", "todos.json", "days", "mac_tracking.json"]
-    assert read_tree(folder) == before
-    assert read_tree(tmp_path) == {f"users/dayan/{name}": data for name, data in before.items()}, "nothing copied, nothing left"
-    messages = [record.getMessage() for record in caplog.records]
-    assert len(messages) == 1 and "moved focus_log, todos.json, days, mac_tracking.json" in messages[0]
-
-    caplog.clear()
-    with caplog.at_level(logging.INFO, logger="dayanpi"):
-        again = move_owner_data(tmp_path, folder)
-    assert again == []
-    assert caplog.records == [], "a second start does nothing, quietly"
-    assert read_tree(folder) == before
-
-
-def test_nothing_moves_when_something_is_in_both_places(tmp_path, caplog):
-    write_old_data(tmp_path)
-    folder = tmp_path / "users" / "dayan"
-    folder.mkdir(parents=True)
-    (folder / "todos.json").write_bytes(b"already here")
-    before = read_tree(tmp_path)
-    with caplog.at_level(logging.INFO, logger="dayanpi"):
-        moved = move_owner_data(tmp_path, folder)
-    assert moved == []
-    assert read_tree(tmp_path) == before, "neither copy touched"
-    errors = [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR]
-    assert len(errors) == 1 and "todos.json" in errors[0]
-
-
-def test_a_move_cut_short_moves_the_rest_next_time(tmp_path):
-    write_old_data(tmp_path)
-    folder = tmp_path / "users" / "dayan"
-    folder.mkdir(parents=True)
-    (tmp_path / "focus_log").rename(folder / "focus_log")
-    assert move_owner_data(tmp_path, folder) == ["todos.json", "days", "mac_tracking.json"]
-
-
-def test_there_is_nothing_to_move_on_a_new_pi(tmp_path):
-    assert move_owner_data(tmp_path, tmp_path / "users" / "dayan") == []
-    assert not (tmp_path / "users").exists()
 
 
 @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a\\b", "a\x00b", "removed"])

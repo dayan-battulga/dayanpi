@@ -14,7 +14,7 @@
 //   --options="moment=day page&myState=away"   mockup options for this run, on top of the fixture's
 //   --fill="#name=Riley"     type into a field before the clicks (selector=text, split at the last =, repeatable)
 //   --click="text=Start"     click something on the real page before the shot (Playwright selector, repeatable)
-//   --hover=".seat-hide"     hover something on the real page last, right before the shot (Playwright selector)
+//   --hover=".seat-mic"      hover something on the real page last, right before the shot (Playwright selector)
 //   --press=Control+k        press keys on the real page before the shot (repeatable, after the clicks)
 //   --wait=4000              wait this many ms more before the shot (the camera's models take a few seconds to load)
 //   --label=palette          added to the file names, so different states don't overwrite each other

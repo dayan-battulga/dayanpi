@@ -437,7 +437,6 @@ def test_only_the_front_cameras_hands_make_signs(camera, fired):
     for second in range(1, 6):
         worker.run_once(NOON + second)
     assert seen == fired
-    assert worker.last_gesture == ({"name": "peace", "at": NOON + 2} if fired else None)
     assert hand_scanner.scans == {"front": 5, "side": 5}, "both cameras look for hands, for the phone check"
     hand_boxes = [(box["label"], box["confidence"]) for box in worker.last_overlay["boxes"] if box["kind"] == "hand"]
     assert hand_boxes == ([("peace", 0.95)] if camera == "front" else []), "the front peek boxes a hand making a sign"

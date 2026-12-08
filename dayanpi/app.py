@@ -30,7 +30,7 @@ from dayanpi.hardware.camera import CameraStream, create_side_stream, create_str
 from dayanpi.focus.browser_camera import BrowserCheck
 from dayanpi.focus.camera_source import PI_CAMERAS, SOURCES
 from dayanpi.focus.voice_setting import OUTPUTS
-from dayanpi.focus.desks import Desk, Desks, find_seated_room, move_owner_data, seat_desks
+from dayanpi.focus.desks import Desk, Desks, find_seated_room, seat_desks
 from dayanpi.focus.pictures import LIVE_FPS, PICTURE_MAX_BASE64, LiveShrinker, read_browser_picture, shrink_frame
 from dayanpi.focus.sharing import AT_DESK_STATES, LAMP_COLORS, NUDGE_EVERY_S, build_seat, can_nudge, find_fresh_picture, is_here, share_parts
 from dayanpi.focus.tracker import FocusUpdate, find_data_dir, format_day
@@ -187,7 +187,6 @@ NO_CAMERA = {
     "side_camera_running": False,
     "overlay": None,
     "side_overlay": None,
-    "gesture": None,
 }
 # A side camera with no new frame for this long has dropped out, so my tile goes back to the front one.
 SIDE_FRESH_S = 3.0
@@ -209,7 +208,6 @@ def build_camera_status(now: float) -> dict:
         "side_camera_running": is_side_camera_running(),  # for Settings → Camera's Front/Side pick
         "overlay": stamp_age(None if running is None else running.last_overlay, now),
         "side_overlay": stamp_age(None if running is None else running.last_side_overlay, now),
-        "gesture": stamp_age(None if running is None else running.last_gesture, now),
     }
     return camera
 
@@ -302,8 +300,8 @@ def build_desk_status(desk: Desk, now: float) -> dict:
     }
     status |= build_camera_status(now) if desk is owner_desk else NO_CAMERA
     if source == "browser":
-        # The tracker takes the browser camera's readings whenever they come, and its hand signs are the desk's own.
-        status |= {"enabled": True, "gesture": stamp_age(desk.browser.last_gesture, now)}
+        # The tracker takes the browser camera's readings whenever they come.
+        status["enabled"] = True
     return status
 
 
@@ -395,7 +393,7 @@ def build_room(statuses: dict[str, dict], now: float) -> dict:
     talking = talk_room.list_talking(now)
     names = room_names.read()
     rooms = [{"id": room, "name": names[str(room)], "talking": any(seated.get(name) == room for name in talking)} for room in ROOM_IDS]
-    built = {"seats": seats, "rooms": rooms, "seats_per_room": ROOM_SEATS}
+    built = {"seats": seats, "rooms": rooms}
     return built
 
 
@@ -450,7 +448,7 @@ def handle_focus_update(desk: Desk, update: FocusUpdate, now: float) -> None:
     the speaker, which is in my room."""
     for callout in update.callouts:
         logger.info("focus callout for %s, %s: %s", desk.username, callout.name, callout.text)
-        if callout.speak and desk is owner_desk:
+        if desk is owner_desk:
             voice.say(callout.text)
     desk.todos.track(update.state == "working", now)
 
@@ -594,9 +592,8 @@ auth_routes.on_remove = move_removed_desk
 
 
 def open_desks(now: float) -> Desk:
-    """Moves the owner's old data into their folder (once), opens everyone's desk and returns the owner's."""
+    """Opens everyone's desk and returns the owner's."""
     owner = find_owner()
-    move_owner_data(desks.data_dir, desks.find_folder(owner.username))
     for user in auth_routes.accounts.list_users():
         desks.open(user.username, now)
     opened = desks.open(owner.username, now)

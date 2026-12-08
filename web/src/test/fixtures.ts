@@ -80,8 +80,8 @@ export const ROOM_LIST = [
   { id: 4, name: "Late night", talking: false },
 ];
 
-// The stream's room: every seat (each carrying its own room), the four rooms and how many seats each has.
+// The stream's room: every seat (each carrying its own room) and the four rooms.
 export function makeRoom(seats: Seat[], rooms = ROOM_LIST): Room {
-  const room: Room = { seats, rooms, seats_per_room: 6 };
+  const room: Room = { seats, rooms };
   return room;
 }

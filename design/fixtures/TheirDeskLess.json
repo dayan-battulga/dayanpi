@@ -96,7 +96,6 @@
           }
         ]
       },
-      "gesture": null,
       "spoken": null,
       "sharing": {
         "focus": true,
@@ -225,8 +224,7 @@
           "name": "Late night",
           "talking": false
         }
-      ],
-      "seats_per_room": 6
+      ]
     }
   },
   "routes": {
@@ -248,7 +246,6 @@
         "todos",
         "history"
       ],
-      "hidden": false,
       "lamp": "teal",
       "todos": {
         "current": "Read chapter 7",

@@ -79,11 +79,10 @@ class DayTotals:
 
 @dataclass
 class Callout:
-    """Something worth telling Dayan. speak=False means log only (nobody's in the room)."""
+    """Something worth telling Dayan."""
 
     name: str
     text: str
-    speak: bool = True
 
 
 @dataclass

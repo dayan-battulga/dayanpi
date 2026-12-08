@@ -29,8 +29,6 @@ from dayanpi.focus.voice_setting import VOICE_FILE, VoiceSetting
 
 USERS_DIR_NAME = "users"
 REMOVED_DIR_NAME = "removed"
-# What sat right in data/ while there was only the owner's desk; it moves into the owner's folder once.
-OWNER_DATA_NAMES = (FOCUS_LOG_DIR_NAME, TODO_FILE, DAYS_DIR_NAME, MAC_TRACKING_FILE)
 # The owner's name only gets stripped and lowercased (accounts.seed_owner), so this is the last check before it's a path.
 FOLDER_NAME = re.compile(r"[^/\\\x00]+")
 
@@ -123,27 +121,6 @@ def find_free_path(parent: Path, stem: str) -> Path:
         count += 1
         path = parent / f"{stem}-{count}"
     return path
-
-
-def move_owner_data(data_dir: Path, folder: Path) -> list[str]:
-    """Moves the owner's data from right in data/ into their desk's folder, once. Returns what moved.
-
-    If anything waiting to move is in the folder already, nothing moves and it says so in the log, so
-    both copies stay put for a person to sort out. Only renames: nothing is copied or deleted, and the
-    next start finds nothing left to move.
-    """
-    waiting = [name for name in OWNER_DATA_NAMES if (data_dir / name).exists()]
-    clashes = [name for name in waiting if (folder / name).exists()]
-    moved: list[str] = []
-    if clashes:
-        logger.error("didn't move the old data into %s: %s is in both places; nothing moved", folder, ", ".join(clashes))
-    elif waiting:
-        folder.mkdir(parents=True, exist_ok=True)
-        for name in waiting:
-            (data_dir / name).rename(folder / name)
-            moved.append(name)
-        logger.info("moved %s from %s into %s", ", ".join(moved), data_dir, folder)
-    return moved
 
 
 class Desks:

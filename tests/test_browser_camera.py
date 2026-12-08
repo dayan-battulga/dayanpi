@@ -73,7 +73,6 @@ def test_a_peace_sign_fires_once_from_the_browsers_readings_after_its_hold(tmp_p
     fired = [camera.take(BrowserCheck(0.9, 0.0, PEACE, 150.0), START + second).gesture for second in range(4)]
     assert fired == [None, PEACE, None, None]
     assert HOLD_SECONDS[PEACE] == 1.0
-    assert camera.last_gesture == {"name": PEACE, "at": START + 1}
 
 
 def test_a_hold_ends_when_the_browser_goes_quiet(tmp_path):
@@ -101,7 +100,7 @@ def test_the_camera_source_is_saved_and_a_bad_file_means_no_pick(tmp_path):
     path = tmp_path / "camera_source.json"
     setting = CameraSourceSetting(path)
     assert setting.source is None
-    assert setting.set("browser") and not setting.set("browser")
+    assert setting.update({"source": "browser"}) and not setting.update({"source": "browser"})
     assert CameraSourceSetting(path).source == "browser"
     path.write_text('{"source": "webcam"}')
     assert CameraSourceSetting(path).source is None
