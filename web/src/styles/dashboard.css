@@ -3889,6 +3889,12 @@ button.picker-room:hover .picker-go svg {
     border-radius 0.55s var(--ease);
 }
 
+/* While the panel's edge is dragged the stage changes every frame: seats that glided after it would lag behind and
+   cut into the panel, so they follow at once. */
+.frame[data-resizing] .seat {
+  transition: transform 0.2s var(--ease);
+}
+
 .seat:has(.seat-peek:active) {
   transform: scale(0.97);
 }
@@ -5694,19 +5700,41 @@ body:has([data-lifted]) {
   color: var(--ink);
 }
 
-/* While editing, each task left has a × that deletes the to-do, like the Desk's. Drawn 32 px, in the row's 44. */
+/* What opens and closes with Edit queue (FocusQueue.tsx eases its height): clipped top and bottom only, so a row's ×
+   in the gutter beside it still shows. flow-root keeps a fold's insides, margins and all, inside it. */
+.queue-fold {
+  display: flow-root;
+  overflow-y: clip;
+}
+
+.up-next-row,
+.up-next .queue-break-row {
+  overflow-y: clip;
+}
+
+/* While editing, each task left has a × just past its row's end, in the panel's gutter, like the Desk's: it deletes
+   the to-do. Drawn 24 px, 44 tall to tap. */
 .queue-delete {
+  position: absolute;
+  top: 50%;
+  right: -24px;
   display: grid;
-  flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
   border-radius: 999px;
   color: var(--muted);
   cursor: pointer;
   transition:
     background-color 0.2s var(--ease),
     color 0.2s var(--ease);
+}
+
+.queue-delete::before {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
 }
 
 .queue-delete:hover,
@@ -6113,11 +6141,19 @@ body:has([data-lifted]) {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 44px;
   padding: 0 6px 0 14px;
   border-radius: 14px;
   font-size: 14px;
   transition: background-color 0.2s ease;
+}
+
+/* The row's 44 px comes from this strut, not a min-height, so its height can ease all the way shut. */
+.up-next-row::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 44px;
+  margin-right: -10px;
 }
 
 @media (hover: hover) {

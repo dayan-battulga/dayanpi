@@ -153,6 +153,7 @@ export function Frame() {
       data-connection={connection}
       data-rail={rail}
       data-bar={bar ? "" : undefined}
+      data-resizing={resizing || undefined}
       initial={false}
       animate={{ "--rail-width": `${railWidth}px` }}
       transition={reduced || resizing ? { duration: 0 } : SPRINGS.layout}

@@ -2,7 +2,7 @@ import NumberFlow, { NumberFlowGroup } from "@number-flow/react";
 import { X } from "lucide-react";
 import { AnimatePresence, m, useReducedMotionConfig } from "motion/react";
 import { Reorder } from "motion/react-m";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { StateTimer } from "@/components/focus/FocusNow";
 import { BreakDial, DIAL_C, DoneDial, MiniRing, PlanRing, QueueIcon, StartRing, SummaryDial, TaskDial, type DialMotion } from "@/components/queue/Dial";
 import { BreakPill, PlanPill, TimeField } from "@/components/queue/TimeField";
@@ -12,6 +12,7 @@ import { useDragOrder } from "@/hooks/useDragOrder";
 import type { QueueControl } from "@/hooks/useFocusQueue";
 import { formatCompactMinutes } from "@/lib/calendar";
 import { formatClock, formatDuration, formatTimeOfDay } from "@/lib/format";
+import { SPRINGS } from "@/lib/motion";
 import {
   describeOver,
   layoutPlanRing,
@@ -236,6 +237,7 @@ const UpNext = memo(function UpNext({ rest, untimed, editing, setTimes, setOrder
   const later = rest.length - shown.length;
   const drag = useDragOrder(shown.map((item) => item.id), (ids) => setOrder([...ids, ...rest.slice(shown.length).map((item) => item.id)]));
   const rise = useRiseOnce(0.54 + UP_NEXT_SHOWN * 0.08, drag.lifted != null);
+  const fold = useReducedMotionConfig() ? NO_FOLD : FOLD;
   const minutesLeft = rest.reduce((sum, item) => sum + readPlan(item) + readBreak(item), 0);
   const note = [minutesLeft > 0 ? `${formatCompactMinutes(minutesLeft)} after this` : "", untimed > 0 ? `${untimed} without a time` : ""].filter((part) => part !== "").join(" · ");
   return (
@@ -250,9 +252,17 @@ const UpNext = memo(function UpNext({ rest, untimed, editing, setTimes, setOrder
             {drag.ids
               .flatMap((id) => byId.get(id) ?? [])
               .flatMap((item, index) => [
-                <li key={`break-${index}`} className={`queue-break-row${rise}`} style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.5, 0.08)}>
+                <m.li
+                  key={`break-${index}`}
+                  className={`queue-break-row${rise}`}
+                  style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.5, 0.08)}
+                  initial={FOLDED}
+                  animate={UNFOLDED}
+                  exit={FOLDED}
+                  transition={fold}
+                >
                   <BreakPill before={item.text} minutes={readBreak(item)} onPick={(picked) => setTimes(item.id, { break_minutes: picked })} />
-                </li>,
+                </m.li>,
                 <DragItem
                   key={item.id}
                   id={item.id}
@@ -261,18 +271,31 @@ const UpNext = memo(function UpNext({ rest, untimed, editing, setTimes, setOrder
                   className={`up-next-row${rise}`}
                   data-next={index === 0 || undefined}
                   style={stagger(Math.min(index, UP_NEXT_SHOWN), 0.54, 0.08)}
-                  initial={ROW_HIDDEN}
-                  animate={ROW_SHOWN}
-                  exit={ROW_HIDDEN}
+                  initial={FOLDED}
+                  animate={UNFOLDED}
+                  exit={FOLDED}
+                  transition={{ ...fold, layout: SPRINGS.layout }}
                 >
                   {dot(item)}
                   <span className="up-next-name">{item.text}</span>
                   <PlanPill name={item.text} minutes={readPlan(item)} onPick={(picked) => setTimes(item.id, { plan_minutes: picked })} className="plan-pill-quiet" />
-                  {editing && (
-                    <button type="button" className="queue-delete" aria-label={`Delete ${item.text}`} title="Delete this to-do" onClick={() => onDelete(item.id)}>
-                      <X size={14} strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  )}
+                  <AnimatePresence initial={false}>
+                    {editing && (
+                      <m.button
+                        type="button"
+                        className="queue-delete"
+                        aria-label={`Delete ${item.text}`}
+                        title="Delete this to-do"
+                        onClick={() => onDelete(item.id)}
+                        initial={DELETE_HIDDEN}
+                        animate={DELETE_SHOWN}
+                        exit={DELETE_HIDDEN}
+                        transition={fold}
+                      >
+                        <X size={14} strokeWidth={2} aria-hidden="true" />
+                      </m.button>
+                    )}
+                  </AnimatePresence>
                 </DragItem>,
               ])}
           </AnimatePresence>
@@ -282,13 +305,13 @@ const UpNext = memo(function UpNext({ rest, untimed, editing, setTimes, setOrder
           Last one on your list
         </p>
       )}
-      {editing && (
+      <Fold open={editing} transition={fold}>
         <TodoAdd id="queue-new" className="notepad-add" onAdd={onAdd}>
           <span className="notepad-enter" aria-hidden="true">
             ↵
           </span>
         </TodoAdd>
-      )}
+      </Fold>
       {later > 0 && (
         <button type="button" className="up-next-more" aria-expanded="false" onClick={() => setEverything(true)}>
           then {later} more
@@ -314,8 +337,28 @@ interface StepProps {
   onEdit: () => void;
 }
 
-const ROW_HIDDEN = { opacity: 0 };
-const ROW_SHOWN = { opacity: 1 };
+// What opens and closes with Edit queue eases its height and opacity together, so everything under it glides instead of
+// jumping. dashboard.css clips these top and bottom (.queue-fold, .up-next-row), and a row gets its 44 px from a strut
+// instead of a min-height, so a height of 0 really is shut. The × sits in the gutter past the row and only fades, so
+// no task's name re-wraps as it comes and goes.
+const FOLD = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
+const NO_FOLD = { duration: 0 };
+const FOLDED = { opacity: 0, height: 0 };
+const UNFOLDED = { opacity: 1, height: "auto" };
+const DELETE_HIDDEN = { opacity: 0, scale: 0.6 };
+const DELETE_SHOWN = { opacity: 1, scale: 1 };
+
+function Fold({ open, transition, children }: { open: boolean; transition: object; children: ReactNode }) {
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <m.div className="queue-fold" initial={FOLDED} animate={UNFOLDED} exit={FOLDED} transition={transition}>
+          {children}
+        </m.div>
+      )}
+    </AnimatePresence>
+  );
+}
 
 // What Up next calls, each the same function every render (useSteady), so the list keeps skipping the stopwatch's ticks.
 function useListActions(control: QueueControl) {
@@ -463,6 +506,7 @@ function QueueTask({ queue, plan, control, now, motion, count, editing, onEdit }
 
 // Between two tasks: the dial drains while you breathe, then the next task waits on a card with Start next.
 function QueueBreak({ queue, plan, control, now, motion, count, editing, onEdit }: StepProps) {
+  const reduced = useReducedMotionConfig();
   const { draft, planOf } = useTimeDrafts();
   const listActions = useListActions(control);
   const { rest } = plan;
@@ -534,7 +578,9 @@ function QueueBreak({ queue, plan, control, now, motion, count, editing, onEdit 
           )}
         </p>
       )}
-      {editing && <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} editing {...listActions} />}
+      <Fold open={editing} transition={reduced ? NO_FOLD : FOLD}>
+        <UpNext rest={rest} untimed={rest.filter((item) => readPlan(item) === 0).length} editing {...listActions} />
+      </Fold>
       <QueueFoot editing={editing} onEdit={onEdit} onEnd={next != null ? () => void control.act({ action: "end" }) : undefined} />
     </>
   );
